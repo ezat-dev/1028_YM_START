@@ -139,6 +139,8 @@ document.querySelectorAll('.tab-btn').forEach(btn => {
     // 바로 한 번 최신값을 가져온다(탭을 오래 떠나있었으면 그만큼 화면이 낡아있으므로).
     if (btn.dataset.tab === 'monitor') refreshAllMonitor();
     if (btn.dataset.tab === 'plc') refreshPollStatus();
+    // "PLC 관리" 탭 — 들어올 때마다 목록을 다시 받아 "재시작 후 적용" 표시 등을 최신으로
+    if (btn.dataset.tab === 'plcmgr') loadPlcs().catch(e => showToast('PLC 목록 조회 실패: ' + e.message, 'error'));
   });
 });
 
@@ -197,6 +199,7 @@ function renderPlcTable() {
       <td>${p.port}</td>
       <td>${escapeHtml(p.plcType)}</td>
       <td>${badge(p.enabled)}</td>
+      <td>${pollCellHtml(p)}</td>
       <td class="row-actions">
         <button class="row-icon-btn" data-act="edit" title="수정">${ICON.edit}</button>
         <button class="row-icon-btn is-danger" data-act="del" title="삭제">${ICON.trash}</button>
@@ -221,7 +224,37 @@ function openPlcModal(editing) {
   document.getElementById('plcTypeSelect').value = editing ? editing.plcType : 'LS';
   document.getElementById('plcPortInput').value = editing ? editing.port : 2004;
   document.getElementById('plcEnabledInput').checked = editing ? !!editing.enabled : true;
+  // 폴링 주기 — DB는 ms, 화면은 초. 새 PLC는 기본 주기(2/30/30/30초)를 미리 채운다. 비우면 NULL(=서버 기본값)
+  POLL_FIELDS.forEach(f => {
+    const ms = editing ? editing[f.key] : f.defSec * 1000;
+    document.getElementById(f.input).value = ms == null ? '' : String(ms / 1000);
+  });
   openModal('plcModalBackdrop');
+}
+
+// tb_plc.*_poll_ms ↔ 모달 입력칸(초)
+const POLL_FIELDS = [
+  { key: 'foldersPollMs', input: 'plcFoldersPollInput', label: '알람·폴더', defSec: 2 },
+  { key: 'trendPollMs',   input: 'plcTrendPollInput',   label: '트렌드',   defSec: 30 },
+  { key: 'stringPollMs',  input: 'plcStringPollInput',  label: '문자열',   defSec: 30 },
+  { key: 'dwordPollMs',   input: 'plcDwordPollInput',   label: '더블워드', defSec: 30 }
+];
+function readPollMs(inputId) {
+  const raw = document.getElementById(inputId).value.trim();
+  if (raw === '') return null;               // 비우면 서버 기본값
+  const sec = Number(raw);
+  return Number.isFinite(sec) && sec > 0 ? Math.round(sec * 1000) : null;
+}
+function secText(ms) { return `${+(ms / 1000).toFixed(3)}초`; }
+
+// PLC 목록의 "폴링 주기" 칸 — 기본값과 다른 것만 진하게, 저장했지만 아직 재시작 전이면 표시
+// 칸이 좁아도 한 줄로 — 순서는 머리글과 같은 "알람·폴더 / 트렌드 / 문자열 / 더블워드"(초). 각 숫자에 마우스를 올리면 이름이 보인다.
+function pollCellHtml(p) {
+  // 기본 주기와 같거나 비어 있으면 흐리게, 기본과 다르게 설정한 값만 굵게
+  const parts = POLL_FIELDS.map(f => (p[f.key] == null || p[f.key] === f.defSec * 1000)
+    ? `<span class="is-default" title="${f.label} — 기본 주기">${f.defSec}</span>`
+    : `<b title="${f.label} — 기본(${f.defSec}초)과 다르게 설정">${+(p[f.key] / 1000).toFixed(3)}</b>`);
+  return `<div class="poll-cell">${parts.join(' / ')}${p.pollPendingRestart ? ' <span class="poll-pending" title="저장한 주기는 PLC 서버를 다시 시작해야 적용됩니다">재시작 후 적용</span>' : ''}</div>`;
 }
 document.getElementById('plcAddBtn').addEventListener('click', () => openPlcModal(null));
 
@@ -242,13 +275,15 @@ document.getElementById('plcForm').addEventListener('submit', async e => {
     label: document.getElementById('plcLabelInput').value,
     enabled: document.getElementById('plcEnabledInput').checked
   };
+  POLL_FIELDS.forEach(f => { body[f.key] = readPollMs(f.input); });
   try {
     if (plcEditId) await api('PUT', `/api/admin/plcs/${encodeURIComponent(plcEditId)}`, body);
     else await api('POST', '/api/admin/plcs', body);
     closeModal('plcModalBackdrop');
     await loadPlcs();
     await loadPlcOptions();
-    showToast('저장했습니다', 'success');
+    const pending = plcs.find(p => p.plcId === (plcEditId || body.plcId.trim()))?.pollPendingRestart;
+    showToast(pending ? '저장했습니다 — 폴링 주기는 PLC 서버를 다시 시작하면 적용됩니다' : '저장했습니다', 'success');
   } catch (e) { showToast(e.message, 'error'); }
 });
 
@@ -1349,24 +1384,66 @@ function isPlcTabActive() { return document.getElementById('tab-plc').classList.
 
 // PLC 관리 화면 우측 — 백그라운드 폴링 두 서비스가 실제로 PLC별로 어떻게 묶여서 도는지,
 // 한 바퀴에 몇 ms 걸리는지, 최근 실패가 있었는지를 그대로 보여준다(PLC를 새로 두드리지 않음).
-function pollGroupRowHtml(g, chunkSizeConfig) {
-  const chunkTotal = g.chunkTotal || 0;
-  const chunkFail  = g.chunkFail || 0;
-  const chunkOk    = chunkTotal - chunkFail;
-  // chunkTotal은 "태그 개수"가 아니라 "이번 사이클에 실제로 PLC를 왕복한 횟수"다 — 주소가
-  // 얼마나 흩어져 있느냐에 따라 태그 수천 개가 청크 몇십 개로 뭉칠 수도, 수백 개로 쪼개질
-  // 수도 있어서, 눈으로 "2초 안에 몇 번 통신해서 몇 번 다 성공했는지"를 바로 보여준다.
-  const chunkChip = chunkTotal > 0
-    ? `<span class="poll-group-chip ${chunkFail > 0 ? 'is-fail' : 'is-ok'}">청크 ${chunkOk}/${chunkTotal} 성공${chunkFail > 0 ? ` (${chunkFail}건 실패)` : ''}</span>`
-    : '';
+// PLC마다 따로 폴링하므로(한 PLC가 죽어도 다른 PLC는 자기 주기대로 돈다) PLC별 상태를 따로 판단한다.
+//   wait  : 아직 한 바퀴도 안 돎(새로 추가된 직후)
+//   stale : 마지막 폴링이 주기의 5배(최소 10초) 넘게 지남 — 응답 시간 초과를 기다리는 중
+//   fail  : 마지막 바퀴에서 통신 실패
+//   ok    : 정상
+function pollPlcState(g, intervalMs) {
+  if (!g.lastPollAt) return { key: 'wait', rank: 2, ageText: '' };
+  const ageMs = Date.now() - new Date(g.lastPollAt).getTime();
+  const ageText = ageMs < 1500 ? '방금' : `${Math.round(ageMs / 1000)}초 전`;
+  if (ageMs > Math.max(10000, (intervalMs || 2000) * 5)) return { key: 'stale', rank: 1, ageText };
+  if (g.lastOk === false) return { key: 'fail', rank: 0, ageText };
+  return { key: 'ok', rank: 3, ageText };
+}
+
+const POLL_STATE_VIEW = {
+  ok:    { text: () => '정상',                          icon: () => ICON.checkCircle },
+  fail:  { text: g => `통신 실패 ${g.failStreak || 1}회`, icon: () => ICON.alertTriangle },
+  stale: { text: () => '응답 대기',                       icon: () => '<svg class="icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>' },
+  wait:  { text: () => '준비 중',                         icon: () => '<svg class="icon" viewBox="0 0 24 24"><path d="M6 12h.01M12 12h.01M18 12h.01"/></svg>' }
+};
+
+// PLC 한 줄 — 상태(아이콘+글자) | 이름·태그 수·이번 바퀴 요청 성공 | 이 PLC의 한 바퀴 시간·마지막 폴링
+// "요청"(청크)은 태그 개수가 아니라 이번 바퀴에 실제로 PLC를 왕복한 횟수다(주소가 붙어 있으면 태그 수천 개도 몇 번에 읽음).
+function pollPlcRowHtml(g, st) {
+  const view = POLL_STATE_VIEW[st.key];
+  const total = g.chunkTotal || 0, fail = g.chunkFail || 0;
+  const reqText = total > 0
+    ? (fail > 0 ? `<span class="is-fail">요청 ${total - fail}/${total} 성공</span>` : `요청 ${total}/${total} 성공`)
+    : '요청 없음';
+  const tags = `${msToSecRound(g.intervalMs || 2000)}마다 · 폴더 ${(g.folderTagCount || 0).toLocaleString()} · 알람 ${(g.alarmTagCount || 0).toLocaleString()}`;
+  // 실패 중인 PLC의 소요시간은 쿨다운으로 바로 실패한 시간(0초 등)이라 뜻이 없다 → 정상일 때만 보여준다
+  const time = st.key === 'ok'
+    ? `<b>${msToSecExact(g.lastCycleMs || 0)}</b><span>${st.ageText}</span>`
+    : `<b>-</b><span>${st.ageText ? '마지막 시도 ' + st.ageText : '아직 없음'}</span>`;
   return `
-    <div class="poll-group-row">
-      <span class="poll-group-plc">${escapeHtml(g.plcLabel)} <span class="write-log-time">(${escapeHtml(g.plcId)})</span></span>
-      <span class="poll-group-chip">폴더 <b>${g.folderTagCount}</b>개</span>
-      <span class="poll-group-chip">알람 <b>${g.alarmTagCount}</b>개</span>
-      <span class="poll-group-chip">폴더+알람 <b>${g.folderTagCount + g.alarmTagCount}</b>개 → 청크당 최대 <b>${chunkSizeConfig}</b>개씩 읽음</span>
-      ${chunkChip}
+    <div class="poll-plc-row is-${st.key}">
+      <span class="poll-plc-state">${view.icon()}${escapeHtml(view.text(g))}</span>
+      <div class="poll-plc-main">
+        <div class="poll-plc-name">${escapeHtml(g.plcLabel)}<span class="poll-plc-id">${escapeHtml(g.plcId)}</span></div>
+        <div class="poll-plc-sub">${tags} · ${reqText}</div>
+      </div>
+      <div class="poll-plc-time" title="이 PLC의 최근 한 바퀴 소요시간 · 마지막 폴링">${time}</div>
     </div>`;
+}
+
+function renderPollPlcList(live) {
+  const groups = live.groups || [];
+  if (groups.length === 0) return '<div class="poll-group-empty">등록된 폴더/알람 태그가 없습니다.</div>';
+  const rows = groups.map(g => ({ g, st: pollPlcState(g, g.intervalMs || live.intervalMs) }))
+    .sort((a, b) => a.st.rank - b.st.rank || a.g.plcLabel.localeCompare(b.g.plcLabel, 'ko'));
+  const bad = rows.filter(r => r.st.key === 'fail' || r.st.key === 'stale').length;
+  // 화면 낭독기에는 이 요약 한 줄만 바뀔 때 알린다(PLC 행마다 알리면 3초마다 쏟아짐)
+  const summary = `
+    <div class="poll-plc-summary" role="status" aria-atomic="true">
+      <span>PLC <b>${rows.length}</b>대</span>
+      <span>정상 <b>${rows.filter(r => r.st.key === 'ok').length}</b></span>
+      ${bad > 0 ? `<span class="is-bad">이상 <b>${bad}</b> — 위에 표시</span>` : ''}
+    </div>`;
+  const note = `<div class="poll-plc-note">PLC마다 자기 주기로 따로 읽음 (기본 ${msToSecRound(live.intervalMs)}, PLC 수정 창에서 변경 · 서버 재시작 때 적용) · 요청 1번에 최대 ${live.chunkSize}워드씩 묶음 · 한 PLC가 멈춰도 다른 PLC는 영향 없음</div>`;
+  return summary + rows.map(r => pollPlcRowHtml(r.g, r.st)).join('') + note;
 }
 
 // ms를 초 단위 문자열로 — 주기(intervalMs)는 항상 딱 떨어지는 값이라 소수점 없이,
@@ -1378,7 +1455,7 @@ function msToSecRound(ms) { return `${(ms / 1000).toFixed(ms % 1000 === 0 ? 0 : 
 // 데이터셋 개수가 항상 1개로 고정이라(온도 트렌드와 달리 설비별로 늘었다 줄었다 하지 않음)
 // 매번 새로 만들 필요 없이 인스턴스 하나를 계속 재사용한다.
 const pollChartInstances = {};   // 'live' | 'temp' → Chart 인스턴스
-const POLL_CHART_COLORS = { live: '#4c6fef', temp: '#1fae6e' };
+const POLL_CHART_COLORS = { live: '#4c6fef', temp: '#1fae6e', str: '#8a5cd6', dw: '#d98a1f' };
 
 function renderPollChart(key, canvasId, history) {
   const canvas = document.getElementById(canvasId);
@@ -1416,19 +1493,28 @@ function renderPollChart(key, canvasId, history) {
   pollChartInstances[key] = chart;
 }
 
+// 문자열·더블워드 카드 공용 — idPart: 요소 id 가운데 글자(Str/Dw), chartKey: 차트 색 키, s: pollstatus의 str/dword
+function renderSimplePollCard(idPart, chartKey, s, title) {
+  if (!s) return;   // 구버전 서버 응답이면 카드는 '-' 그대로
+  document.getElementById(`poll${idPart}Interval`).textContent = `주기 ${msToSecRound(s.intervalMs)}`;
+  document.getElementById(`poll${idPart}Duration`).textContent = msToSecExact(s.lastCycleDurationMs);
+  document.getElementById(`poll${idPart}LastAt`).textContent = s.lastPollAt ? formatUpdatedAt(s.lastPollAt) : '아직 없음';
+  renderPollChart(chartKey, `poll${idPart}Chart`, s.durationHistory || []);
+  document.getElementById(`poll${idPart}Groups`).innerHTML = s.tagCount > 0
+    ? `<div class="poll-group-row"><span class="poll-group-chip">${title} <b>${s.tagCount}</b>개 · PLC <b>${s.plcCount}</b>대 (PLC마다 주기가 되면 읽음)</span></div>`
+    : `<div class="poll-group-empty">등록된 ${title}가 없습니다.</div>`;
+}
+
 async function refreshPollStatus() {
   if (!isPlcTabActive()) return;
   try {
-    const { live, temp, failures } = await api('GET', '/api/admin/monitor/pollstatus');
+    const { live, temp, str, dword, failures, failuresClearedAt, lastFailureSeq } = await api('GET', '/api/admin/monitor/pollstatus');
 
     document.getElementById('pollLiveInterval').textContent = `주기 ${msToSecRound(live.intervalMs)}`;
     document.getElementById('pollLiveDuration').textContent = msToSecExact(live.lastCycleDurationMs);
     document.getElementById('pollLiveLastAt').textContent = live.lastPollAt ? formatUpdatedAt(live.lastPollAt) : '아직 없음';
     renderPollChart('live', 'pollLiveChart', live.durationHistory || []);
-    const liveGroups = document.getElementById('pollLiveGroups');
-    liveGroups.innerHTML = live.groups.length
-      ? live.groups.map(g => pollGroupRowHtml(g, live.chunkSize)).join('')
-      : '<div class="poll-group-empty">등록된 폴더/알람 태그가 없습니다.</div>';
+    document.getElementById('pollLiveGroups').innerHTML = renderPollPlcList(live);
 
     document.getElementById('pollTempInterval').textContent = `주기 ${msToSecRound(temp.intervalMs)}`;
     document.getElementById('pollTempDuration').textContent = msToSecExact(temp.lastCycleDurationMs);
@@ -1437,6 +1523,10 @@ async function refreshPollStatus() {
     document.getElementById('pollTempGroups').innerHTML = temp.tagCount > 0
       ? `<div class="poll-group-row"><span class="poll-group-chip">온도 태그 <b>${temp.tagCount}</b>개 (같은 PLC끼리 묶어서 읽음)</span></div>`
       : '<div class="poll-group-empty">등록된 온도 태그가 없습니다.</div>';
+
+    // 문자열 / 더블워드 태그 카드 — 온도 카드와 같은 모양 (주기 기본 30초, PLC별 주기 중 가장 짧은 값으로 돎)
+    renderSimplePollCard('Str', 'str', str, '문자열 태그');
+    renderSimplePollCard('Dw', 'dw', dword, '더블워드 태그');
 
     const failureStrip = document.getElementById('pollFailureStrip');
     const failureLabel = document.getElementById('pollFailureStripLabel');
@@ -1447,13 +1537,26 @@ async function refreshPollStatus() {
     // 끝났는지 알 수 없다는 피드백 — live.groups 전체를 합산해서 바로 옆에 붙여 보여준다.
     const chunkTotal = (live.groups || []).reduce((s, g) => s + (g.chunkTotal || 0), 0);
     const chunkFail  = (live.groups || []).reduce((s, g) => s + (g.chunkFail || 0), 0);
-    const chunkNote = chunkTotal > 0 ? ` · 이번 사이클 청크 ${chunkTotal - chunkFail}/${chunkTotal} 성공` : '';
+    const chunkNote = chunkTotal > 0 ? ` · PLC 요청 ${chunkTotal - chunkFail}/${chunkTotal} 성공` : '';
+    // 죽은 PLC는 2초마다 같은 실패를 남기므로, 같은 PLC의 같은 내용(숫자만 다른 것 포함)은 한 줄로 묶고 횟수만 붙인다
+    const merged = [];
+    const byKey = {};
+    failures.forEach(f => {   // failures는 최신 순(번호 큰 순)
+      const key = `${f.source}|${f.plcId}|${f.device || ''}|${f.message.replace(/\d+/g, '#')}`;
+      if (byKey[key]) { const m = byKey[key]; m.count++; m.firstAt = f.at; m.firstSeq = f.seq; return; }
+      merged.push(byKey[key] = { ...f, count: 1, firstAt: f.at, firstSeq: f.seq });
+    });
+    // 초기화한 적이 있으면 그 시각을 붙여, 목록이 비어 있는 이유(초기화 vs 정말 실패 없음)를 구분한다
+    const clearedNote = failuresClearedAt ? ` <span class="poll-failure-cleared">· ${formatUpdatedAt(failuresClearedAt)} 초기화</span>` : '';
     failureLabel.innerHTML = failures.length > 0
-      ? `${ICON.alertTriangle} 최근 실패 ${failures.length}건${chunkNote}`
-      : `${ICON.checkCircle} 최근 실패 없음${chunkNote}`;
-    failureList.innerHTML = failures.map(f => `
+      ? `${ICON.alertTriangle} 최근 실패 ${failures.length}건 (${merged.length}종류)${chunkNote}${clearedNote}`
+      : `${ICON.checkCircle} 최근 실패 없음${chunkNote}${clearedNote}`;
+    document.getElementById('pollFailureClearBtn').title =
+      `최근 실패 목록 초기화 — 화면 목록만 비우고 로그 파일(ER_LOG·watchdog.log)은 그대로 둡니다 (지금까지 마지막 번호 #${lastFailureSeq ?? 0})`;
+    // 번호(#): 서버가 실패마다 1씩 올려 매긴다 — 묶인 줄은 "#처음~#마지막"
+    failureList.innerHTML = merged.map(f => `
       <div class="poll-failure-row">
-        <div class="poll-failure-meta">${formatUpdatedAt(f.at)} · ${escapeHtml(f.source)} · ${escapeHtml(f.plcId)}${f.device ? ' · ' + escapeHtml(f.device) : ''}</div>
+        <div class="poll-failure-meta"><span class="poll-failure-seq">#${f.count > 1 ? `${f.firstSeq}~${f.seq}` : f.seq}</span>${formatUpdatedAt(f.at)}${f.count > 1 ? ` (${formatUpdatedAt(f.firstAt)}부터)` : ''} · ${escapeHtml(f.source)} · ${escapeHtml(f.plcId)}${f.device ? ' · ' + escapeHtml(f.device) : ''}${f.count > 1 ? `<span class="poll-failure-count">×${f.count}</span>` : ''}</div>
         ${escapeHtml(f.message)}
       </div>`).join('');
 
@@ -1463,6 +1566,18 @@ async function refreshPollStatus() {
 }
 setInterval(() => { if (isPlcTabActive()) refreshPollStatus(); }, 3000);
 
+// "최근 실패" 초기화 — 서버 메모리의 화면용 목록만 비운다(로그 파일은 그대로). 이후 새로 생기는 실패는 더 큰 번호로 나온다.
+document.getElementById('pollFailureClearBtn').addEventListener('click', async e => {
+  const btn = e.currentTarget;
+  btn.disabled = true;
+  try {
+    const r = await api('POST', '/api/admin/monitor/clear-failures');
+    showToast(`최근 실패 목록을 비웠습니다 — 이후 새 실패는 #${(r.lastFailureSeq ?? 0) + 1}번부터 (로그 파일은 그대로)`, 'success');
+    await refreshPollStatus();
+  } catch (err) { showToast('초기화 실패: ' + err.message, 'error'); }
+  finally { btn.disabled = false; }
+});
+
 // 규칙 기반 진단 — 별도 AI API 없이, 실제 실패 메시지 문구·연속실패 횟수·최근 몇 초간 지속됐는지를
 // 그 자리에서 분석해서 "지금 뭐가 문제인지"를 문장으로 요약한다. tb_plc(그룹 라벨)와
 // 방금 받은 실패 이력만 가지고 판단하므로 매 새로고침(3초)마다 최신 상태로 다시 계산된다.
@@ -1470,7 +1585,11 @@ function diagnoseFailureGroup(plcId, label, list) {
   const msgs = list.map(f => f.message).join(' ');
   let reason = '통신 실패';
   let tip = '연결 상태를 확인해보세요.';
-  if (msgs.includes('거부')) {
+  if (msgs.includes('거부한 주소') || msgs.includes('모두 거부')) {
+    // 통신은 정상인데 특정 태그 주소를 PLC가 받아주지 않는 경우 (범위 초과·없는 영역 등) — 연결 거부와 구분
+    reason = '특정 태그 주소를 PLC가 거부함 — 통신은 정상, 그 태그만 폴링에서 빠져 있습니다';
+    tip = '메시지에 나온 태그의 주소가 PLC 메모리 범위·영역과 맞는지 확인해보세요 (5분마다 자동 재확인).';
+  } else if (msgs.includes('거부')) {
     reason = '연결 거부 — PLC가 꺼져있거나 IP·포트가 다른 것으로 보입니다';
     tip = 'PLC 전원, tb_plc에 등록된 IP·포트, 네트워크 케이블/방화벽을 확인해보세요.';
   } else if (msgs.includes('락 획득')) {
@@ -1519,7 +1638,7 @@ function renderDiagnosis(live, temp, failures) {
   if (okGroups.length > 0) {
     items.push(`
       <div class="poll-diagnosis-item is-ok">
-        ${okGroups.map(g => escapeHtml(g.plcLabel)).join(', ')} 정상 통신 중 (한 바퀴 ${msToSecExact(live.lastCycleDurationMs)})
+        ${okGroups.map(g => `${escapeHtml(g.plcLabel)} (한 바퀴 ${msToSecExact(g.lastCycleMs || 0)})`).join(', ')} 정상 통신 중 — PLC마다 따로 폴링
       </div>`);
   }
 

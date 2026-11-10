@@ -1,5 +1,9 @@
 @echo off
+chcp 65001 >nul
 echo Stopping MES Backend / Frontend / PlcApiServer...
+
+REM 0) PLC 서버 워치독부터 멈춘다 — 서버만 끄면 워치독이 30초 안에 다시 켠다 (로그온 자동 시작 등록은 그대로)
+powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0C#\PlcApiServer\stop-watchdog.ps1"
 
 REM 1) Kill by window title (covers run-all.bat and direct double-click, both set these titles)
 taskkill /F /FI "WINDOWTITLE eq MES Backend*"  /T >nul 2>&1

@@ -43,6 +43,33 @@ public sealed class PlcServiceCache
     private static string EndpointKey(PlcConfigRow cfg) =>
         $"{cfg.Ip.Trim().ToLowerInvariant()}:{cfg.Port}";
 
+    // ── 유휴 연결 정리 타이머 (15초마다) ──
+    // 폴링이 멈춘 PLC(비활성·삭제·태그 없음)의 TCP 연결을 60초 뒤 닫아 PLC 접속 슬롯을 돌려준다.
+    // 끊긴 채로 멈춘 PLC는 [통신중지] 로그 1줄로 마무리한다 (PlcService.TryCloseIdleAsync 참고).
+    private readonly Timer _idleSweep;
+
+    public PlcServiceCache()
+    {
+        _idleSweep = new Timer(_ => SweepIdle(), null, TimeSpan.FromSeconds(15), TimeSpan.FromSeconds(15));
+    }
+
+    private void SweepIdle()
+    {
+        foreach (var item in _byEndpoint.Values)
+            _ = SafeAsync(() => item.Service.TryCloseIdleAsync());
+    }
+
+    // 캐시에서 빠지는 PlcService — 그대로 버리면 TCP 연결이 열린 채로 남으므로 닫아 준다
+    private static void CloseDropped(CacheItem? item, string reason)
+    {
+        if (item != null) _ = SafeAsync(() => item.Service.CloseConnectionAsync(reason));
+    }
+
+    private static async Task SafeAsync(Func<Task> work)
+    {
+        try { await work(); } catch { /* 정리 실패는 다음 주기/다음 사용 때 다시 처리됨 */ }
+    }
+
     /// <summary>
     /// cfg(plcId, ip, port, plcType, label)에 대응하는 PlcService를 반환한다.
     /// 같은 ip:port로 이미 만들어둔 PlcService가 있으면 그 인스턴스를 그대로 재사용(=TCP 연결 재사용),
@@ -62,8 +89,8 @@ public sealed class PlcServiceCache
             {
                 if (v == oldEp) { stillUsed = true; break; }
             }
-            if (!stillUsed)
-                _byEndpoint.TryRemove(oldEp, out _);
+            if (!stillUsed && _byEndpoint.TryRemove(oldEp, out var dropped))
+                CloseDropped(dropped, "PLC IP·포트 변경");
         }
 
         // 키가 없으면 새로 생성(Create), 있으면 최신 cfg로 갱신(Update)만 하고 기존 PlcService 인스턴스는 유지
@@ -92,7 +119,7 @@ public sealed class PlcServiceCache
     /// plcId를 캐시에서 제거한다 (Program.cs의 /api/plc/remove/{id}에서 호출).
     /// 같은 ip:port를 쓰는 다른 plcId가 남아있지 않을 때만 실제 PlcService(TCP 연결)를 정리한다.
     /// </summary>
-    public void Remove(string id)
+    public void Remove(string id, string reason = "PLC 삭제")
     {
         if (!_idToEndpoint.TryRemove(id, out var epKey)) return;
 
@@ -101,8 +128,8 @@ public sealed class PlcServiceCache
         {
             if (v == epKey) { stillUsed = true; break; }
         }
-        if (!stillUsed)
-            _byEndpoint.TryRemove(epKey, out _);
+        if (!stillUsed && _byEndpoint.TryRemove(epKey, out var dropped))
+            CloseDropped(dropped, reason);
     }
 
     // ip:port 하나에 대응하는 PlcService 인스턴스 + 마지막으로 반영된 설정(cfg)을 함께 보관하는 내부 컨테이너

@@ -37,3 +37,6 @@ backend/bin/
 
 # Vite가 설정 파일을 읽을 때 잠깐 만드는 임시 파일
 frontend/vite.config.js.timestamp-*.mjs
+
+# DB 백업 덤프(실제 운영 데이터) — 저장소에 올리지 않는다
+/DB/

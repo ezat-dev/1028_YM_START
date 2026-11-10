@@ -1,21 +1,23 @@
-import { Fragment, useEffect, useMemo, useState, useCallback } from 'react';
+import { useEffect, useMemo, useState, useCallback } from 'react';
 import {
-  IconDeviceFloppy, IconCheck, IconChecks, IconX, IconShieldLock, IconSearch, IconUsers,
+  IconDeviceFloppy, IconShieldLock, IconSearch, IconArrowBackUp,
   IconDatabase, IconActivity, IconClipboardList, IconAdjustments, IconCertificate, IconSettings,
 } from '@tabler/icons-react';
 import Toast from '../../components/ui/Toast';
 import { useToast } from '../../hooks/useToast';
 import { getList as getUserList } from '../../api/base/userApi';
 import { getAuthMenuItems, saveAuthMenuItems } from '../../api/base/authApi';
+import './AuthPage.css';
 
 const PERM_COLUMNS = [
-  { field: 'canCreate', label: '등록(C)' },
-  { field: 'canRead', label: '조회(R)' },
-  { field: 'canUpdate', label: '수정(U)' },
-  { field: 'canDelete', label: '삭제(D)' },
+  { field: 'canCreate', label: '등록' },
+  { field: 'canRead', label: '조회' },
+  { field: 'canUpdate', label: '수정' },
+  { field: 'canDelete', label: '삭제' },
 ];
+const PERM_FIELDS = PERM_COLUMNS.map((c) => c.field);
 
-// 사이드바 대분류 아이콘과 동일한 매핑 — 권한 그리드 그룹 행에서도 한눈에 알아보게.
+// 사이드바 대분류 아이콘과 동일한 매핑
 const CATEGORY_ICONS = {
   '기준정보': IconDatabase,
   '모니터링': IconActivity,
@@ -24,12 +26,52 @@ const CATEGORY_ICONS = {
   '품질관리': IconCertificate,
   '설비관리': IconSettings,
 };
+const ALL = '__all';
 
-function PermSwitch({ on, onClick, title }) {
+const categoryOf = (it) => it.category || '기타';
+const isChanged = (item, orig) => !orig || PERM_FIELDS.some((f) => !!item[f] !== !!orig[f]);
+
+// 메뉴 여러 개의 한 권한이 전부 켜짐(on) / 일부(mixed) / 전부 꺼짐(off)
+function fieldState(list, field) {
+  const on = list.filter((it) => it[field]).length;
+  if (on === 0) return 'off';
+  return on === list.length ? 'on' : 'mixed';
+}
+
+const allOn = (list) => list.length > 0 && list.every((it) => PERM_FIELDS.every((f) => it[f]));
+
+// [등록][조회][수정][삭제] | [전체] — 메뉴 한 줄, 분류 제목, "보이는 메뉴 한 번에"에서 같은 모양으로 쓴다.
+// 여러 메뉴에 걸친 버튼은 일부만 켜져 있으면 옅은 파랑(mixed)으로 보이고, 누르면 전부 켠다.
+function PermChips({ list, onToggle, onToggleAll, label, small }) {
+  const full = allOn(list);
+  const pressed = (s) => (s === 'on' ? 'true' : s === 'mixed' ? 'mixed' : 'false');
   return (
-    <button type="button" className={`mes-switch${on ? ' on' : ''}`} aria-pressed={on} title={title} onClick={onClick}>
-      <span className="mes-switch-knob" />
-    </button>
+    <div className={`ap-perms${small ? ' is-small' : ''}`} role="group" aria-label={label}>
+      {PERM_COLUMNS.map((c) => {
+        const s = fieldState(list, c.field);
+        return (
+          <button
+            key={c.field}
+            type="button"
+            className={`ap-perm is-${s}`}
+            aria-pressed={pressed(s)}
+            onClick={() => onToggle(c.field)}
+          >
+            {c.label}
+          </button>
+        );
+      })}
+      <span className="ap-perms-sep" aria-hidden="true" />
+      <button
+        type="button"
+        className={`ap-perm ap-perm-all is-${full ? 'on' : 'off'}`}
+        aria-pressed={full}
+        title={full ? '4가지 권한 모두 끄기' : '등록·조회·수정·삭제 모두 켜기'}
+        onClick={onToggleAll}
+      >
+        전체
+      </button>
+    </div>
   );
 }
 
@@ -38,6 +80,10 @@ export default function AuthPage() {
   const [userKeyword, setUserKeyword] = useState('');
   const [selectedUserId, setSelectedUserId] = useState('');
   const [items, setItems] = useState([]);
+  // 서버에서 마지막으로 불러온(=저장된) 상태 — 저장 안 한 변경을 세고, 되돌리기에 쓴다.
+  const [original, setOriginal] = useState([]);
+  const [activeCat, setActiveCat] = useState(ALL);
+  const [menuKeyword, setMenuKeyword] = useState('');
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const { toast, showToast } = useToast();
@@ -55,7 +101,9 @@ export default function AuthPage() {
     setLoading(true);
     try {
       const res = await getAuthMenuItems(userId);
-      setItems(res.data ?? []);
+      const data = res.data ?? [];
+      setItems(data);
+      setOriginal(data);
     } catch (e) {
       showToast('권한 정보를 불러오지 못했습니다.', 'error');
     } finally {
@@ -79,39 +127,61 @@ export default function AuthPage() {
     [users, selectedUserId]
   );
 
-  const groupedItems = useMemo(() => {
+  // 분류 탭 목록(메뉴 순서대로)과 분류별 메뉴 수
+  const categories = useMemo(() => {
     const map = new Map();
-    items.forEach((it) => {
-      const cat = it.category || '기타';
+    items.forEach((it) => map.set(categoryOf(it), (map.get(categoryOf(it)) ?? 0) + 1));
+    return Array.from(map.entries());
+  }, [items]);
+
+  // 지금 탭·검색어로 보이는 메뉴
+  const visibleItems = useMemo(() => {
+    const k = menuKeyword.trim().toLowerCase();
+    return items.filter((it) =>
+      (activeCat === ALL || categoryOf(it) === activeCat) &&
+      (!k || it.menuName?.toLowerCase().includes(k))
+    );
+  }, [items, activeCat, menuKeyword]);
+
+  const visibleGroups = useMemo(() => {
+    const map = new Map();
+    visibleItems.forEach((it) => {
+      const cat = categoryOf(it);
       if (!map.has(cat)) map.set(cat, []);
       map.get(cat).push(it);
     });
     return Array.from(map.entries());
-  }, [items]);
+  }, [visibleItems]);
 
-  // 툴바에 "N개 메뉴 중 M개 권한 활성" 요약을 보여주기 위한 카운트.
-  const permSummary = useMemo(() => {
-    const onCount = items.reduce(
-      (s, it) => s + PERM_COLUMNS.filter((c) => it[c.field]).length,
-      0
-    );
-    return { menuCount: items.length, onCount, totalCount: items.length * PERM_COLUMNS.length };
-  }, [items]);
+  // 저장 안 한 변경이 있는 메뉴(menuPath)
+  const changedPaths = useMemo(() => {
+    const origMap = new Map(original.map((o) => [o.menuPath, o]));
+    return new Set(items.filter((it) => isChanged(it, origMap.get(it.menuPath))).map((it) => it.menuPath));
+  }, [items, original]);
+  const dirtyCount = changedPaths.size;
 
-  const toggleCell = (menuPath, field) => {
-    setItems((prev) => prev.map((it) => (it.menuPath === menuPath ? { ...it, [field]: !it[field] } : it)));
+  // 저장하지 않고 창을 닫거나 새로고침하면 브라우저가 한 번 묻는다
+  useEffect(() => {
+    if (dirtyCount === 0) return undefined;
+    const onBeforeUnload = (e) => { e.preventDefault(); e.returnValue = ''; };
+    window.addEventListener('beforeunload', onBeforeUnload);
+    return () => window.removeEventListener('beforeunload', onBeforeUnload);
+  }, [dirtyCount]);
+
+  // targets(메뉴 목록)의 fields 권한을 한꺼번에 — 이미 전부 켜져 있으면 끄고, 아니면 전부 켠다
+  const toggleFields = (targets, fields) => {
+    const paths = new Set(targets.map((it) => it.menuPath));
+    const turnOn = !targets.every((it) => fields.every((f) => it[f]));
+    const patch = Object.fromEntries(fields.map((f) => [f, turnOn]));
+    setItems((prev) => prev.map((it) => (paths.has(it.menuPath) ? { ...it, ...patch } : it)));
   };
 
-  // 헤더 클릭 시 해당 권한 컬럼 전체를 토글한다(현재 다수결 상태의 반대로 전환).
-  const toggleColumn = (field) => {
-    setItems((prev) => {
-      const allOn = prev.length > 0 && prev.every((it) => it[field]);
-      return prev.map((it) => ({ ...it, [field]: !allOn }));
-    });
-  };
-
-  const bulkUpdate = (patch) => {
-    setItems((prev) => prev.map((it) => ({ ...it, ...patch })));
+  const selectUser = (userId) => {
+    if (userId === selectedUserId) return;
+    if (dirtyCount > 0 && !window.confirm(
+      `${selectedUser?.userName ?? '현재 사용자'}님의 권한에 저장하지 않은 변경 ${dirtyCount}건이 있습니다.\n저장하지 않고 다른 사용자로 넘어갈까요?`
+    )) return;
+    setSelectedUserId(userId);
   };
 
   const handleSave = async () => {
@@ -119,6 +189,7 @@ export default function AuthPage() {
     setSaving(true);
     try {
       await saveAuthMenuItems(selectedUserId, items);
+      setOriginal(items);
       showToast('권한이 저장되었습니다.');
     } catch (e) {
       showToast(e.response?.data?.message ?? '저장에 실패했습니다.', 'error');
@@ -136,144 +207,182 @@ export default function AuthPage() {
           </div>
           <div>
             <h2 className="mes-page-title">사용자권한</h2>
-            <p className="mes-page-desc">
-              사용자를 선택하고 메뉴별 등록·조회·수정·삭제 권한을 스위치로 켜고 꺼서 저장합니다. 열 제목을 클릭하면 그 권한 전체를 한 번에 토글합니다.
-            </p>
+            <p className="mes-page-desc">사용자를 고르고 메뉴마다 등록·조회·수정·삭제 권한을 켜고 끈 뒤 저장합니다.</p>
           </div>
         </div>
-        <button className="mes-btn mes-btn-primary" onClick={handleSave} disabled={saving || !selectedUserId}>
-          <IconDeviceFloppy size={16} /> {saving ? '저장 중...' : '권한 저장'}
-        </button>
+        <div className="mes-row-actions" style={{ alignItems: 'center', gap: 8 }}>
+          {dirtyCount > 0 && (
+            <>
+              <span className="mes-badge mes-badge-warning" role="status">저장 안 한 변경 {dirtyCount}건</span>
+              <button className="mes-btn mes-btn-secondary" onClick={() => setItems(original)} disabled={saving}>
+                <IconArrowBackUp size={16} /> 되돌리기
+              </button>
+            </>
+          )}
+          <button
+            className="mes-btn mes-btn-primary"
+            onClick={handleSave}
+            disabled={saving || !selectedUserId || dirtyCount === 0}
+            title={dirtyCount === 0 ? '바뀐 권한이 없습니다' : undefined}
+          >
+            <IconDeviceFloppy size={16} /> {saving ? '저장 중...' : '권한 저장'}
+          </button>
+        </div>
       </div>
 
       <div className="mes-auth-layout">
         <div className="mes-user-panel">
           <div className="mes-user-panel-title">
-            <span>사용자 선택</span>
+            <span>사용자</span>
             <span className="mes-user-panel-count">{filteredUsers.length}명</span>
           </div>
           <div className="mes-search" style={{ maxWidth: 'none', flex: '0 0 auto' }}>
             <IconSearch size={15} />
             <input
               placeholder="아이디 또는 이름 검색"
+              aria-label="사용자 검색"
               value={userKeyword}
               onChange={(e) => setUserKeyword(e.target.value)}
             />
           </div>
           <div className="mes-user-list">
             {filteredUsers.length === 0 && <div className="mes-user-list-empty">사용자가 없습니다.</div>}
-            {filteredUsers.map((u) => (
-              <button
-                key={u.userId}
-                className={`mes-user-list-item${String(u.userId) === String(selectedUserId) ? ' active' : ''}`}
-                onClick={() => setSelectedUserId(String(u.userId))}
-              >
-                <div className="mes-avatar">{u.userName?.slice(0, 1)}</div>
-                <div style={{ overflow: 'hidden' }}>
-                  <div className="mes-user-name">{u.userName}</div>
-                  <div className="mes-user-id">{u.loginId}{u.deptName ? ` · ${u.deptName}` : ''}</div>
-                </div>
-              </button>
-            ))}
+            {filteredUsers.map((u) => {
+              const active = String(u.userId) === String(selectedUserId);
+              return (
+                <button
+                  key={u.userId}
+                  className={`mes-user-list-item${active ? ' active' : ''}`}
+                  aria-current={active ? 'true' : undefined}
+                  onClick={() => selectUser(String(u.userId))}
+                >
+                  <div className="mes-avatar">{u.userName?.slice(0, 1)}</div>
+                  <div style={{ overflow: 'hidden' }}>
+                    <div className="mes-user-name">{u.userName}</div>
+                    <div className="mes-user-id">{u.loginId}{u.deptName ? ` · ${u.deptName}` : ''}</div>
+                  </div>
+                </button>
+              );
+            })}
           </div>
         </div>
 
-        <div className="mes-card mes-card-fill">
-          <div className="mes-toolbar">
-            <span className="mes-page-desc">
-              {selectedUser ? (
-                <>
-                  <strong style={{ color: 'var(--mes-text)' }}>{selectedUser.userName}</strong>
-                  {' '}({selectedUser.loginId})님의 메뉴별 권한
-                  {items.length > 0 && (
-                    <span className="mes-auth-summary">
-                      메뉴 {permSummary.menuCount}개 · 권한 {permSummary.onCount}/{permSummary.totalCount} 활성
-                    </span>
-                  )}
-                </>
-              ) : (
-                '사용자를 선택해주세요'
-              )}
-            </span>
-            <div className="mes-row-actions">
-              <button
-                className="mes-btn mes-btn-secondary"
-                onClick={() => bulkUpdate({ canCreate: true, canRead: true, canUpdate: true, canDelete: true })}
-              >
-                <IconChecks size={14} /> 모든 권한 허용
-              </button>
-              <button className="mes-btn mes-btn-secondary" onClick={() => bulkUpdate({ canRead: true })}>
-                <IconCheck size={14} /> 조회 전체허용
-              </button>
-              <button
-                className="mes-btn mes-btn-secondary"
-                onClick={() => bulkUpdate({ canCreate: false, canRead: false, canUpdate: false, canDelete: false })}
-              >
-                <IconX size={14} /> 전체 해제
-              </button>
-            </div>
-          </div>
-
-          {loading ? (
-            <p className="mes-page-desc">불러오는 중...</p>
+        <div className="mes-card mes-card-fill ap-main">
+          {!selectedUser ? (
+            <div className="ap-empty">왼쪽에서 사용자를 선택해주세요.</div>
           ) : (
-            <div className="mes-table-scroll">
-              <table className="mes-plain-table mes-table-fixed">
-                <colgroup>
-                  <col style={{ width: '30%' }} />
-                  <col />
-                  {PERM_COLUMNS.map((c) => <col key={c.field} style={{ width: '92px' }} />)}
-                </colgroup>
-                <thead>
-                  <tr>
-                    <th>메뉴명</th>
-                    <th>경로</th>
-                    {PERM_COLUMNS.map((c) => (
-                      <th
-                        key={c.field}
-                        className="sortable"
-                        style={{ textAlign: 'center' }}
-                        title="클릭하면 전체 토글"
-                        onClick={() => toggleColumn(c.field)}
-                      >
-                        {c.label}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {items.length === 0 && (
-                    <tr><td colSpan={2 + PERM_COLUMNS.length} className="mes-table-empty">표시할 메뉴가 없습니다.</td></tr>
+            <>
+              {/* 누구의 권한인지 + 권한별로 메뉴 몇 개에 켜져 있는지 */}
+              <div className="ap-userbar">
+                <div className="ap-who">
+                  <div className="mes-avatar">{selectedUser.userName?.slice(0, 1)}</div>
+                  <div style={{ minWidth: 0 }}>
+                    <div className="ap-who-name">{selectedUser.userName}</div>
+                    <div className="ap-who-sub">
+                      {selectedUser.loginId}{selectedUser.deptName ? ` · ${selectedUser.deptName}` : ''} · 메뉴 {items.length}개
+                    </div>
+                  </div>
+                </div>
+                {items.length > 0 && (
+                  <div className="ap-stats">
+                    {PERM_COLUMNS.map((c) => {
+                      const n = items.filter((it) => it[c.field]).length;
+                      return (
+                        <div key={c.field} className="ap-stat">
+                          <div className="ap-stat-head">
+                            <span>{c.label}</span>
+                            <b>{n}<span>/{items.length}</span></b>
+                          </div>
+                          <div className="ap-stat-bar" aria-hidden="true">
+                            <span style={{ width: `${(n / items.length) * 100}%` }} />
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
+              <div className="ap-tabs" role="tablist" aria-label="메뉴 분류">
+                <button type="button" role="tab" className="ap-tab" aria-selected={activeCat === ALL} onClick={() => setActiveCat(ALL)}>
+                  전체 <span className="ap-tab-count">{items.length}</span>
+                </button>
+                {categories.map(([cat, count]) => (
+                  <button key={cat} type="button" role="tab" className="ap-tab" aria-selected={activeCat === cat} onClick={() => setActiveCat(cat)}>
+                    {cat} <span className="ap-tab-count">{count}</span>
+                  </button>
+                ))}
+              </div>
+
+              <div className="ap-bulkbar">
+                <span className="ap-bulkbar-label">
+                  <span>보이는 메뉴 <strong>{visibleItems.length}개</strong>에 한 번에</span>
+                  {visibleItems.length > 0 && (
+                    <PermChips
+                      small
+                      list={visibleItems}
+                      label="보이는 메뉴 전체 권한"
+                      onToggle={(f) => toggleFields(visibleItems, [f])}
+                      onToggleAll={() => toggleFields(visibleItems, PERM_FIELDS)}
+                    />
                   )}
-                  {groupedItems.map(([category, rows]) => {
-                    const CategoryIcon = CATEGORY_ICONS[category] ?? IconDatabase;
-                    return (
-                    <Fragment key={category}>
-                      <tr className="mes-group-row">
-                        <td colSpan={2 + PERM_COLUMNS.length}>
-                          <span className="mes-auth-group-label">
-                            <CategoryIcon size={14} />
-                            {category}
-                          </span>
-                        </td>
-                      </tr>
-                      {rows.map((it) => (
-                        <tr key={it.menuPath}>
-                          <td>{it.menuName}</td>
-                          <td className="truncate">{it.menuPath}</td>
-                          {PERM_COLUMNS.map((c) => (
-                            <td key={c.field} style={{ textAlign: 'center' }}>
-                              <PermSwitch on={!!it[c.field]} onClick={() => toggleCell(it.menuPath, c.field)} title={c.label} />
-                            </td>
-                          ))}
-                        </tr>
-                      ))}
-                    </Fragment>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
+                </span>
+                <div className="mes-search">
+                  <IconSearch size={15} />
+                  <input
+                    placeholder="메뉴 이름 검색"
+                    aria-label="메뉴 검색"
+                    value={menuKeyword}
+                    onChange={(e) => setMenuKeyword(e.target.value)}
+                  />
+                </div>
+              </div>
+
+              <div className="ap-list">
+                {loading && <div className="ap-empty">불러오는 중...</div>}
+                {!loading && items.length === 0 && <div className="ap-empty">표시할 메뉴가 없습니다.</div>}
+                {!loading && items.length > 0 && visibleItems.length === 0 && (
+                  <div className="ap-empty">‘{menuKeyword}’에 맞는 메뉴가 없습니다.</div>
+                )}
+                {!loading && visibleGroups.map(([cat, rows]) => {
+                  const CategoryIcon = CATEGORY_ICONS[cat] ?? IconDatabase;
+                  return (
+                    <section key={cat} className="ap-section" aria-label={cat}>
+                      <div className="ap-section-head">
+                        <span className="ap-section-title">
+                          <CategoryIcon size={16} />
+                          {cat}
+                          <span className="ap-section-count">{rows.length}</span>
+                        </span>
+                        <PermChips
+                          small
+                          list={rows}
+                          label={`${cat} 메뉴 전체 권한`}
+                          onToggle={(f) => toggleFields(rows, [f])}
+                          onToggleAll={() => toggleFields(rows, PERM_FIELDS)}
+                        />
+                      </div>
+                      <div className="ap-rows">
+                        {rows.map((it) => (
+                          <div key={it.menuPath} className="ap-row">
+                            <div className="ap-row-name">
+                              <span>{it.menuName}</span>
+                              {changedPaths.has(it.menuPath) && <span className="ap-chip-changed">변경됨</span>}
+                            </div>
+                            <PermChips
+                              list={[it]}
+                              label={`${it.menuName} 권한`}
+                              onToggle={(f) => toggleFields([it], [f])}
+                              onToggleAll={() => toggleFields([it], PERM_FIELDS)}
+                            />
+                          </div>
+                        ))}
+                      </div>
+                    </section>
+                  );
+                })}
+              </div>
+            </>
           )}
         </div>
       </div>

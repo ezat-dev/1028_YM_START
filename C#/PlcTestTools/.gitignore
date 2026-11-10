@@ -1,0 +1,12 @@
+# 하네스 빌드 산출물
+harness/bin/
+harness/obj/
+# 테스트 실행 중 생기는 임시 파일
+_tmp.sql
+detail_state.json
+sim/pids*.json
+sim/*pid.txt
+sim/fix_setup_at.txt
+__pycache__/
+# 엑셀 MASTER 목록 덤프 (프로젝트 문서에서 만든 것 — 필요할 때만 로컬에 둔다)
+testdata/

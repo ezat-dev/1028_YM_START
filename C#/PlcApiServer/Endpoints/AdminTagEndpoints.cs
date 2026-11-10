@@ -144,7 +144,7 @@ public static class AdminTagEndpoints
                 if (err == null && !signed && wordCount >= 4)
                     err = "워드 4개(64비트) + 부호없음 조합은 지원하지 않습니다 — 부호있음으로 저장하거나 워드 개수를 3개 이하로 줄이세요.";
                 if (err == null && fid == null) err = "폴더ID가 없고 기본 폴더도 지정되지 않았습니다";
-                if (err == null && LiveTagMonitorService.ParseAddressFull(address) == null) err = $"주소 형식을 해석할 수 없습니다: '{address}'";
+                if (err == null) err = await ValidateAddressForPlcAsync(repo, plcId, address, allowBit: false, checkNonLs: true);
                 if (err == null && await repo.GetByIdAsync(plcId.Trim()) == null) err = $"존재하지 않는 PLC ID입니다: '{plcId}'";
                 if (err == null && fid != null && !await FolderExistsAsync(repo, fid.Value)) err = $"존재하지 않는 폴더입니다: folderId={fid}";
                 if (err == null && fid != null && await DwNameExistsInFolderAsync(repo, fid.Value, name.Trim(), hasId ? id : (int?)null))
@@ -302,8 +302,9 @@ UPDATE dw_folders_tags SET folder_id=@folderId, name=@name, address=@address, pl
             var cfg = await repo.GetByIdAsync(tag.PlcId);
             if (cfg == null) return Results.Ok(new { success = false, error = $"tb_plc에 '{tag.PlcId}'가 없음" });
 
-            var parsed = LiveTagMonitorService.ParseAddressFull(tag.Address);
+            var parsed = PlcAddressParser.Parse(tag.Address, cfg.PlcType);   // LS면 LS 규칙, 그 밖은 기존 그대로
             if (parsed == null) return Results.Ok(new { success = false, error = $"주소 형식을 해석할 수 없음: '{tag.Address}'" });
+            if (parsed.Value.IsBit) return Results.Ok(new { success = false, error = $"더블워드 태그에는 비트 주소를 쓸 수 없음: '{tag.Address}'" });
 
             var words = DoubleWordCodec.Encode(parsedValue, order);
             try
@@ -338,8 +339,8 @@ UPDATE dw_folders_tags SET folder_id=@folderId, name=@name, address=@address, pl
         // 저장 시점에 주소/PLC를 미리 검증하지 않으면, 오타난 주소나 존재하지 않는 PLC ID가 그대로
         // 저장돼 폴링에서 조용히 건너뛰어지고 화면엔 영원히 value:null만 남아 원인을 알 수 없게 된다
         // (실제로 확인된 문제) — 저장 자체를 막고 바로 원인을 알려준다.
-        if (err == null && LiveTagMonitorService.ParseAddressFull(req.Address) == null)
-            err = $"주소 형식을 해석할 수 없습니다: '{req.Address}' (예: D100, M50)";
+        if (err == null)
+            err = await ValidateAddressForPlcAsync(repo, req.PlcId, req.Address, allowBit: false, checkNonLs: true, nonLsHint: " (예: D100, M50)");
         if (err == null && await repo.GetByIdAsync(req.PlcId.Trim()) == null)
             err = $"존재하지 않는 PLC ID입니다: '{req.PlcId}'";
         // folder_id는 실제 DB 외래키가 없어(catch(IsFkRestrict) 코드는 그래서 여태 발동한 적이 없었음)
@@ -521,7 +522,7 @@ CREATE TABLE IF NOT EXISTS dw_folders_tags (
                 if (err == null && wordCount < 1) err = "워드 개수는 1 이상이어야 합니다";
                 if (err == null && wordCount > 60) err = "워드 개수가 너무 큽니다(최대 60)";
                 if (err == null && fid == null) err = "폴더ID가 없고 기본 폴더도 지정되지 않았습니다";
-                if (err == null && LiveTagMonitorService.ParseAddressFull(address) == null) err = $"주소 형식을 해석할 수 없습니다: '{address}'";
+                if (err == null) err = await ValidateAddressForPlcAsync(repo, plcId, address, allowBit: false, checkNonLs: true);
                 if (err == null && await repo.GetByIdAsync(plcId.Trim()) == null) err = $"존재하지 않는 PLC ID입니다: '{plcId}'";
                 if (err == null && fid != null && !await FolderExistsAsync(repo, fid.Value)) err = $"존재하지 않는 폴더입니다: folderId={fid}";
                 if (err == null && fid != null && await StringNameExistsInFolderAsync(repo, fid.Value, tagName.Trim(), hasId ? id : (int?)null))
@@ -671,8 +672,9 @@ UPDATE tb_string_tag SET folder_id=@folderId, tag_name=@tagName, address=@addres
             var cfg = await repo.GetByIdAsync(tag.PlcId);
             if (cfg == null) return Results.Ok(new { success = false, error = $"tb_plc에 '{tag.PlcId}'가 없음" });
 
-            var parsed = LiveTagMonitorService.ParseAddressFull(tag.Address);
+            var parsed = PlcAddressParser.Parse(tag.Address, cfg.PlcType);   // LS면 LS 규칙, 그 밖은 기존 그대로
             if (parsed == null) return Results.Ok(new { success = false, error = $"주소 형식을 해석할 수 없음: '{tag.Address}'" });
+            if (parsed.Value.IsBit) return Results.Ok(new { success = false, error = $"문자열 태그에는 비트 주소를 쓸 수 없음: '{tag.Address}'" });
 
             var (words, truncated) = StringTagCodec.Encode(value, tag.WordCount, tag.ByteOrder);
             try
@@ -701,8 +703,8 @@ UPDATE tb_string_tag SET folder_id=@folderId, tag_name=@tagName, address=@addres
         if (err == null && req.ByteOrder != StringTagCodec.HighFirst && req.ByteOrder != StringTagCodec.LowFirst) err = "바이트 순서 값이 올바르지 않습니다";
         // 더블워드 태그와 동일한 이유 — 저장 시점에 주소/PLC 존재 여부를 미리 막아야 영원히
         // value:null인 채로 원인 모르게 남는 태그가 생기지 않는다.
-        if (err == null && LiveTagMonitorService.ParseAddressFull(req.Address) == null)
-            err = $"주소 형식을 해석할 수 없습니다: '{req.Address}' (예: D100, M50)";
+        if (err == null)
+            err = await ValidateAddressForPlcAsync(repo, req.PlcId, req.Address, allowBit: false, checkNonLs: true, nonLsHint: " (예: D100, M50)");
         if (err == null && await repo.GetByIdAsync(req.PlcId.Trim()) == null)
             err = $"존재하지 않는 PLC ID입니다: '{req.PlcId}'";
         if (err == null && !await FolderExistsAsync(repo, req.FolderId))
@@ -913,17 +915,18 @@ SELECT log_id, tag_type, tag_id, tag_name, address, plc_id, old_value, new_value
         // (LiveTagMonitorService=알람+폴더 통합, TempMonitorService=온도)가 지금 PLC별로 어떻게
         // 묶여서 도는지, 한 사이클에 실제 몇 ms 걸리는지, 최근 실패가 있었는지를 그대로 보여준다.
         // PLC를 새로 두드리지 않는다 — 두 서비스가 이미 들고 있는 값만 꺼낸다.
-        app.MapGet("/api/admin/monitor/pollstatus", (LiveTagMonitorService liveMonitor, TempMonitorService tempMonitor) =>
+        app.MapGet("/api/admin/monitor/pollstatus", (LiveTagMonitorService liveMonitor, TempMonitorService tempMonitor,
+                                                      StringTagMonitorService strMonitor, DoubleWordTagMonitorService dwMonitor) =>
         {
             var liveFailures = liveMonitor.RecentFailures.Select(f => new
             {
-                at = f.At, source = "알람/폴더", plcId = f.PlcId, device = f.Device, message = f.Message
+                seq = f.Seq, at = f.At, source = "알람/폴더", plcId = f.PlcId, device = f.Device, message = f.Message
             });
             var tempFailures = tempMonitor.RecentFailures.Select(f => new
             {
-                at = f.At, source = "온도", plcId = f.PlcId, device = f.Device, message = f.Message
+                seq = f.Seq, at = f.At, source = "온도", plcId = f.PlcId, device = f.Device, message = f.Message
             });
-            var failures = liveFailures.Concat(tempFailures).OrderByDescending(f => f.at).Take(30);
+            var failures = liveFailures.Concat(tempFailures).OrderByDescending(f => f.seq).Take(30);
 
             return Results.Ok(new
             {
@@ -945,8 +948,40 @@ SELECT log_id, tag_type, tag_id, tag_name, address, plc_id, old_value, new_value
                     tagCount = tempMonitor.LastTagCount,
                     durationHistory = tempMonitor.DurationHistory.Select(h => new { at = h.At, ms = h.DurationMs })
                 },
-                failures
+                // 문자열 / 더블워드 태그 폴링 (30초 기본, PLC별 주기 중 가장 짧은 값으로 돌며 차례가 된 PLC만 읽음)
+                str = new
+                {
+                    intervalMs = strMonitor.IntervalMs,
+                    lastCycleDurationMs = strMonitor.LastCycleDurationMs,
+                    lastPollAt = strMonitor.LastPollAt,
+                    tagCount = strMonitor.LastTagCount,
+                    plcCount = strMonitor.LastPlcCount,
+                    durationHistory = strMonitor.DurationHistory.Select(h => new { at = h.At, ms = h.DurationMs })
+                },
+                dword = new
+                {
+                    intervalMs = dwMonitor.IntervalMs,
+                    lastCycleDurationMs = dwMonitor.LastCycleDurationMs,
+                    lastPollAt = dwMonitor.LastPollAt,
+                    tagCount = dwMonitor.LastTagCount,
+                    plcCount = dwMonitor.LastPlcCount,
+                    durationHistory = dwMonitor.DurationHistory.Select(h => new { at = h.At, ms = h.DurationMs })
+                },
+                failures,
+                failuresClearedAt = liveMonitor.FailuresClearedAt,   // 마지막으로 "초기화"를 누른 시각 (없으면 null)
+                lastFailureSeq = PollFailureEntry.LastSeq             // 지금까지 매긴 마지막 번호
             });
+        });
+
+        // POST /api/admin/monitor/clear-failures — 관리 화면 "최근 실패" 초기화 버튼.
+        //   화면용 메모리 목록(알람/폴더 + 온도)만 비운다 — D:\ER_LOG·watchdog.log 같은 파일 로그와
+        //   시간당 실패 건수(HOURLY)는 그대로 남는다. 번호(seq)는 이어서 매기므로 초기화 뒤 새로 생긴
+        //   실패는 더 큰 번호로 나온다.
+        app.MapPost("/api/admin/monitor/clear-failures", (LiveTagMonitorService liveMonitor, TempMonitorService tempMonitor) =>
+        {
+            liveMonitor.ClearRecentFailures();
+            tempMonitor.ClearRecentFailures();
+            return Results.Ok(new { success = true, clearedAt = liveMonitor.FailuresClearedAt, lastFailureSeq = PollFailureEntry.LastSeq });
         });
 
         // POST /api/admin/monitor/ai-diagnosis  body: pollstatus가 이미 내려준 { live, temp, failures } 그대로
@@ -1112,6 +1147,52 @@ SELECT log_id, tag_type, tag_id, tag_name, address, plc_id, old_value, new_value
     // ================= 공용: PLC 목록 (드롭다운용) =================
     private static readonly HashSet<string> KnownPlcTypes = new(StringComparer.OrdinalIgnoreCase) { "LS", "MITSUBISHI", "MODBUS_TCP" };
 
+    // ── PLC별 폴링 주기 (tb_plc.*_poll_ms) ──
+    private const int MaxPollMs = 3_600_000;   // 1시간 — 그 이상은 입력 실수로 본다
+
+    private static string? ValidatePollMs(PlcAdminRequest req)
+    {
+        string? Check(int? v, string name, int min)
+        {
+            if (v == null) return null;
+            if (v < min) return $"{name} 주기는 {min / 1000.0:0.###}초 이상이어야 합니다 (비워 두면 기본값)";
+            if (v > MaxPollMs) return $"{name} 주기가 너무 깁니다 (최대 1시간)";
+            return null;
+        }
+        return Check(req.FoldersPollMs, "알람·폴더", PlcPollSettings.MinFoldersMs)
+            ?? Check(req.TrendPollMs, "트렌드", PlcPollSettings.MinOtherMs)
+            ?? Check(req.StringPollMs, "문자열", PlcPollSettings.MinOtherMs)
+            ?? Check(req.DwordPollMs, "더블워드", PlcPollSettings.MinOtherMs);
+    }
+
+    private static void AddPollParams(MySqlCommand cmd, PlcAdminRequest req)
+    {
+        cmd.Parameters.AddWithValue("@fp", (object?)req.FoldersPollMs ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("@tp", (object?)req.TrendPollMs ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("@sp", (object?)req.StringPollMs ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("@dp", (object?)req.DwordPollMs ?? DBNull.Value);
+    }
+
+    // PLC 목록 화면용 — 저장된 주기 값(재시작 전이라도 지금 DB에 있는 값)
+    private static async Task<Dictionary<string, (int? Folders, int? Trend, int? String, int? Dword)>> LoadPollColumnsAsync(PlcRepository repo)
+    {
+        var map = new Dictionary<string, (int?, int?, int?, int?)>(StringComparer.OrdinalIgnoreCase);
+        try
+        {
+            using var conn = new MySqlConnection(repo.ConnectionString);
+            await conn.OpenAsync();
+            using var cmd = new MySqlCommand("SELECT plc_id, folders_poll_ms, trend_poll_ms, string_poll_ms, dword_poll_ms FROM tb_plc", conn);
+            using var rd = await cmd.ExecuteReaderAsync();
+            while (await rd.ReadAsync())
+            {
+                int? N(int i) => rd.IsDBNull(i) ? null : rd.GetInt32(i);
+                map[rd.GetString(0)] = (N(1), N(2), N(3), N(4));
+            }
+        }
+        catch (MySqlException) { /* 컬럼이 없는 구버전 DB — 주기 정보 없이 목록만 보여준다 */ }
+        return map;
+    }
+
     private static void MapPlcListEndpoint(WebApplication app)
     {
         // GET /api/admin/plcs — "PLC 관리" 탭의 목록이자, 다른 태그 등록 폼들의 "PLC 선택" 드롭다운도
@@ -1119,10 +1200,22 @@ SELECT log_id, tag_type, tag_id, tag_name, address, plc_id, old_value, new_value
         app.MapGet("/api/admin/plcs", async (PlcRepository repo) =>
         {
             var list = await repo.GetAllAsync();
+            var polls = await LoadPollColumnsAsync(repo);
             return Results.Ok(new
             {
                 success = true,
-                plcs = list.Select(p => new { plcId = p.Id, label = p.Label, ip = p.Ip, port = p.Port, plcType = p.PlcType, enabled = p.Enabled })
+                plcs = list.Select(p =>
+                {
+                    polls.TryGetValue(p.Id, out var db);
+                    return new
+                    {
+                        plcId = p.Id, label = p.Label, ip = p.Ip, port = p.Port, plcType = p.PlcType, enabled = p.Enabled,
+                        // DB에 저장된 값(null=기본값) — 수정 모달에 그대로 채운다
+                        foldersPollMs = db.Folders, trendPollMs = db.Trend, stringPollMs = db.String, dwordPollMs = db.Dword,
+                        // 서버 시작 때 읽어 둔 값과 다르면 "재시작해야 적용"
+                        pollPendingRestart = PlcPollSettings.DiffersFromLoaded(p.Id, db.Folders, db.Trend, db.String, db.Dword)
+                    };
+                })
             });
         });
 
@@ -1131,7 +1224,7 @@ SELECT log_id, tag_type, tag_id, tag_name, address, plc_id, old_value, new_value
         //   생성 전에 먼저 존재 여부를 확인한다(수정은 아래 PUT에서 id를 route로 고정해서 처리).
         app.MapPost("/api/admin/plcs", async (PlcAdminRequest req, PlcRepository repo) =>
         {
-            var err = ValidatePlcBasics(req.PlcId, req.Ip, req.Label, req.PlcType, req.Port);
+            var err = ValidatePlcBasics(req.PlcId, req.Ip, req.Label, req.PlcType, req.Port) ?? ValidatePollMs(req);
             if (err != null) return Results.Ok(new { success = false, error = err });
             try
             {
@@ -1140,14 +1233,15 @@ SELECT log_id, tag_type, tag_id, tag_name, address, plc_id, old_value, new_value
                 using var conn = new MySqlConnection(repo.ConnectionString);
                 await conn.OpenAsync();
                 using var cmd = new MySqlCommand(@"
-INSERT INTO tb_plc(plc_id, ip, port, plc_type, label, enabled, created_at, updated_at)
-VALUES (@id, @ip, @port, @type, @label, @enabled, NOW(), NOW())", conn);
+INSERT INTO tb_plc(plc_id, ip, port, plc_type, label, enabled, folders_poll_ms, trend_poll_ms, string_poll_ms, dword_poll_ms, created_at, updated_at)
+VALUES (@id, @ip, @port, @type, @label, @enabled, @fp, @tp, @sp, @dp, NOW(), NOW())", conn);
                 cmd.Parameters.AddWithValue("@id", req.PlcId.Trim());
                 cmd.Parameters.AddWithValue("@ip", req.Ip.Trim());
                 cmd.Parameters.AddWithValue("@port", req.Port);
                 cmd.Parameters.AddWithValue("@type", req.PlcType.Trim().ToUpperInvariant());
                 cmd.Parameters.AddWithValue("@label", req.Label.Trim());
                 cmd.Parameters.AddWithValue("@enabled", req.Enabled ?? true);
+                AddPollParams(cmd, req);
                 await cmd.ExecuteNonQueryAsync();
                 return Results.Ok(new { success = true, plcId = req.PlcId.Trim() });
             }
@@ -1156,24 +1250,29 @@ VALUES (@id, @ip, @port, @type, @label, @enabled, NOW(), NOW())", conn);
 
         // PUT /api/admin/plcs/{id}  body: { ip, port, plcType, label, enabled? } — plc_id(PK)는 route로 고정,
         //   본문으로 바꿀 수 없다(다른 태그들이 문자열로 참조하고 있어 여기서 바뀌면 전부 끊어짐).
-        app.MapPut("/api/admin/plcs/{id}", async (string id, PlcAdminRequest req, PlcRepository repo) =>
+        app.MapPut("/api/admin/plcs/{id}", async (string id, PlcAdminRequest req, PlcRepository repo, PlcServiceCache cache, LiveTagMonitorService monitor) =>
         {
-            var err = ValidatePlcBasics(id, req.Ip, req.Label, req.PlcType, req.Port);
+            var err = ValidatePlcBasics(id, req.Ip, req.Label, req.PlcType, req.Port) ?? ValidatePollMs(req);
             if (err != null) return Results.Ok(new { success = false, error = err });
             try
             {
                 using var conn = new MySqlConnection(repo.ConnectionString);
                 await conn.OpenAsync();
                 using var cmd = new MySqlCommand(@"
-UPDATE tb_plc SET ip=@ip, port=@port, plc_type=@type, label=@label, enabled=@enabled, updated_at=NOW()
+UPDATE tb_plc SET ip=@ip, port=@port, plc_type=@type, label=@label, enabled=@enabled,
+       folders_poll_ms=@fp, trend_poll_ms=@tp, string_poll_ms=@sp, dword_poll_ms=@dp, updated_at=NOW()
  WHERE plc_id=@id", conn);
                 cmd.Parameters.AddWithValue("@ip", req.Ip.Trim());
                 cmd.Parameters.AddWithValue("@port", req.Port);
                 cmd.Parameters.AddWithValue("@type", req.PlcType.Trim().ToUpperInvariant());
                 cmd.Parameters.AddWithValue("@label", req.Label.Trim());
                 cmd.Parameters.AddWithValue("@enabled", req.Enabled ?? true);
+                AddPollParams(cmd, req);
                 cmd.Parameters.AddWithValue("@id", id);
                 int n = await cmd.ExecuteNonQueryAsync();
+                // 비활성화했으면 폴링을 바로 멈추고 TCP 연결을 닫아 PLC 접속 슬롯을 돌려준다
+                // (다시 사용함으로 바꾸면 다음 태그 목록 갱신(최대 30초) 때 폴링이 다시 시작된다)
+                if (n > 0 && req.Enabled == false) { monitor.StopPlcPolling(id); cache.Remove(id, "PLC 비활성화"); }
                 return Results.Ok(new { success = n > 0 });
             }
             catch (Exception ex) { return Results.Ok(new { success = false, error = ex.Message }); }
@@ -1208,7 +1307,7 @@ UPDATE tb_plc SET ip=@ip, port=@port, plc_type=@type, label=@label, enabled=@ena
         // JOIN이 안 돼 조용히 영원히 폴링 안 되는 태그가 남는다 — 폴더 삭제 때 고쳤던 것과 같은
         // 문제라, 여기서는 캐스케이드 삭제 대신(태그 개수가 훨씬 많을 수 있어 더 위험) 사용 중이면
         // 삭제 자체를 막는 쪽을 택했다.
-        app.MapDelete("/api/admin/plcs/{id}", async (string id, PlcRepository repo) =>
+        app.MapDelete("/api/admin/plcs/{id}", async (string id, PlcRepository repo, PlcServiceCache cache, LiveTagMonitorService monitor) =>
         {
             try
             {
@@ -1220,6 +1319,9 @@ UPDATE tb_plc SET ip=@ip, port=@port, plc_type=@type, label=@label, enabled=@ena
                     return Results.Ok(new { success = false, error = $"이 PLC를 사용 중인 태그가 있어 삭제할 수 없습니다 — {detail}. 먼저 해당 태그들을 삭제하거나 다른 PLC로 옮기세요." });
                 }
                 bool ok = await repo.RemoveAsync(id);
+                // 삭제한 PLC의 폴링을 바로 멈추고 TCP 연결을 닫아 PLC 접속 슬롯을 돌려준다
+                // (폴링부터 멈춰야 다음 바퀴가 연결을 다시 맺지 않는다. 같은 IP·포트를 다른 PLC ID가 쓰면 연결은 유지)
+                if (ok) { monitor.StopPlcPolling(id); cache.Remove(id, "PLC 삭제"); }
                 return Results.Ok(new { success = ok });
             }
             catch (Exception ex) { return Results.Ok(new { success = false, error = ex.Message }); }
@@ -1428,6 +1530,7 @@ UPDATE tb_plc SET ip=@ip, port=@port, plc_type=@type, label=@label, enabled=@ena
 
                 var err = ValidateTagBasics(name, address, plcId);
                 if (err == null && fid == null) err = "폴더ID가 없고 기본 폴더도 지정되지 않았습니다";
+                if (err == null) err = await ValidateAddressForPlcAsync(repo, plcId, address, allowBit: true, checkNonLs: false);
                 if (err != null) { errors.Add($"{excelRow}행: {err}"); continue; }
 
                 bool hasId = int.TryParse(row.GetValueOrDefault("ID", ""), out var id) && id > 0;
@@ -1472,6 +1575,7 @@ INSERT INTO folders_tags(folder_id, name, address, plc_id, type, enabled) VALUES
         app.MapPost("/api/admin/foldertags", async (FolderTagRequest req, PlcRepository repo) =>
         {
             var err = ValidateTagBasics(req.Name, req.Address, req.PlcId);
+            if (err == null) err = await ValidateAddressForPlcAsync(repo, req.PlcId, req.Address, allowBit: true, checkNonLs: false);
             if (err != null) return Results.Ok(new { success = false, error = err });
             try
             {
@@ -1500,6 +1604,7 @@ VALUES (@folderId, @name, @address, @plcId, @type, @enabled)", conn);
         app.MapPut("/api/admin/foldertags/{id:int}", async (int id, FolderTagRequest req, PlcRepository repo) =>
         {
             var err = ValidateTagBasics(req.Name, req.Address, req.PlcId);
+            if (err == null) err = await ValidateAddressForPlcAsync(repo, req.PlcId, req.Address, allowBit: true, checkNonLs: false);
             if (err != null) return Results.Ok(new { success = false, error = err });
             try
             {
@@ -1657,6 +1762,7 @@ SELECT t.id, t.folder_id, f.name AS folder_name, t.name, t.address, t.plc_id, t.
                 var err = ValidateTagBasics(tagName, address, plcId);
                 if (err == null && colName.Length == 0) err = "컬럼명이 없습니다";
                 if (err == null && !SafeColumnName.IsMatch(colName)) err = "컬럼명은 영문/숫자/밑줄만 가능합니다";
+                if (err == null) err = await ValidateAddressForPlcAsync(repo, plcId, address, allowBit: false, checkNonLs: false);
                 if (err != null) { errors.Add($"{excelRow}행: {err}"); continue; }
                 if (string.IsNullOrWhiteSpace(trendName)) trendName = tagName;
 
@@ -1762,6 +1868,7 @@ SELECT COLUMN_NAME FROM information_schema.columns
             var err = ValidateTagBasics(req.TagName, req.Address, req.PlcId);
             if (err == null && string.IsNullOrWhiteSpace(req.ColName)) err = "컬럼 이름(colName)은 필수입니다";
             if (err == null && !SafeColumnName.IsMatch(req.ColName.Trim())) err = "컬럼 이름은 영문/숫자/밑줄(_)만 가능합니다";
+            if (err == null) err = await ValidateAddressForPlcAsync(repo, req.PlcId, req.Address, allowBit: false, checkNonLs: false);
             if (err == null && req.ColName.Trim().Equals("snapshot_id", StringComparison.OrdinalIgnoreCase)) err = "컬럼 이름으로 사용할 수 없는 예약어입니다";
             if (err == null && req.ColName.Trim().Equals("record_time", StringComparison.OrdinalIgnoreCase)) err = "컬럼 이름으로 사용할 수 없는 예약어입니다";
             if (err != null) return Results.Ok(new { success = false, error = err });
@@ -1800,6 +1907,7 @@ VALUES (@tagName, @address, @plcId, @colName, @trendName, @scale, @equipId, @ena
             var err = ValidateTagBasics(req.TagName, req.Address, req.PlcId);
             if (err == null && string.IsNullOrWhiteSpace(req.ColName)) err = "컬럼 이름(colName)은 필수입니다";
             if (err == null && !SafeColumnName.IsMatch(req.ColName.Trim())) err = "컬럼 이름은 영문/숫자/밑줄(_)만 가능합니다";
+            if (err == null) err = await ValidateAddressForPlcAsync(repo, req.PlcId, req.Address, allowBit: false, checkNonLs: false);
             if (err != null) return Results.Ok(new { success = false, error = err });
 
             string colName = req.ColName.Trim();
@@ -2001,17 +2109,23 @@ UPDATE tb_temp_tag SET tag_name=@tagName, address=@address, plc_id=@plcId, col_n
             var cfg = await repo.GetByIdAsync(tag.PlcId);
             if (cfg == null) return Results.Ok(new { success = false, error = $"tb_plc에 '{tag.PlcId}'가 없음" });
 
-            var parsed = LiveTagMonitorService.ParseAddressFull(tag.Address);
-            if (parsed == null) return Results.Ok(new { success = false, error = $"주소 형식을 해석할 수 없음: '{tag.Address}'" });
+            // LS는 LS 규칙(D11153.A, M0010A 등)으로 해석하고 해석 결과의 비트 여부대로 쓴다 — 폴링과 같은 규칙.
+            // 그 밖의 타입(미쓰비시/Modbus)은 기존 해석·판단 그대로.
+            bool isLs = PlcAddressParser.IsLs(cfg.PlcType);
+            var lsAddr = isLs ? PlcAddressParser.ParseLs(tag.Address) : null;
+            var parsed = isLs ? null : LiveTagMonitorService.ParseAddressFull(tag.Address);
+            if (isLs ? lsAddr == null : parsed == null)
+                return Results.Ok(new { success = false, error = $"주소 형식을 해석할 수 없음: '{tag.Address}'" });
 
             try
             {
                 var svc = cache.GetOrCreate(cfg);
-                bool isBit = "MLXYBS".Contains(parsed.Value.Device, StringComparison.OrdinalIgnoreCase);
+                bool isBit = isLs ? lsAddr!.Value.IsBit : "MLXYBS".Contains(parsed!.Value.Device, StringComparison.OrdinalIgnoreCase);
                 monitor.AlarmTagValues.TryGetValue(tag.TagId, out var wasOn);
 
-                if (isBit) await svc.WriteBitAsync(parsed.Value.Addr, value != 0, parsed.Value.Device);
-                else await svc.WriteWordAsync(parsed.Value.Addr, value, parsed.Value.Device);
+                if (isLs) await LsTagIo.WriteAsync(svc, lsAddr!.Value, value);
+                else if (isBit) await svc.WriteBitAsync(parsed!.Value.Addr, value != 0, parsed.Value.Device);
+                else await svc.WriteWordAsync(parsed!.Value.Addr, value, parsed.Value.Device);
 
                 await TagWriteLog.LogAsync(repo.ConnectionString, "ALARM", tag.TagId, name, tag.Address, tag.PlcId, wasOn ? 1 : 0, value);
                 return Results.Ok(new { success = true, name, plcId = tag.PlcId, address = tag.Address, type = isBit ? "BIT" : "WORD", value, wasOn });
@@ -2069,6 +2183,7 @@ UPDATE tb_temp_tag SET tag_name=@tagName, address=@address, plc_id=@plcId, col_n
 
                 var err = ValidateTagBasics(tagName, address, plcId);
                 if (err == null && string.IsNullOrWhiteSpace(alarmMsg)) err = "알람 메시지가 없습니다";
+                if (err == null) err = await ValidateAddressForPlcAsync(repo, plcId, address, allowBit: true, checkNonLs: false);
                 if (err == null && fid == null) err = "폴더ID가 없고 기본 폴더도 지정되지 않았습니다";
                 if (err != null) { errors.Add($"{excelRow}행: {err}"); continue; }
 
@@ -2119,6 +2234,7 @@ VALUES (@fid, @tn, @addr, @plc, @msg, @lv, @en)", conn);
         {
             var err = ValidateTagBasics(req.TagName, req.Address, req.PlcId);
             if (err == null && string.IsNullOrWhiteSpace(req.AlarmMsg)) err = "알람 메시지는 필수입니다";
+            if (err == null) err = await ValidateAddressForPlcAsync(repo, req.PlcId, req.Address, allowBit: true, checkNonLs: false);
             if (err != null) return Results.Ok(new { success = false, error = err });
             try
             {
@@ -2147,6 +2263,7 @@ VALUES (@folderId, @tagName, @address, @plcId, @alarmMsg, @level, @enabled)", co
         {
             var err = ValidateTagBasics(req.TagName, req.Address, req.PlcId);
             if (err == null && string.IsNullOrWhiteSpace(req.AlarmMsg)) err = "알람 메시지는 필수입니다";
+            if (err == null) err = await ValidateAddressForPlcAsync(repo, req.PlcId, req.Address, allowBit: true, checkNonLs: false);
             if (err != null) return Results.Ok(new { success = false, error = err });
             try
             {
@@ -2240,10 +2357,35 @@ SELECT t.tag_id, t.folder_id, f.folder_name, t.tag_name, t.address, t.plc_id, t.
         if (string.IsNullOrWhiteSpace(plcId)) return "PLC 선택은 필수입니다";
         return null;
     }
+
+    // 주소를 그 태그의 PLC 종류에 맞는 규칙으로 검사한다.
+    //   - LS PLC: LS 규칙(D100, D100.A, M0010A …). allowBit=false인 태그 종류(온도/더블워드/문자열)는 비트 주소 거부.
+    //   - 그 밖(미쓰비시/Modbus) 또는 PLC를 못 찾음: checkNonLs=true면 기존 ParseAddressFull 검사(기존 동작 그대로),
+    //     false면 검사하지 않는다(폴더/알람/온도 태그는 원래 주소 검사가 없었으므로 미쓰비시 쪽 동작을 바꾸지 않는다).
+    //     PLC가 없는 경우는 뒤의 "존재하지 않는 PLC ID" 검사가 따로 잡는다.
+    private static async Task<string?> ValidateAddressForPlcAsync(
+        PlcRepository repo, string plcId, string address, bool allowBit, bool checkNonLs, string? nonLsHint = null)
+    {
+        var cfg = await repo.GetByIdAsync(plcId.Trim());
+        if (cfg == null || !PlcAddressParser.IsLs(cfg.PlcType))
+        {
+            if (checkNonLs && LiveTagMonitorService.ParseAddressFull(address) == null)
+                return $"주소 형식을 해석할 수 없습니다: '{address}'{nonLsHint}";
+            return null;
+        }
+        var a = PlcAddressParser.ParseLs(address);
+        if (a == null)
+            return $"LS 주소 형식을 해석할 수 없습니다: '{address}' (예: D100, D100.A, M0010A)";
+        if (!allowBit && a.Value.IsBit)
+            return $"이 태그 종류는 워드 주소만 쓸 수 있습니다 — 비트 주소 불가: '{address}'";
+        return null;
+    }
 }
 
 // ── 요청 바디 DTO들 (System.Text.Json 기본 바인딩은 대소문자 구분 안 함 → 프론트는 camelCase로 보내면 됨) ──
-public record PlcAdminRequest(string PlcId, string Ip, int Port, string PlcType, string Label, bool? Enabled);
+// *PollMs: tb_plc의 PLC별 폴링 주기(ms). null이면 서버 기본값. 서버 재시작 때 1번만 읽어서 적용된다.
+public record PlcAdminRequest(string PlcId, string Ip, int Port, string PlcType, string Label, bool? Enabled,
+    int? FoldersPollMs = null, int? TrendPollMs = null, int? StringPollMs = null, int? DwordPollMs = null);
 public record FolderRequest(string Name, int? ParentId);
 public record FolderTagRequest(int FolderId, string Name, string Address, string PlcId, string? Type, bool? Enabled);
 public record TempTagRequest(string TagName, string Address, string PlcId, string ColName, string? TrendName, string? Scale, string? EquipId, bool? Enabled);

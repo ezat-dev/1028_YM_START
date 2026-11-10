@@ -46,6 +46,9 @@ public class TempMonitorService : BackgroundService
     public DateTime? LastPollAt { get; private set; }
     public int IntervalMs { get; private set; } = 30000;
     private int _lastTagCount = 0;
+    // PLC 1대를 읽는 데 기다려 주는 최대 시간(TempMonitor:PlcTimeoutMs, 기본 5초) — 넘으면 그 PLC 값만
+    // 비워서 바로 스냅샷을 저장한다. 죽은 PLC(응답 시간 초과 10초 등) 때문에 모든 온도 저장이 늦어지지 않게.
+    private int _plcTimeoutMs = 5000;
     public int LastTagCount => _lastTagCount;
 
     private readonly ConcurrentQueue<PollFailureEntry> _failures = new();
@@ -59,9 +62,32 @@ public class TempMonitorService : BackgroundService
         _failures.Enqueue(entry);
         while (_failures.Count > MaxFailures) _failures.TryDequeue(out _);
         Interlocked.Increment(ref _hourlyFailureCount);
-        Logging.ErFileLogger.Write("FAIL", $"[온도] {plcId}{(device != null ? "/" + device : "")} — {message}");
+        // 파일에는 매번 쓰지 않는다 (LiveTagMonitorService와 같은 이유 — PLC가 끊겨 있으면 같은 줄이 계속 쌓임).
+        //   - PLC 통신 끊김/복구 → PlcService가 상태가 바뀔 때 1줄씩 (중요 로그)
+        //   - 온도 태그 주소를 PLC가 거부 → RecordTagRejected가 같은 구간당 1시간에 1번
+        //   - PLC와 무관한 전체 오류(DB 등) → 10분에 1번
+        if (plcId == "(전체)" && DateTime.Now - _lastGeneralErrorLogAt >= TimeSpan.FromMinutes(10))
+        {
+            _lastGeneralErrorLogAt = DateTime.Now;
+            Logging.PlcEventLog.Write("서버오류", $"온도 폴링 오류 (PLC와 무관 — DB 등 확인): {message}");
+        }
+    }
+    private DateTime _lastGeneralErrorLogAt = DateTime.MinValue;
+    private readonly ConcurrentDictionary<string, DateTime> _tagRejectLoggedAt = new();
+
+    // 온도 태그 구간을 PLC가 거부함(주소 범위 초과 등) — 같은 구간은 1시간에 1번만 중요 로그에 남긴다
+    private void RecordTagRejected(PlcConfigRow plc, string device, int start, int count, Exception ex)
+    {
+        string key = $"{plc.Id}/{device}{start}/{count}";
+        var now = DateTime.Now;
+        if (_tagRejectLoggedAt.TryGetValue(key, out var last) && now - last < TimeSpan.FromHours(1)) return;
+        _tagRejectLoggedAt[key] = now;
+        string who = string.IsNullOrWhiteSpace(plc.Label) ? plc.Id : $"{plc.Label} [{plc.Id}]";
+        Logging.PlcEventLog.Write("태그이상",
+            $"{who} — 온도 태그 {device}{start}~{device}{start + count - 1} 구간을 PLC가 거부함 ({ex.Message}) → 이 구간 값이 비어 있음. 온도 태그 주소 확인 필요");
     }
     public IReadOnlyList<PollFailureEntry> RecentFailures => _failures.ToArray().Reverse().ToList();
+    public void ClearRecentFailures() { while (_failures.TryDequeue(out _)) { } }   // 관리 화면 초기화 버튼
     public int DrainHourlyFailureCount() => Interlocked.Exchange(ref _hourlyFailureCount, 0);
 
     // ── 한 바퀴 소요시간 이력 (차트용) — 30초 주기라 120건이면 최근 1시간치 ──────────────
@@ -97,8 +123,11 @@ public class TempMonitorService : BackgroundService
     {
         // appsettings.json → "TempMonitor" 섹션
         bool enabled = _config.GetValue("TempMonitor:Enabled", true);
-        int intervalMs = _config.GetValue("TempMonitor:IntervalMs", 60000);
+        // 트렌드는 모든 PLC 값을 한 시각에 한 행으로 저장하므로 PLC별로 다르게 돌 수 없다 —
+        // 활성 PLC의 tb_plc.trend_poll_ms 중 가장 작은 값을 전체 저장 주기로 쓴다(설정 없으면 appsettings 값).
+        int intervalMs = PlcPollSettings.TrendSnapshotMs(_config.GetValue("TempMonitor:IntervalMs", 60000));
         int chunkSize = _config.GetValue("TempMonitor:ChunkSize", 100);
+        _plcTimeoutMs = Math.Max(1000, _config.GetValue("TempMonitor:PlcTimeoutMs", 5000));
 
         if (!enabled)
         {
@@ -217,10 +246,16 @@ SELECT t.temp_id, t.tag_name, t.address, t.col_name, t.scale,
 
             // LiveTagMonitorService(알람/폴더 태그)와 동일한 파서를 재사용 — 주소 앞글자(D/M/X/Y/...)를
             // 그대로 디바이스로 인식한다. 예전엔 앞글자를 버리고 숫자만 남겨 항상 D로 읽었었다.
-            var parsed = LiveTagMonitorService.ParseAddressFull(tag.Address);
+            // LS면 LS 규칙(D100 등)으로 해석 — 그 밖의 타입은 기존 ParseAddressFull 그대로
+            var parsed = PlcAddressParser.Parse(tag.Address, tag.Plc.PlcType);
             if (parsed == null)
             {
                 _logger.LogWarning("Skip temp tag {TempId} invalid address: {Address}", tag.TempId, tag.Address);
+                continue;
+            }
+            if (parsed.Value.IsBit)
+            {
+                _logger.LogWarning("Skip temp tag {TempId} bit address not allowed for temperature: {Address}", tag.TempId, tag.Address);
                 continue;
             }
             tag.DeviceType   = parsed.Value.Device;
@@ -236,8 +271,9 @@ SELECT t.temp_id, t.tag_name, t.address, t.col_name, t.scale,
         // ── 모든 PLC 병렬 읽기 ───────────────────────────────────────────────
         // 각 PlcService는 독립된 TCP 연결·락을 가지므로 동시 실행 안전
         // LS / Mitsubishi / MODBUS_TCP 모두 동일하게 병렬화됨
+        // PLC마다 시간 제한(_plcTimeoutMs) — 넘은 PLC는 값만 비우고, 나머지 PLC 값으로 바로 저장한다.
         var perPlcResults = await Task.WhenAll(
-            validTags.GroupBy(t => t.Plc.Id).Select(async group =>
+            validTags.GroupBy(t => t.Plc.Id).Select(group => WithPlcTimeoutAsync(group, ct, async () =>
             {
                 var plc = group.First().Plc;
                 try
@@ -261,6 +297,8 @@ SELECT t.temp_id, t.tag_name, t.address, t.col_name, t.scale,
                                 "Temp PLC read failed. PlcId={PlcId}, Device={Device}, Start={Start}, Count={Count}",
                                 plc.Id, deviceType, start, count);
                             RecordFailure(plc.Id, deviceType, $"{deviceType}{start}~{start + count - 1} 읽기 실패: {ex.Message}");
+                            if (ex is PlcErrorResponseException { IsTransient: false })
+                                RecordTagRejected(plc, deviceType, start, count, ex);
                         });
 
                         foreach (var tag in devGroup)
@@ -282,7 +320,7 @@ SELECT t.temp_id, t.tag_name, t.address, t.col_name, t.scale,
                     RecordFailure(plc.Id, null, $"그룹 폴링 실패: {ex.Message}");
                     return group.Select(tag => (tag.ColName, (int?)null)).ToList();
                 }
-            }));
+            })));
 
         foreach (var pairs in perPlcResults)
             foreach (var (col, val) in pairs)
@@ -369,6 +407,25 @@ CREATE TABLE IF NOT EXISTS tb_temp_snapshot (
     }
 
     // AlarmMonitorService의 BuildChunks와 동일한 목적 — 인접 주소를 한 번의 PLC 요청으로 묶는다.
+    // PLC 하나 읽기에 시간 제한을 건다 — 제한 안에 끝나면 그 결과, 넘으면 그 PLC 태그만 빈 값(null)으로 돌려준다.
+    // 넘긴 읽기 작업은 뒤에서 마저 끝나도록 그냥 둔다(결과는 버림, 예외는 작업 안에서 이미 잡혀 있음).
+    // 그 PLC의 연결이 아직 그 작업에 묶여 있어도, 다음 바퀴(30초 뒤)엔 쿨다운/타임아웃이 끝나 있다.
+    private async Task<List<(string ColName, int? Val)>> WithPlcTimeoutAsync(
+        IGrouping<string, TempTagRow> group, CancellationToken ct, Func<Task<List<(string ColName, int? Val)>>> read)
+    {
+        var work = read();
+        var done = await Task.WhenAny(work, Task.Delay(_plcTimeoutMs, ct));
+        if (done == work) return await work;
+
+        var plc = group.First().Plc;
+        if (!ct.IsCancellationRequested)
+        {
+            _logger.LogWarning("Temp PLC read timed out ({Ms}ms) — saving nulls for this PLC. PlcId={PlcId}", _plcTimeoutMs, plc.Id);
+            RecordFailure(plc.Id, null, $"{_plcTimeoutMs / 1000.0:0.#}초 안에 다 읽지 못함 — 이번 스냅샷에는 이 PLC 값을 비우고 저장");
+        }
+        return group.Select(t => (t.ColName, (int?)null)).ToList();
+    }
+
     private static List<(int Start, int Count)> BuildChunks(List<int> sortedAddrs, int chunkSize)
     {
         var result = new List<(int, int)>();

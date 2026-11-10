@@ -117,9 +117,14 @@ public partial class PlcService
         return result;
     }
 
+    // 이 PLC가 LS 경로를 타는지 — 아래 타입 분기들과 같은 기준(MITSUBISHI/MODBUS_TCP가 아니면 LS)
+    public bool IsLs => PlcAddressParser.IsLs(PlcType);
+
     //  읽기 - BIT
-    //  device : 미쓰비시(M/L/X/Y/B 등, 기본값 "M") / LS(M/L/P, 기본값 "M" — D는 비트 불가).
+    //  device : 미쓰비시(M/L/X/Y/B 등, 기본값 "M") / LS(모든 영역, 기본값 "M").
     //           MODBUS_TCP는 device를 무시하고 address 자체가 영역(0x/1x/2x)을 나타낸다.
+    //  LS의 startAddress는 비트 번호(워드*16+비트)다 — 예: M0010A = 170, D11153.A = 178458.
+    //  LS는 그 비트가 들어 있는 워드를 읽어서 비트를 잘라낸다(실기 검증된 워드 경로만 사용).
     public async Task<bool[]> ReadBitsAsync(int startAddress, int count, string device = "M")
     {
         var type = (PlcType ?? "LS").ToUpperInvariant();
@@ -128,11 +133,7 @@ public partial class PlcService
         if (type == "MODBUS_TCP")
             return await ModbusReadBitsAsync(startAddress, count);
 
-        // LS — D(데이터 레지스터)는 비트 접근을 지원하지 않음 (공식 매뉴얼 명시)
-        var lsDevice = (device ?? "M").ToUpperInvariant();
-        if (lsDevice == "D")
-            throw new Exception("LS의 D(데이터 레지스터)는 비트 접근을 지원하지 않습니다. M/L/P를 사용하세요.");
-        return await LsIndividualReadBitsAsync(lsDevice, startAddress, count);
+        return await LsReadBitsFromWordsAsync((device ?? "M").ToUpperInvariant(), startAddress, count);
     }
 
     //  쓰기 - WORD (write → read-back 검증 → 최대 3회 재시도)
@@ -179,6 +180,9 @@ public partial class PlcService
             {
                 lastEx = new Exception(
                     $"Write 오류 [addr={dAddress}, attempt={attempt}/{maxAttempts}]: {ex.Message}", ex);
+                // PLC가 주소/값 자체를 거부한 경우는 다시 보내도 결과가 같으므로 재시도하지 않는다
+                // (일시적 거부 — Modbus 바쁨 등 — 는 기존대로 재시도)
+                if (ex is PlcErrorResponseException { IsTransient: false }) break;
             }
 
             if (attempt < maxAttempts)
@@ -189,8 +193,9 @@ public partial class PlcService
     }
 
     //  쓰기 - BIT (write → read-back 검증 → 최대 3회 재시도)
-    //  WriteWordAsync와 동일한 검증-재시도 패턴. MODBUS_TCP / MITSUBISHI / LS(M/L/P) 전부 지원한다.
-    //  device : 미쓰비시(M/L/X/Y/B 등) / LS(M/L/P — D는 비트 불가), 기본값 "M". MODBUS_TCP는 무시.
+    //  WriteWordAsync와 동일한 검증-재시도 패턴. MODBUS_TCP / MITSUBISHI / LS 전부 지원한다.
+    //  device : 미쓰비시(M/L/X/Y/B 등) / LS(모든 영역), 기본값 "M". MODBUS_TCP는 무시.
+    //  LS의 address는 비트 번호(워드*16+비트) — 실제 처리는 WriteWordBitAsync가 한다.
     public async Task WriteBitAsync(int address, bool value, string device = "M")
     {
         const int maxAttempts   = 3;
@@ -198,10 +203,14 @@ public partial class PlcService
         const int retryDelayMs  = 150;
 
         var type = (PlcType ?? "LS").ToUpperInvariant();
+        if (type != "MODBUS_TCP" && type != "MITSUBISHI")
+        {
+            if (address < 0) throw new ArgumentOutOfRangeException(nameof(address), "비트 번호는 0 이상이어야 합니다.");
+            await WriteWordBitAsync(address / 16, address % 16, value, device ?? "M");
+            return;
+        }
+
         byte mitsuDeviceCode = GetMitsubishiDeviceCode(device);   // MITSUBISHI가 아니면 계산만 하고 쓰이지 않음
-        string lsArea = (device ?? "M").ToUpperInvariant();      // LS가 아니면 계산만 하고 쓰이지 않음
-        if (type != "MODBUS_TCP" && type != "MITSUBISHI" && lsArea == "D")
-            throw new Exception("LS의 D(데이터 레지스터)는 비트 접근을 지원하지 않습니다. M/L/P를 사용하세요.");
         Exception? lastEx = null;
 
         for (int attempt = 1; attempt <= maxAttempts; attempt++)
@@ -209,18 +218,16 @@ public partial class PlcService
             try
             {
                 // 1) 쓰기
-                if      (type == "MITSUBISHI") await MitsubishiWriteBitAsync(address, mitsuDeviceCode, value);
-                else if (type == "MODBUS_TCP") await ModbusWriteBitAsync(address, value);
-                else                           await LsIndividualWriteBitAsync(lsArea, address, value);
+                if (type == "MITSUBISHI") await MitsubishiWriteBitAsync(address, mitsuDeviceCode, value);
+                else                      await ModbusWriteBitAsync(address, value);
 
                 // 2) PLC 내부 반영 대기
                 await Task.Delay(verifyDelayMs);
 
                 // 3) 읽기 검증
                 bool[] rb;
-                if      (type == "MITSUBISHI") rb = await MitsubishiReadBitsAsync(address, 1, mitsuDeviceCode);
-                else if (type == "MODBUS_TCP") rb = await ModbusReadBitsAsync(address, 1);
-                else                           rb = await LsIndividualReadBitsAsync(lsArea, address, 1);
+                if (type == "MITSUBISHI") rb = await MitsubishiReadBitsAsync(address, 1, mitsuDeviceCode);
+                else                      rb = await ModbusReadBitsAsync(address, 1);
 
                 if (rb.Length > 0 && rb[0] == value)
                     return; // 성공
@@ -233,6 +240,7 @@ public partial class PlcService
             {
                 lastEx = new Exception(
                     $"BitWrite 오류 [addr={address}, attempt={attempt}/{maxAttempts}]: {ex.Message}", ex);
+                if (ex is PlcErrorResponseException { IsTransient: false }) break;   // WriteWordAsync와 같은 이유
             }
 
             if (attempt < maxAttempts)
@@ -240,6 +248,57 @@ public partial class PlcService
         }
 
         throw lastEx ?? new Exception($"WriteBitAsync 실패 [addr={address}]");
+    }
+
+    //  쓰기 - 워드 안의 비트 1개 (LS 전용, write → read-back 검증 → 최대 3회 재시도)
+    //  예: D11153.A → WriteWordBitAsync(11153, 10, true, "D"),  M0010A → (10, 10, true, "M")
+    //    - 기본: 모든 영역(D/R/N/T/C/P/M/K/F/L) 공통으로 워드를 읽고 그 비트만 바꿔 다시 쓴다(락 하나 안에서 처리).
+    //      실기(192.168.1.238)에서 XG5000과 같은 칸을 가리키는 것을 확인한 워드 경로다.
+    //      PLC 래더/P2P가 그 몇 ms 사이에 같은 워드의 다른 비트를 바꾸면 그 변경은 덮어쓴다.
+    //    - P/M/K/F/L은 LsIndividualBitWriteEnabled=true일 때만 FEnet 개별 비트 쓰기(%MX 등)로 보낸다
+    //      (PLC 쪽에서 비트 하나만 바꾸는 방식 — 단 %MX 비트 번호 매칭은 실기 미검증).
+    public async Task WriteWordBitAsync(int word, int bit, bool value, string device = "D")
+    {
+        const int maxAttempts   = 3;
+        const int verifyDelayMs = 50;
+        const int retryDelayMs  = 150;
+
+        if (!IsLs) throw new NotSupportedException("워드 안의 비트 쓰기(예: D100.A)는 LS PLC만 지원합니다.");
+        if (word < 0) throw new ArgumentOutOfRangeException(nameof(word), "워드 주소는 0 이상이어야 합니다.");
+        if (bit < 0 || bit > 15) throw new ArgumentOutOfRangeException(nameof(bit), "비트 번호는 0~15(0~F)여야 합니다.");
+
+        string area = (device ?? "D").ToUpperInvariant();
+        string label = $"{area}{word}.{bit:X}";
+        bool individual = PlcAddressParser.IsLsBitNotationArea(area) && LsIndividualBitWriteEnabled;
+
+        Exception? lastEx = null;
+        for (int attempt = 1; attempt <= maxAttempts; attempt++)
+        {
+            try
+            {
+                if (individual) await LsIndividualWriteBitAsync(area, word * 16 + bit, value);
+                else            await LsWriteWordBitRmwAsync(area, word, bit, value);
+
+                await Task.Delay(verifyDelayMs);
+
+                ushort[] rb = await LsReadWordsAsync(word, 1, area);
+                if (rb.Length > 0 && (((rb[0] >> bit) & 1) != 0) == value)
+                    return; // 성공
+
+                string actual = rb.Length > 0 ? $"{((rb[0] >> bit) & 1) != 0}" : "읽기 실패";
+                lastEx = new Exception($"BitWrite 검증 실패 [{label}, 기대={value}, 실제={actual}] ({attempt}/{maxAttempts})");
+            }
+            catch (Exception ex)
+            {
+                lastEx = new Exception($"BitWrite 오류 [{label}, attempt={attempt}/{maxAttempts}]: {ex.Message}", ex);
+                if (ex is PlcErrorResponseException { IsTransient: false }) break;   // WriteWordAsync와 같은 이유
+            }
+
+            if (attempt < maxAttempts)
+                await Task.Delay(retryDelayMs);
+        }
+
+        throw lastEx ?? new Exception($"WriteWordBitAsync 실패 [{label}]");
     }
 
     // ========================================================================
@@ -285,12 +344,26 @@ public partial class PlcService
         return _ns;
     }
 
+    // ── 통신 끊김/복구 기록 (중요 로그) ──
+    // 끊긴 순간 1줄, 다시 붙은 순간 1줄만 남긴다 — 끊겨 있는 동안 2초마다 같은 줄을 쓰지 않는다.
+    // (재연결 1번으로 바로 붙는 순간적인 끊김은 실패로 세지 않으므로 여기 남지 않고 SC_LOG에만 남는다.)
+    private DateTime? _outageSince;
+    private int _outageFailures;
+
+    private string Who => string.IsNullOrWhiteSpace(Label) ? $"{PlcIp}:{PlcPort}" : $"{Label} ({PlcIp}:{PlcPort})";
+
     // 방금 진짜로 시도했다가 실패한 경우에만 호출한다 (쿨다운 때문에 시도 자체를 건너뛴 경우는
     // 호출하면 안 됨 — 그러면 _lastFailureAt이 매번 "지금"으로 갱신되어 쿨다운이 영원히 안 끝난다).
-    private void RecordFailure()
+    private void RecordFailure(Exception ex)
     {
         _lastFailureAt = DateTime.UtcNow;
         _consecutiveFailures++;
+        _outageFailures++;
+        if (_outageSince == null)
+        {
+            _outageSince = DateTime.Now;
+            Logging.PlcEventLog.Write("통신끊김", $"{Who} — 원인: {DescribeCommFailure(ex)}");
+        }
     }
 
     private void RecordSuccess()
@@ -298,6 +371,41 @@ public partial class PlcService
         LastSuccessAt = DateTime.UtcNow;
         _lastFailureAt = null;
         _consecutiveFailures = 0;
+        if (_outageSince is DateTime since)
+        {
+            var now = DateTime.Now;
+            Logging.PlcEventLog.Write("통신복구",
+                $"{Who} — 끊긴 시각 {since:MM-dd HH:mm:ss} → 복구 {now:MM-dd HH:mm:ss}, " +
+                $"끊겨 있던 시간 {Logging.PlcEventLog.Duration(now - since)} (그동안 실패 {_outageFailures}회)");
+            _outageSince = null;
+            _outageFailures = 0;
+        }
+    }
+
+    // 통신 실패 예외 → 현장에서 바로 알아볼 수 있는 한국어 원인
+    private static string DescribeCommFailure(Exception ex)
+    {
+        Exception e = ex;
+        // IOException 안에 실제 소켓 오류가 들어 있는 경우가 많다 (예: "원격 호스트에 의해 강제로 끊김")
+        while (e is IOException { InnerException: not null } || e is AggregateException { InnerException: not null })
+            e = e.InnerException!;
+
+        return e switch
+        {
+            SocketException se => se.SocketErrorCode switch
+            {
+                SocketError.ConnectionRefused => "PLC가 접속을 거부함 (통신 포트가 닫혀 있거나, 다른 곳에서 접속해 접속 수가 꽉 참)",
+                SocketError.TimedOut => "PLC 응답 없음 (PLC 전원·랜선·IP 확인)",
+                SocketError.HostUnreachable or SocketError.HostDown => "PLC를 찾을 수 없음 (전원·랜선·IP 확인)",
+                SocketError.NetworkUnreachable or SocketError.NetworkDown => "네트워크 경로 없음 (이 PC 랜선·스위치·IP 대역 확인)",
+                SocketError.ConnectionReset or SocketError.ConnectionAborted => "PLC 쪽에서 연결을 끊음",
+                _ => $"네트워크 오류 ({se.SocketErrorCode})"
+            },
+            OperationCanceledException => "접속 시간 초과 (3초 안에 PLC에 연결되지 않음 — 전원·랜선·IP 확인)",
+            TimeoutException => $"PLC 응답 시간 초과 ({e.Message})",
+            IOException or ObjectDisposedException => "연결이 끊어짐",
+            _ => $"통신 응답 이상 ({e.Message})"
+        };
     }
 
     private void DisposeConnection()
@@ -320,6 +428,8 @@ public partial class PlcService
     ///   0) 최근 실패 이후 쿨다운(평소 3초, 연속 10회 넘으면 30초) 안이면 연결 시도 자체를 생략.
     ///   1차 시도 실패 → 네트워크 오류(SocketException/IOException/ObjectDisposedException)면
     ///                    연결을 버리고 50ms 대기 후 2차(재연결) 시도.
+    ///                    PLC 거부 응답(PlcErrorResponseException — 주소 범위 초과 등)이면 연결을 유지하고
+    ///                    성공으로 기록한 뒤 그 요청만 실패시킨다 (응답을 끝까지 읽은 뒤라 스트림이 깨끗함).
     ///                    프로토콜 오류(그 외 예외)면 연결을 버리고 즉시 예외를 던진다
     ///                    (스트림에 이전 요청의 쓰레기 응답이 남아있을 수 있어 재사용하면 위험하기 때문).
     ///   2차 시도도 실패 → 그대로 예외를 전파한다 (더 이상 재시도하지 않음).
@@ -334,6 +444,7 @@ public partial class PlcService
             throw new TimeoutException($"PLC 락 획득 타임아웃 ({LockWaitTimeoutMs}ms) — 이전 요청 진행 중");
         }
 
+        _lastActivityUtc = DateTime.UtcNow;   // 유휴 연결 정리(TryCloseIdleAsync) 기준 — 요청이 오는 동안은 연결 유지
         try
         {
             // 최근 실패 쿨다운 중이면 연결조차 시도하지 않고 즉시 실패 처리한다.
@@ -374,10 +485,18 @@ public partial class PlcService
                 TryLogReconnect($"네트워크 오류 {Label}({PlcIp}:{PlcPort}) — {ex.GetType().Name}: {ex.Message}, 재연결 시도");
                 DisposeConnection();   // 네트워크 단절 → 재연결 후 재시도
             }
-            catch
+            catch (PlcErrorResponseException)
+            {
+                // PLC가 응답을 끝까지 보내고 "이 요청은 안 됨"이라고 한 것(주소 범위 초과 등) — 통신은 정상이다.
+                // 연결을 끊거나 실패로 세면 잘못된 태그 1개 때문에 같은 PLC의 다른 요청까지 쿨다운에 막히므로,
+                // 연결은 그대로 두고 성공으로 기록한 뒤 이 요청만 실패시킨다.
+                RecordSuccess();
+                throw;
+            }
+            catch (Exception ex1)
             {
                 DisposeConnection();   // 프로토콜/타임아웃 오류 → 스트림 오염 방지 후 전파
-                RecordFailure();
+                RecordFailure(ex1);
                 throw;
             }
 
@@ -400,16 +519,81 @@ public partial class PlcService
                 RecordSuccess();
                 return result2;
             }
+            catch (PlcErrorResponseException)
+            {
+                RecordSuccess();   // 재연결은 성공했고 PLC가 대답했다 — 1차 시도와 같은 이유로 연결 유지
+                throw;
+            }
             catch (Exception ex2)
             {
                 if (ex2 is not TimeoutException)
                     ScFileLogger.Write("COMM", $"통신 실패 재시도 {Label}({PlcIp}:{PlcPort}) — {ex2.GetType().Name}: {ex2.Message}");
                 DisposeConnection();   // 2차 실패도 소켓 정리 — dead socket 잔류 방지
-                RecordFailure();
+                RecordFailure(ex2);
                 throw;
             }
         }
+        finally
+        {
+            _lastActivityUtc = DateTime.UtcNow;
+            _lock.Release();
+        }
+    }
+
+    // ── 유휴 연결 정리 ─────────────────────────────────────────────────────
+    // PLC를 비활성화·삭제하거나 태그를 다 지워서 폴링이 멈추면, 예전엔 TCP 연결이 열린 채로 남아
+    // PLC의 접속 슬롯을 계속 차지했다(접속 수가 적은 LS XGB 등에서 XG5000·다른 프로그램이 못 붙음).
+    // PlcServiceCache가 15초마다 TryCloseIdleAsync를 불러, IdleCloseAfter(60초) 동안 요청이 없던 연결을 닫는다.
+    // 폴링 중인 PLC는 아무리 느려도 30초마다(트렌드/문자열/더블워드 기본) 요청이 오므로 닫히지 않는다.
+    // (주기를 60초보다 길게 잡은 PLC는 바퀴마다 다시 접속한다 — 동작에는 문제없음)
+    public static TimeSpan IdleCloseAfter { get; set; } = TimeSpan.FromSeconds(60);
+    private DateTime _lastActivityUtc = DateTime.UtcNow;
+
+    internal async Task<bool> TryCloseIdleAsync()
+    {
+        if (DateTime.UtcNow - _lastActivityUtc < IdleCloseAfter) return false;
+        if (_tcp == null && _outageSince == null) return false;    // 닫을 연결도, 마무리할 끊김 기록도 없음
+        if (!await _lock.WaitAsync(0)) return false;               // 지금 누가 쓰는 중이면 다음 기회에
+        try
+        {
+            if (DateTime.UtcNow - _lastActivityUtc < IdleCloseAfter) return false;
+            return CloseUnderLock($"{IdleCloseAfter.TotalSeconds:0}초 동안 요청 없음 (폴링 중지 — 비활성·삭제·태그 없음)");
+        }
         finally { _lock.Release(); }
+    }
+
+    // PLC를 캐시에서 뺄 때(삭제, IP·포트 변경) 바로 연결을 닫는다
+    internal async Task CloseConnectionAsync(string reason)
+    {
+        if (!await _lock.WaitAsync(TimeSpan.FromSeconds(5))) return;   // 진행 중인 요청이 너무 길면 유휴 정리에 맡김
+        try { CloseUnderLock(reason); }
+        finally { _lock.Release(); }
+    }
+
+    // 락을 잡은 상태에서 호출 — 연결을 닫고, 끊겨 있던 중이면 그 기록을 마무리한다
+    private bool CloseUnderLock(string reason)
+    {
+        bool closed = false;
+        if (_tcp != null)
+        {
+            DisposeConnection();
+            closed = true;
+            ScFileLogger.Write("COMM", $"연결 닫음 {Who} — {reason} → PLC 접속 슬롯 반환");
+        }
+        // 끊긴 채로 폴링이 멈추면 "통신복구" 줄이 영영 안 남으므로, 여기서 끊김 기록을 마무리한다
+        if (_outageSince is DateTime since)
+        {
+            var now = DateTime.Now;
+            Logging.PlcEventLog.Write("통신중지",
+                $"{Who} — 끊긴 상태에서 폴링이 멈춰 더 이상 확인하지 않음 ({reason}) · " +
+                $"끊긴 시각 {since:MM-dd HH:mm:ss}부터 {Logging.PlcEventLog.Duration(now - since)} (그동안 실패 {_outageFailures}회)");
+            _outageSince = null;
+            _outageFailures = 0;
+        }
+        // 다음에 다시 쓰일 때 쿨다운 없이 바로 접속하게
+        _lastFailureAt = null;
+        _consecutiveFailures = 0;
+        return closed;
     }
 
     // 반환값이 없는 작업(쓰기 등)을 위한 오버로드 — 내부적으로 bool을 반환하는 버전으로 위임

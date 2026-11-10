@@ -68,8 +68,7 @@ public partial class PlcService
         ushort dataLen = BitConverter.ToUInt16(respHdr, 7);   // 7~8  오프셋 = 이후 데이터 길이(종료코드 2바이트 포함)
         int bodyLen = dataLen - 2;                            // 종료코드 2바이트를 뺀 실제 값 데이터 길이
 
-        if (endCode != 0)
-            throw new Exception($"미쓰비시 READ 에러코드: 0x{endCode:X4}");
+        await McThrowIfErrorAsync(ns, respHdr, "미쓰비시 READ 에러코드");
 
         if (bodyLen <= 0)
             return new ushort[0];
@@ -180,9 +179,7 @@ public partial class PlcService
             byte[] respHdr = new byte[11];
             await ReadFullAsync(ns, respHdr);
 
-            ushort endCode = BitConverter.ToUInt16(respHdr, 9);
-            if (endCode != 0)
-                throw new Exception($"미쓰비시 WRITE 에러코드: 0x{endCode:X4}");
+            await McThrowIfErrorAsync(ns, respHdr, "미쓰비시 WRITE 에러코드");
             return true;
         }, MitsubishiReadTimeoutMs);
     }
@@ -199,9 +196,7 @@ public partial class PlcService
             byte[] respHdr = new byte[11];
             await ReadFullAsync(ns, respHdr);
 
-            ushort endCode = BitConverter.ToUInt16(respHdr, 9);
-            if (endCode != 0)
-                throw new Exception($"미쓰비시 BIT WRITE 에러코드: 0x{endCode:X4}");
+            await McThrowIfErrorAsync(ns, respHdr, "미쓰비시 BIT WRITE 에러코드");
             return true;
         }, MitsubishiReadTimeoutMs);
     }
@@ -234,12 +229,10 @@ public partial class PlcService
         byte[] respHdr = new byte[11];
         await ReadFullAsync(ns, respHdr);
 
-        ushort endCode = BitConverter.ToUInt16(respHdr, 9);
         ushort dataLen = BitConverter.ToUInt16(respHdr, 7);
         int bodyLen = dataLen - 2;
 
-        if (endCode != 0)
-            throw new Exception($"미쓰비시 BIT READ 에러코드: 0x{endCode:X4}");
+        await McThrowIfErrorAsync(ns, respHdr, "미쓰비시 BIT READ 에러코드");
 
         if (bodyLen <= 0)
             return new ushort[count];
@@ -261,6 +254,28 @@ public partial class PlcService
             result[i] = (ushort)(nibble != 0 ? 1 : 0);
         }
         return result;
+    }
+
+    //  응답 헤더(11바이트) 확인 + 에러면 "남은 바이트까지 다 읽고" 던진다.
+    //  MC 3E 에러 응답은 종료코드 뒤에 에러 정보(보통 9바이트: 네트워크/국번/요구 명령 등)가 붙는다.
+    //  예전엔 헤더 11바이트만 읽고 바로 예외를 던져서, 남은 바이트가 다음 응답 앞에 끼어 응답이 하나씩
+    //  밀렸다(같은 연결로 읽는 다음 구간 값이 엉뚱하게 읽힘). 지금은 헤더에 적힌 길이만큼 마저 읽어
+    //  스트림을 깨끗하게 만든 뒤 PlcErrorResponseException("PLC가 거부함")으로 던진다 →
+    //  WithConnectionAsync가 연결을 유지하고, 폴링은 LS처럼 거부된 주소만 찾아 폴링에서 뺀다.
+    //  서브헤더가 응답(0x00D0)이 아니면 스트림이 어긋난 것 → 일반 예외로 던져 연결을 끊고 다시 붙는다.
+    private static async Task McThrowIfErrorAsync(NetworkStream ns, byte[] respHdr, string what)
+    {
+        if (respHdr[0] != 0xD0 || respHdr[1] != 0x00)
+            throw new Exception($"MC 응답 헤더가 올바르지 않습니다 (서브헤더 0x{respHdr[1]:X2}{respHdr[0]:X2}, 스트림 어긋남) — 재연결합니다.");
+        ushort endCode = BitConverter.ToUInt16(respHdr, 9);
+        if (endCode == 0) return;
+        int rest = BitConverter.ToUInt16(respHdr, 7) - 2;     // 종료코드 뒤에 붙은 에러 정보 길이
+        if (rest > 0)
+        {
+            if (rest > 4096) throw new Exception($"MC 에러 응답 길이 이상 ({rest}바이트) — 재연결합니다.");
+            await ReadFullAsync(ns, new byte[rest]);
+        }
+        throw new PlcErrorResponseException($"{what}: 0x{endCode:X4}", "MITSUBISHI", endCode);
     }
 
     //  X/Y 주소의 GX Works2 표기(16진수)는 LiveTagMonitorService.ParseAddressFull 등 호출부에서

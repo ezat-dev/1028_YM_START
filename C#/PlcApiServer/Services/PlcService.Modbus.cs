@@ -60,7 +60,7 @@ public partial class PlcService
                 if ((recvFc & 0x80) != 0)   // 최상위 비트가 서면 예외 응답
                 {
                     byte ex = pdu.Length > 1 ? pdu[1] : (byte)0;
-                    throw new Exception($"FC03 Raw exception 0x{ex:X2} [wire={curWire}]");
+                    throw ModbusExceptionResponse(ex, $"FC03 Raw exception 0x{ex:X2} [wire={curWire}]");
                 }
                 int byteCount = pdu[1];
                 for (int i = 0; i < byteCount; i += 2)
@@ -114,7 +114,7 @@ public partial class PlcService
                 if ((recvFunctionCode & 0x80) != 0)
                 {
                     byte ex = pdu.Length > 1 ? pdu[1] : (byte)0;
-                    throw new Exception($"Modbus READ exception: 0x{ex:X2} ({GetModbusExceptionText(ex)}) [input={startAddress}, wire={curWireAddress}, area={area}, fc=0x{functionCode:X2}]");
+                    throw ModbusExceptionResponse(ex, $"Modbus READ exception: 0x{ex:X2} ({GetModbusExceptionText(ex)}) [input={startAddress}, wire={curWireAddress}, area={area}, fc=0x{functionCode:X2}]");
                 }
                 if (recvFunctionCode != functionCode)
                     throw new Exception($"Modbus READ function mismatch: recv=0x{recvFunctionCode:X2}, expect=0x{functionCode:X2} [input={startAddress}, area={area}]");
@@ -168,7 +168,7 @@ public partial class PlcService
                 if ((recvFunctionCode & 0x80) != 0)
                 {
                     byte ex = pdu.Length > 1 ? pdu[1] : (byte)0;
-                    throw new Exception($"Modbus BIT READ exception: 0x{ex:X2} ({GetModbusExceptionText(ex)}) [input={startAddress}, wire={curWireAddress}, area={area}, fc=0x{functionCode:X2}]");
+                    throw ModbusExceptionResponse(ex, $"Modbus BIT READ exception: 0x{ex:X2} ({GetModbusExceptionText(ex)}) [input={startAddress}, wire={curWireAddress}, area={area}, fc=0x{functionCode:X2}]");
                 }
                 if (recvFunctionCode != functionCode)
                     throw new Exception($"Modbus BIT READ function mismatch: recv=0x{recvFunctionCode:X2}, expect=0x{functionCode:X2} [input={startAddress}, area={area}]");
@@ -230,7 +230,7 @@ public partial class PlcService
                     if ((functionCode10 & 0x80) != 0)
                     {
                         byte ex10 = pdu10.Length > 1 ? pdu10[1] : (byte)0;
-                        throw new Exception($"Modbus WRITE exception: 0x{ex10:X2} ({GetModbusExceptionText(ex10)}) [input={address}, wire={wireAddress}, area={area}]");
+                        throw ModbusExceptionResponse(ex10, $"Modbus WRITE exception: 0x{ex10:X2} ({GetModbusExceptionText(ex10)}) [input={address}, wire={wireAddress}, area={area}]");
                     }
                     if (pdu10.Length < 5 || functionCode10 != 0x10)
                         throw new Exception($"Modbus WRITE (FC10) invalid response [input={address}, wire={wireAddress}, area={area}]");
@@ -242,7 +242,7 @@ public partial class PlcService
                     return;
                 }
 
-                throw new Exception($"Modbus WRITE exception: 0x{ex:X2} ({GetModbusExceptionText(ex)}) [input={address}, wire={wireAddress}, area={area}]");
+                throw ModbusExceptionResponse(ex, $"Modbus WRITE exception: 0x{ex:X2} ({GetModbusExceptionText(ex)}) [input={address}, wire={wireAddress}, area={area}]");
             }
 
             if (pdu.Length < 5)
@@ -277,7 +277,7 @@ public partial class PlcService
             if ((functionCode & 0x80) != 0)
             {
                 byte ex = pdu.Length > 1 ? pdu[1] : (byte)0;
-                throw new Exception($"Modbus BIT WRITE exception: 0x{ex:X2} ({GetModbusExceptionText(ex)}) [input={address}, wire={wireAddress}, area={area}]");
+                throw ModbusExceptionResponse(ex, $"Modbus BIT WRITE exception: 0x{ex:X2} ({GetModbusExceptionText(ex)}) [input={address}, wire={wireAddress}, area={area}]");
             }
 
             if (pdu.Length < 5)
@@ -503,5 +503,17 @@ public partial class PlcService
             0x0B => "Gateway Target Device Failed To Respond",
             _ => "Unknown Exception"
         };
+    }
+
+    // Modbus 예외 응답을 어떤 예외로 던질지 정한다. ReadModbusPduAsync가 MBAP 길이만큼 응답을
+    // 끝까지 읽은 뒤라 연결은 깨끗하다 — 그래서 대부분은 "PLC가 거부함"(연결 유지)으로 던진다.
+    //   0x0A/0x0B : 게이트웨이 너머 실제 장비가 응답하지 않음 → 진짜 통신 장애라 일반 예외(연결 재수립)
+    //   0x04/0x05/0x06 : 장비 일시 오류/처리중/바쁨 → 연결 유지, 다음에 다시 시도(주소 격리 대상 아님)
+    //   그 외(0x01/0x02/0x03 등) : 기능·주소·값이 잘못된 요청 → 연결 유지, 이 요청만 실패
+    private static Exception ModbusExceptionResponse(byte exCode, string message)
+    {
+        if (exCode is 0x0A or 0x0B)
+            return new Exception(message);
+        return new PlcErrorResponseException(message, "MODBUS", exCode, isTransient: exCode is 0x04 or 0x05 or 0x06);
     }
 }

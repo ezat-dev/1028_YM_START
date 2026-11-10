@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>PLC 태그 관리</title>
-<link rel="stylesheet" href="tags.css">
+<link rel="stylesheet" href="tags.css?v=20261109-9">
 </head>
 <body>
 
@@ -20,6 +20,10 @@
   </div>
   <nav class="tabnav">
     <button class="tab-btn is-active" data-tab="plc">
+      <svg class="icon" viewBox="0 0 24 24"><path d="M3 12h3.5l2-6 4 12 2-9 1.5 3H21"/></svg>
+      PLC 모니터링
+    </button>
+    <button class="tab-btn" data-tab="plcmgr">
       <svg class="icon" viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="1.5"/><path d="M9.5 7V4M14.5 7V4M9.5 20v-3M14.5 20v-3M7 9.5H4M7 14.5H4M20 9.5h-3M20 14.5h-3"/></svg>
       PLC 관리
     </button>
@@ -52,7 +56,7 @@
 
 <main class="app">
 
-  <!-- ============================= PLC 관리 (tb_plc) ============================= -->
+  <!-- ============================= PLC 모니터링 (폴링 상황·진단·AI 어시스턴트) ============================= -->
   <section id="tab-plc" class="tab-panel is-active">
     <div class="poll-status-panel">
       <div class="poll-panel-head">
@@ -68,7 +72,7 @@
           </div>
           <div class="poll-card-stat">
             <span class="poll-stat-value" id="pollLiveDuration">-</span>
-            <span class="poll-stat-label">최근 한 바퀴 소요시간</span>
+            <span class="poll-stat-label">최근 한 바퀴 소요시간 (정상 PLC 중 가장 오래 걸린 PLC · PLC마다 따로 폴링)</span>
           </div>
           <div class="poll-card-meta">
             <span class="poll-interval-badge" id="pollLiveInterval">주기 -</span>
@@ -94,11 +98,51 @@
           <div class="poll-chart-wrap"><canvas id="pollTempChart"></canvas></div>
           <div class="poll-group-list" id="pollTempGroups"></div>
         </div>
+
+        <div class="poll-card">
+          <div class="poll-card-head">
+            <span class="poll-card-title"><svg class="icon" viewBox="0 0 24 24"><path d="M4 7h16M4 12h10M4 17h13"/></svg> 문자열 태그</span>
+            <span class="table-tag">StringTagMonitorService</span>
+          </div>
+          <div class="poll-card-stat">
+            <span class="poll-stat-value" id="pollStrDuration">-</span>
+            <span class="poll-stat-label">최근 한 바퀴 소요시간</span>
+          </div>
+          <div class="poll-card-meta">
+            <span class="poll-interval-badge" id="pollStrInterval">주기 -</span>
+            <span class="poll-last-at" id="pollStrLastAt">-</span>
+          </div>
+          <div class="poll-chart-wrap"><canvas id="pollStrChart"></canvas></div>
+          <div class="poll-group-list" id="pollStrGroups"></div>
+        </div>
+
+        <div class="poll-card">
+          <div class="poll-card-head">
+            <span class="poll-card-title"><svg class="icon" viewBox="0 0 24 24"><rect x="3" y="7" width="8" height="10" rx="1"/><rect x="13" y="7" width="8" height="10" rx="1"/></svg> 더블워드 태그</span>
+            <span class="table-tag">DoubleWordTagMonitorService</span>
+          </div>
+          <div class="poll-card-stat">
+            <span class="poll-stat-value" id="pollDwDuration">-</span>
+            <span class="poll-stat-label">최근 한 바퀴 소요시간</span>
+          </div>
+          <div class="poll-card-meta">
+            <span class="poll-interval-badge" id="pollDwInterval">주기 -</span>
+            <span class="poll-last-at" id="pollDwLastAt">-</span>
+          </div>
+          <div class="poll-chart-wrap"><canvas id="pollDwChart"></canvas></div>
+          <div class="poll-group-list" id="pollDwGroups"></div>
+        </div>
       </div>
 
       <div class="poll-bottom-row">
         <div class="poll-failure-strip is-ok" id="pollFailureStrip">
-          <div class="poll-failure-strip-head" id="pollFailureStripLabel"><svg class="icon" viewBox="0 0 24 24"><path d="M5 12.5 9.5 17 19 7"/></svg> 최근 실패 없음</div>
+          <div class="poll-failure-strip-head">
+            <span class="poll-failure-strip-label" id="pollFailureStripLabel"><svg class="icon" viewBox="0 0 24 24"><path d="M5 12.5 9.5 17 19 7"/></svg> 최근 실패 없음</span>
+            <!-- 화면의 "최근 실패" 목록만 비운다 (로그 파일은 그대로). 번호(#)는 이어서 매겨져 새 실패인지 구분된다 -->
+            <button type="button" class="poll-failure-clear" id="pollFailureClearBtn" aria-label="최근 실패 목록 초기화" title="최근 실패 목록 초기화 — 화면 목록만 비우고 로그 파일(ER_LOG·watchdog.log)은 그대로 둡니다">
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.4-5.7M4 4.5v4h4"/></svg>
+            </button>
+          </div>
           <div class="poll-failure-list" id="pollFailureList"></div>
         </div>
 
@@ -156,6 +200,12 @@
       </form>
     </div>
 
+  </section>
+
+
+  <!-- ============================= PLC 관리 (tb_plc 목록·등록·수정) ============================= -->
+  <!-- "PLC 모니터링" 탭(폴링 상황·진단·AI 어시스턴트)과 나눠서, PLC 목록만 따로 보는 탭 -->
+  <section id="tab-plcmgr" class="tab-panel">
     <div class="content plc-list-col">
       <div class="toolbar">
         <div class="toolbar-title">PLC 목록 <span class="table-tag">tb_plc</span></div>
@@ -178,6 +228,7 @@
               <th style="width:80px">포트</th>
               <th style="width:110px">타입</th>
               <th style="width:70px">사용</th>
+              <th style="width:190px">폴링 주기(초)<div class="th-sub">알람·폴더 / 트렌드 / 문자열 / 더블워드</div></th>
               <th style="width:140px">관리</th>
             </tr>
           </thead>
@@ -855,6 +906,18 @@
       </select></label>
       <label>포트 <input type="number" id="plcPortInput" required min="1" max="65535" value="2004"></label>
       <label class="checkbox-label"><input type="checkbox" id="plcEnabledInput" checked> 사용함</label>
+      <!-- tb_plc.*_poll_ms — 화면은 초 단위로 받고 저장할 때 ms로 바꾼다. 비우면 NULL(서버 기본값) -->
+      <fieldset class="poll-fieldset">
+        <legend>폴링 주기 <span>초 단위 · 비워 두면 기본값</span></legend>
+        <div class="poll-field-grid">
+          <label>알람·폴더 <input type="number" id="plcFoldersPollInput" min="0.1" max="3600" step="0.1" placeholder="기본 2"></label>
+          <label>트렌드(온도) <input type="number" id="plcTrendPollInput" min="1" max="3600" step="0.1" placeholder="기본 30"></label>
+          <label>문자열 <input type="number" id="plcStringPollInput" min="1" max="3600" step="0.1" placeholder="기본 30"></label>
+          <label>더블워드 <input type="number" id="plcDwordPollInput" min="1" max="3600" step="0.1" placeholder="기본 30"></label>
+        </div>
+        <p class="poll-field-note">저장한 주기는 <b>PLC 서버를 다시 시작할 때</b> 적용됩니다 (트레이 메뉴 "PLC 서버 다시 시작").
+          트렌드는 모든 PLC 값을 한 행으로 저장하므로, 사용 중인 PLC 중 가장 짧은 값이 전체 저장 주기가 됩니다.</p>
+      </fieldset>
       <div class="modal-actions">
         <button type="button" class="btn btn-ghost" data-close-modal="plcModalBackdrop">취소</button>
         <button type="submit" class="btn btn-primary">저장</button>
@@ -1020,6 +1083,7 @@
 
 <!-- 온도 트렌드 차트 — CDN 없이 로컬에 내려받아 둔 파일(공장 PC라 인터넷이 항상 되리라는 보장이 없음) -->
 <script src="vendor/chart.umd.min.js"></script>
-<script src="tags.js"></script>
+<!-- 파일을 고치면 ?v= 값을 바꿔서 브라우저가 예전 파일을 캐시에서 쓰지 않게 한다 -->
+<script src="tags.js?v=20261109-10"></script>
 </body>
 </html>

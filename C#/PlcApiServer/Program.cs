@@ -98,6 +98,15 @@ builder.Services.AddHostedService<HourlyCommLogService>();
 var app = builder.Build();
 app.UseCors();
 
+// LS P/M/K/F/L 비트를 FEnet 개별 비트 쓰기(%MX 등)로 보낼지 — 기본 false면 D와 같은 워드 읽고-고쳐-쓰기로
+// 쓴다(실기에서 XG5000과 주소 매칭 확인된 경로). 개별 비트 쓰기는 %MX 비트 번호 매칭이 실기 미검증.
+PlcService.LsIndividualBitWriteEnabled = builder.Configuration.GetValue("LsPlc:AllowIndividualBitWrite", false);
+
+// PLC별 폴링 주기(tb_plc.*_poll_ms) — 거의 바꾸지 않으므로 서버 시작 때 "한 번만" 읽는다.
+// 폴링 서비스들은 app.Run()에서 시작하므로 그 전에 읽어 두면 첫 바퀴부터 반영된다. 바꾸면 서버 재시작 필요.
+PlcPollSettings.Load(app.Services.GetRequiredService<PlcRepository>().ConnectionString,
+    app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("PlcPollSettings"));
+
 app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
 
 // 정적 파일 서빙 — wwwroot/admin/tags.html 이 "PLC 태그 관리" 화면.
@@ -395,12 +404,13 @@ app.MapGet("/api/plc/status-all", async (PlcRepository repo, PlcServiceCache cac
 });
 
 // ============================================================================
-// [C] 비트(Bit) 읽기/쓰기 API — MODBUS_TCP / MITSUBISHI / LS(M/L/P) 전부 지원
-//     device 파라미터로 비트 디바이스를 지정한다 (미쓰비시: M/L/X/Y/B 등, LS: M/L/P — D는 비트
-//     불가, 기본값 "M"). Modbus는 device를 무시하고 address 자체가 영역(0x/1x/2x)을 나타낸다.
-//     LS의 M/L/P 비트 read/write는 LS전기 공식 매뉴얼의 데이터 타입 코드는 확인했지만 응답
-//     인코딩까지는 실기로 검증되지 않았다 (PlcService.Ls.cs 상단 주석 참고) — 실제 배포 전에
-//     읽기부터 먼저 테스트해볼 것을 권장한다.
+// [C] 비트(Bit) 읽기/쓰기 API — MODBUS_TCP / MITSUBISHI / LS 전부 지원
+//     device 파라미터로 비트 디바이스를 지정한다 (미쓰비시: M/L/X/Y/B 등, LS: 모든 영역, 기본값 "M").
+//     Modbus는 device를 무시하고 address 자체가 영역(0x/1x/2x)을 나타낸다.
+//     LS의 address는 비트 번호 = 워드*16+비트 (예: M0010A → 170, D11153.A → 178458).
+//     LS 읽기는 워드를 읽어 비트를 잘라내고, 쓰기는 모든 영역 공통으로 워드 읽고-고쳐-쓰기로 처리한다
+//     (appsettings LsPlc:AllowIndividualBitWrite=true면 P/M/K/F/L만 개별 비트 쓰기로 보냄).
+//     주소 문자열로 다루고 싶으면 /api/foldertag/read|write/by-address (D11153.A 표기 그대로)를 쓴다.
 // ============================================================================
 
 // GET /api/plc/readBits?start=&count=&device=  (default PLC)
@@ -659,6 +669,23 @@ app.MapGet("/api/foldertag/write/by-name", async (string name, int value, int? f
     if (cfg == null)
         return Results.Ok(new { success = false, error = $"tb_plc에 '{tag.PlcId}'가 없음" });
 
+    // LS는 LS 규칙(D11153.A, M0010A 등)으로 해석하고 해석 결과의 비트 여부대로 쓴다 — 폴링과 같은 규칙.
+    if (PlcAddressParser.IsLs(cfg.PlcType))
+    {
+        var lsAddr = PlcAddressParser.ParseLs(tag.Address);
+        if (lsAddr == null)
+            return Results.Ok(new { success = false, error = $"LS 주소 형식을 해석할 수 없음: '{tag.Address}' (예: D100, D100.A, M0010A)" });
+        try
+        {
+            var lsSvc = cache.GetOrCreate(cfg);
+            monitor.FolderTagValues.TryGetValue(tag.Id, out var lsOldRaw);
+            bool lsIsBit = await LsTagIo.WriteAsync(lsSvc, lsAddr.Value, value);
+            await TagWriteLog.LogAsync(repo.ConnectionString, "FOLDER", tag.Id, name, tag.Address, tag.PlcId, lsOldRaw, value);
+            return Results.Ok(new { success = true, name, plcId = tag.PlcId, address = tag.Address, type = lsIsBit ? "BIT" : "WORD", value });
+        }
+        catch (Exception ex) { return Results.Ok(new { success = false, error = ex.Message }); }
+    }
+
     var parsed = LiveTagMonitorService.ParseAddressFull(tag.Address);
     if (parsed == null)
         return Results.Ok(new { success = false, error = $"주소 형식을 해석할 수 없음: '{tag.Address}'" });
@@ -695,6 +722,19 @@ app.MapGet("/api/foldertag/read/by-address", async (string plcId, string address
     var cfg = await repo.GetByIdAsync(plcId);
     if (cfg == null) return Results.Ok(new { success = false, error = $"tb_plc에 '{plcId}'가 없음" });
 
+    if (PlcAddressParser.IsLs(cfg.PlcType))
+    {
+        var lsAddr = PlcAddressParser.ParseLs(address, device);
+        if (lsAddr == null)
+            return Results.Ok(new { success = false, error = $"LS 주소 형식을 해석할 수 없음: '{address}' (예: D100, D100.A, M0010A)" });
+        try
+        {
+            var (lsValue, lsIsBit) = await LsTagIo.ReadAsync(cache.GetOrCreate(cfg), lsAddr.Value);
+            return Results.Ok(new { success = true, plcId, address, device = lsAddr.Value.Device, type = lsIsBit ? "BIT" : "WORD", value = lsValue });
+        }
+        catch (Exception ex) { return Results.Ok(new { success = false, error = ex.Message }); }
+    }
+
     var parsed = LiveTagMonitorService.ParseAddressFull(address);
     if (parsed == null) return Results.Ok(new { success = false, error = $"주소 형식을 해석할 수 없음: '{address}'" });
 
@@ -729,19 +769,27 @@ app.MapGet("/api/foldertag/write/by-address", async (string plcId, string addres
     var cfg = await repo.GetByIdAsync(plcId);
     if (cfg == null) return Results.Ok(new { success = false, error = $"tb_plc에 '{plcId}'가 없음" });
 
-    var parsed = LiveTagMonitorService.ParseAddressFull(address);
-    if (parsed == null) return Results.Ok(new { success = false, error = $"주소 형식을 해석할 수 없음: '{address}'" });
+    // LS는 LS 규칙(D11153.A, M0010A 등)으로 해석하고 해석 결과의 비트 여부대로 쓴다 — 폴링과 같은 규칙.
+    // 그 밖의 타입(미쓰비시/Modbus)은 기존 해석·판단 그대로.
+    bool isLs = PlcAddressParser.IsLs(cfg.PlcType);
+    var lsAddr = isLs ? PlcAddressParser.ParseLs(address, device) : null;
+    var parsed = isLs ? null : LiveTagMonitorService.ParseAddressFull(address);
+    if (isLs && lsAddr == null)
+        return Results.Ok(new { success = false, error = $"LS 주소 형식을 해석할 수 없음: '{address}' (예: D100, D100.A, M0010A)" });
+    if (!isLs && parsed == null) return Results.Ok(new { success = false, error = $"주소 형식을 해석할 수 없음: '{address}'" });
 
-    string dev = !string.IsNullOrWhiteSpace(device) ? device! : parsed.Value.Device;
-    bool isBit = "MLXYBS".Contains(dev, StringComparison.OrdinalIgnoreCase);
+    string dev = isLs ? lsAddr!.Value.Device : (!string.IsNullOrWhiteSpace(device) ? device! : parsed!.Value.Device);
+    bool isBit = isLs ? lsAddr!.Value.IsBit : "MLXYBS".Contains(dev, StringComparison.OrdinalIgnoreCase);
 
     try
     {
         var svc = cache.GetOrCreate(cfg);
-        if (isBit)
-            await svc.WriteBitAsync(parsed.Value.Addr, value != 0, dev);
+        if (isLs)
+            await LsTagIo.WriteAsync(svc, lsAddr!.Value, value);
+        else if (isBit)
+            await svc.WriteBitAsync(parsed!.Value.Addr, value != 0, dev);
         else
-            await svc.WriteWordAsync(parsed.Value.Addr, value, dev);
+            await svc.WriteWordAsync(parsed!.Value.Addr, value, dev);
 
         // 이 plcId+address가 등록된 알람 태그인지 찾아서(있으면) 이름/이전값도 같이 남긴다
         // (이 엔드포인트는 태그 등록 여부와 무관하게 동작하므로, 못 찾으면 주소만 기록한다).

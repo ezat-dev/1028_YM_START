@@ -23,6 +23,18 @@ public class DoubleWordTagMonitorService : BackgroundService
 
     public DateTime? LastPollAt { get; private set; }
     public int IntervalMs { get; private set; } = 30000;
+
+    // ── 관리 화면 "실제 폴링 상황" 카드용 (더블워드 태그) — 한 바퀴 소요시간·태그 수·추이 ──
+    public long LastCycleDurationMs { get; private set; }
+    public int LastTagCount { get; private set; }
+    public int LastPlcCount { get; private set; }
+    private readonly ConcurrentQueue<CycleDurationEntry> _durationHistory = new();
+    public IReadOnlyList<CycleDurationEntry> DurationHistory => _durationHistory.ToArray();
+    private void RecordCycleDuration(long ms)
+    {
+        _durationHistory.Enqueue(new CycleDurationEntry(DateTime.Now, ms));
+        while (_durationHistory.Count > 120) _durationHistory.TryDequeue(out _);
+    }
     public ConcurrentDictionary<int, long> DoubleWordTagValues { get; } = new();
 
     public DoubleWordTagMonitorService(ILogger<DoubleWordTagMonitorService> logger, IConfiguration config, PlcRepository repo, PlcServiceCache cache)
@@ -36,7 +48,12 @@ public class DoubleWordTagMonitorService : BackgroundService
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         bool enabled = _config.GetValue("DoubleWordTagMonitor:Enabled", true);
-        int intervalMs = _config.GetValue("DoubleWordTagMonitor:IntervalMs", 30000);
+        int defaultMs = _config.GetValue("DoubleWordTagMonitor:IntervalMs", 30000);
+        _plcTimeoutMs = Math.Max(1000, _config.GetValue("DoubleWordTagMonitor:PlcTimeoutMs", 5000));
+        _defaultMs = defaultMs;
+        // PLC별 주기(tb_plc.dword_poll_ms) 중 가장 짧은 주기로 돌면서, 차례가 된 PLC만 읽는다 (IsDue).
+        // PLC별 설정이 없으면 지금까지처럼 기본 주기 하나로 모든 PLC를 읽는다.
+        int intervalMs = PlcPollSettings.DwordTickMs(defaultMs);
         if (!enabled)
         {
             _logger.LogInformation("DoubleWordTagMonitorService disabled by config.");
@@ -61,7 +78,11 @@ public class DoubleWordTagMonitorService : BackgroundService
             DateTime nextScheduled = scheduledTick.AddMilliseconds(intervalMs);
             try
             {
-                await PollOnceAsync(stoppingToken);
+                var sw = System.Diagnostics.Stopwatch.StartNew();
+                await PollOnceAsync(scheduledTick, stoppingToken);
+                sw.Stop();
+                LastCycleDurationMs = sw.ElapsedMilliseconds;
+                RecordCycleDuration(LastCycleDurationMs);
                 LastPollAt = DateTime.Now;
             }
             catch (Exception ex)
@@ -87,8 +108,32 @@ public class DoubleWordTagMonitorService : BackgroundService
         return dt.Date.AddMilliseconds(boundary);
     }
 
-    private async Task PollOnceAsync(CancellationToken ct)
+    // PLC별 "다음 읽을 시각" — 차례가 된 PLC만 이번 바퀴에 읽는다
+    private readonly ConcurrentDictionary<string, DateTime> _nextDue = new(StringComparer.OrdinalIgnoreCase);
+    private int _defaultMs = 30000;
+
+    private bool IsDue(string plcId, DateTime tick)
     {
+        if (_nextDue.TryGetValue(plcId, out var due) && tick < due.AddMilliseconds(-50)) return false;
+        _nextDue[plcId] = tick.AddMilliseconds(PlcPollSettings.DwordMs(plcId, _defaultMs));
+        return true;
+    }
+
+    // PLC 1대를 읽는 데 기다려 주는 최대 시간(DoubleWordTagMonitor:PlcTimeoutMs, 기본 5초) — 넘으면 그 PLC는 이번 바퀴를 건너뛴다.
+    // 죽은 PLC(응답 시간 초과 10초 등) 때문에 다른 PLC의 더블워드 값 갱신까지 늦어지지 않게(온도와 같은 방식).
+    // 넘긴 읽기는 뒤에서 마저 끝나도록 둔다(값은 그대로 반영됨, 예외는 작업 안에서 이미 잡혀 있음).
+    private int _plcTimeoutMs = 5000;
+
+    private async Task WithPlcTimeoutAsync(string plcId, Func<Task> read)
+    {
+        var work = read();
+        if (await Task.WhenAny(work, Task.Delay(_plcTimeoutMs)) != work)
+            _logger.LogWarning("DW tag PLC read timed out ({Ms}ms) — skipping this PLC this round. PlcId={PlcId}", _plcTimeoutMs, plcId);
+    }
+
+    private async Task PollOnceAsync(DateTime tick, CancellationToken ct)
+    {
+        LastTagCount = 0; LastPlcCount = 0;   // 테이블이 없거나 태그가 없으면 0으로 남는다
         var tags = new List<DwPollRow>();
         using (var conn = new MySqlConnection(_repo.ConnectionString))
         {
@@ -116,9 +161,9 @@ SELECT d.id, d.name, d.address, d.word_count, d.word_order, d.signed_val,
         var valid = new List<DwPollRow>();
         foreach (var t in tags)
         {
-            var parsed = LiveTagMonitorService.ParseAddressFull(t.Address);
+            var parsed = PlcAddressParser.Parse(t.Address, t.Plc.PlcType);   // LS면 LS 규칙, 그 밖은 기존 그대로
             var order = DoubleWordCodec.ParseOrder(t.WordOrder, t.WordCount);
-            if (parsed == null || order == null)
+            if (parsed == null || parsed.Value.IsBit || order == null)
             {
                 _logger.LogWarning("Skip dw tag {Id} invalid address/order: {Address} / {Order}", t.Id, t.Address, t.WordOrder);
                 continue;
@@ -128,9 +173,11 @@ SELECT d.id, d.name, d.address, d.word_count, d.word_order, d.signed_val,
             t.Order = order;
             valid.Add(t);
         }
+        LastTagCount = valid.Count;
+        LastPlcCount = valid.Select(t => t.Plc.Id).Distinct().Count();
         if (valid.Count == 0) return;
 
-        await Task.WhenAll(valid.GroupBy(t => t.Plc.Id).Select(async plcGroup =>
+        await Task.WhenAll(valid.GroupBy(t => t.Plc.Id).Where(g => IsDue(g.Key, tick)).Select(plcGroup => WithPlcTimeoutAsync(plcGroup.Key, async () =>
         {
             var plc = plcGroup.First().Plc;
             try
@@ -161,7 +208,7 @@ SELECT d.id, d.name, d.address, d.word_count, d.word_order, d.signed_val,
             {
                 _logger.LogWarning(ex, "DW tag PLC group poll failed, skipping. PlcId={PlcId}", plc.Id);
             }
-        }));
+        })));
     }
 
     private sealed class DwPollRow

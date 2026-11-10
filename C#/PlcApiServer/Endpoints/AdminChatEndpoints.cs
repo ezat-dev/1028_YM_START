@@ -553,7 +553,13 @@ public static class AdminChatEndpoints
                     int count = GetIntArg(args, "count") ?? 1;
                     var parsed = LiveTagMonitorService.ParseAddressFull(address);
                     if (parsed == null)
-                        return JsonSerializer.Serialize(new { success = false, error = $"주소 형식을 해석할 수 없음: '{address}'" }, RelaxedJsonOptions);
+                    {
+                        // LS 표기(D11153.A, M0010A 등)는 기존 해석기로 안 읽힌다 — PLC 종류를 보고 해석하는
+                        // read/by-address로 넘긴다(미쓰비시라면 거기서도 똑같이 "해석 불가"로 돌아온다).
+                        resp = await http.GetAsync($"{SelfBaseUrl}/api/foldertag/read/by-address" +
+                            $"?plcId={Uri.EscapeDataString(plcId)}&address={Uri.EscapeDataString(address)}");
+                        break;
+                    }
                     resp = await http.GetAsync($"{SelfBaseUrl}/api/plc/read/{Uri.EscapeDataString(plcId)}" +
                         $"?start={parsed.Value.Addr}&count={count}&device={Uri.EscapeDataString(parsed.Value.Device)}");
                     break;

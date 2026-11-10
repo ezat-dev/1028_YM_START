@@ -3,11 +3,10 @@
 // ============================================================================
 // [파일 역할]
 //   D:\ER_LOG에 "매 정각 한 번씩" 하트비트 한 줄을 남기는 전용 BackgroundService.
-//   실패 자체의 상세 내용은 이 서비스가 아니라 LiveTagMonitorService/TempMonitorService의
-//   RecordFailure가 "발생한 그 순간" 바로 ErFileLogger로 기록한다(FAIL 태그) — 정각까지
-//   기다렸다가 몰아서 쓰지 않는다. 이 서비스는 그와 별개로, 지난 1시간 동안 실패가 몇 건
-//   있었는지 개수만 세어 한 줄을 더 남긴다(HOURLY 태그) — "로그가 계속 갱신되고 있다 =
-//   서비스가 살아있다"를 확인하기 위한 하트비트 목적이고, 상세는 위 FAIL 로그를 보면 된다.
+//   실패 자체는 "상태가 바뀔 때"만 PlcEventLog(중요 로그)로 남는다 — 통신끊김/통신복구(PlcService),
+//   태그이상/태그정상(LiveTagMonitorService/TempMonitorService). 이 서비스는 그와 별개로, 지난 1시간 동안
+//   실패가 몇 건 있었는지 개수만 세어 한 줄을 더 남긴다(HOURLY 태그) — "로그가 계속 갱신되고 있다 =
+//   서비스가 살아있다"를 확인하기 위한 하트비트 목적이다.
 //
 // [왜 정상 통신은 기록 안 하는가]
 //   폴링 사이클이 2~30초마다 도는데, 성공까지 전부 기록하면 파일만 커지고 정작 필요한
@@ -66,6 +65,6 @@ public class HourlyCommLogService : BackgroundService
 
         Logging.ErFileLogger.Write("HOURLY", total == 0
             ? $"[{label}] 이상 없음 (통신 실패 0건)"
-            : $"[{label}] 통신 실패 {total}건 (알람/폴더 {liveCount}, 온도 {tempCount}) — 상세는 위 FAIL 로그 참고");
+            : $"[{label}] 통신 실패 {total}건 (알람/폴더 {liveCount}, 온도 {tempCount}) — 원인은 위 통신끊김/태그이상 줄 참고");
     }
 }
