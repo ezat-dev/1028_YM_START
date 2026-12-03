@@ -913,3 +913,66 @@
 /* 칸 팝업 — 이 날짜 빈 칸 전부 양호 */
 .ec-num .ec-fill-day { display: inline-flex; align-items: center; gap: 4px; width: auto; height: 30px; margin-left: auto; padding: 0 10px; border: 1px solid var(--ec-ink); border-radius: 7px; background: rgba(42, 79, 158, .06); font: inherit; font-size: 12px; font-weight: 700; color: var(--ec-ink); white-space: nowrap; cursor: pointer; }
 .ec-num .ec-fill-day:hover { background: rgba(42, 79, 158, .14); }
+
+/* ── 2026-12-01 팝업을 패턴관리 서식으로 — 새 점검표 · 서명 ── */
+.ec-new-form.fs-form { gap: 10px; }
+.ec-new-hint { font-size: 12px; color: var(--mes-text-faint); }
+.ec-sign-ftabs { margin-top: 0; }
+.ec-sign-name-field .ec-sign-preview { margin-top: 0; }
+
+/* ── 2026-12-02: 글씨 뒤 배경 없음 · 기호(○ × …)는 검정 · 사진 아이콘 흑백 ── */
+.ec-page { --ec-ink: #1d2530; --ec-issue: #1d2530; }
+/* 점검표 고르기 — 각지게, 고른 칸은 진한 테두리만 */
+.ec-sheet-chip { border-color: #c7cdd4; border-radius: 2px; }
+.ec-sheet-chip:hover:not(:disabled) { border-color: #8b95a1; }
+.ec-sheet-chip.is-on { border-color: #343b45; background: #fff; box-shadow: inset 0 0 0 1px #343b45; }
+.ec-chip-name { font-weight: 500; }
+.ec-chip-issue { min-width: 0; padding: 0; border-radius: 0; background: none; font-weight: 500; color: #7d8793; }
+/* 표 칸 — 양호 아님 · 오늘 칸 배경 없음(기호 글자로만 구분) */
+.ec-grid td.ec-day.is-issue,
+.ec-grid td.ec-day.is-today { background: none; }
+.ec-day.is-issue button { font-weight: 700; }
+/* 범례 · 고르기 버튼 — 색 없이 검정 기호, 고른 버튼은 진한 테두리만 */
+.ec-picker-btns .is-good.is-on, .ec-card-btns .is-good.is-on,
+.ec-picker-btns .is-issue.is-on, .ec-card-btns .is-issue.is-on { border-color: #343b45; background: #fff; box-shadow: inset 0 0 0 1px #343b45; }
+/* 사진 아이콘 — 흑백 */
+.ec-photo-btn { border-color: #c7cdd4; border-radius: 2px; color: #4d5966; }
+.ec-photo-btn:hover { border-color: #8b95a1; background: #fff; color: #1d2530; }
+.ec-photo-edit button,
+.ec-act button { border-radius: 2px; }
+.ec-photo-edit .is-add { color: #4d5966; }
+.ec-photo-edit .is-del:hover:not(:disabled),
+.ec-act .is-del:hover:not(:disabled) { background: none; color: #1d2530; }
+.ec-card-thumb { border-color: #c7cdd4; border-radius: 2px; background: #fff; color: #8b95a1; }
+/* 오늘 날짜 머리 — 파란 칸 대신 글자 진하게 + 아랫선 */
+.ec-grid th.ec-day-h.is-today { background: var(--ec-head); box-shadow: inset 0 -2px 0 #343b45; }
+.ec-day-h.is-today b, .ec-day-h.is-today small { color: #1d2530; }
+/* 오늘 점검 / 점검표 전환 — 파란 글씨 대신 먹색, 각지게 */
+.ec-view-seg, .ec-view-seg button { border-radius: 2px; }
+.ec-view-seg button.is-on { color: #1d2530; }
+/* 오늘 점검 화면 — 알약 배경 · 초록 띠 없이 */
+.ec-today-date em,
+.ec-today-date em.is-past,
+.ec-today-date em.is-future { padding: 0; border-radius: 0; background: none; font-weight: 400; color: #7d8793; }
+.ec-today-progress span,
+.ec-today-progress i { border-radius: 0; }
+.ec-today-progress i { background: #4d5966; }
+.ec-card { border-radius: 2px; border-left-width: 1px; }
+.ec-card.is-good,
+.ec-card.is-issue { border-left-color: var(--mes-border); }
+.ec-cycle-badge { padding: 0; border-radius: 0; background: none; font-weight: 500; }
+.ec-card-btns button { border-radius: 2px; }
+.ec-today-bar .mes-btn { border-radius: 2px; font-weight: 600; }
+
+/* ── 2026-12-02: 이 화면 굵은 글씨 전부 없앰(맑은 고딕 보통 굵기) · 범례 글씨 작게 · 기호(○ △ □ X) 굵기 없이 조금 작게 ── */
+.ec-page *:not(svg):not(path) { font-weight: 400 !important; }
+/* 범례 · 주기 범례 */
+.ec-page .ec-legend-list { gap: 8px 16px; font-size: 12.5px; }
+.ec-page .ec-legend-list b { min-width: 14px; font-size: 13px; }
+.ec-page .ec-legend.is-cycle .ec-legend-list b { font-size: 12.5px; }
+.ec-page .ec-legend-row .is-mark { font-size: 13px; }
+/* 표 칸 기호 */
+.ec-page .ec-day button { font-size: 14px; }
+/* 오늘 점검 · 고르기 버튼 기호 */
+.ec-page .ec-picker-btns b,
+.ec-page .ec-card-btns b { font-size: 18px; }

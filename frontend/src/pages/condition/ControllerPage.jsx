@@ -1,9 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as XLSX from 'xlsx';
-import {
-  IconTemperature, IconPlus, IconTrash, IconFileSpreadsheet, IconUpload, IconX,
-  IconDownload, IconFileTypePdf, IconFileTypeDoc, IconFileTypeXls, IconPhoto, IconFile,
-} from '@tabler/icons-react';
+import { IconPlus, IconTrash, IconFileSpreadsheet, IconUpload, IconX, IconDownload, IconFileTypePdf, IconFileTypeDoc, IconFileTypeXls, IconPhoto, IconFile } from '@tabler/icons-react';
 import SimpleTable from '../../components/ui/SimpleTable';
 import Modal from '../../components/ui/Modal';
 import Toast from '../../components/ui/Toast';
@@ -14,6 +11,7 @@ import {
   getList, getEquipNames, getById, createController, updateController,
   deleteControllers, downloadFileUrl,
 } from '../../api/condition/controllerApi';
+import '../../styles/formSheet.css';
 import './ControllerPage.css';
 
 const CURRENT_YEAR = new Date().getFullYear();
@@ -338,12 +336,8 @@ export default function ControllerPage() {
       <div className="ctrl-header-card">
         <div className="ctrl-header-top">
           <div className="mes-page-heading">
-            <div className="mes-page-icon ctrl-page-icon">
-              <IconTemperature size={20} />
-            </div>
             <div>
               <h2 className="mes-page-title">조절계 관리</h2>
-              <p className="mes-page-desc">설비별 온도조절계 정도검사(교정) 이력을 연도·설비 단위로 관리합니다.</p>
             </div>
           </div>
           <button
@@ -399,36 +393,38 @@ export default function ControllerPage() {
 
       {formOpen && (
         <Modal title={editing ? '정도검사 기록 수정' : '정도검사 기록 등록'} onClose={() => setFormOpen(false)} large>
-          <form onSubmit={handleSubmit}>
-            <div className="mes-form-grid">
-              <div className="mes-field">
-                <label>연도 *</label>
-                <select value={form.calibYear} onChange={(e) => setForm({ ...form, calibYear: Number(e.target.value) })}>
-                  {YEARS.map((y) => <option key={y} value={y}>{y}년</option>)}
-                </select>
-              </div>
-              <div className="mes-field">
-                <label>설비명 *</label>
-                <input value={form.equipName} onChange={(e) => setForm({ ...form, equipName: e.target.value })} placeholder="예) MBF1" />
-              </div>
-              <div className="mes-field mes-field-full">
-                <label>구분값(존 위치) *</label>
-                <input value={form.zoneName} onChange={(e) => setForm({ ...form, zoneName: e.target.value })} placeholder="예) 1존" />
-              </div>
-              <div className="mes-field">
-                <label>표준온도(℃)</label>
-                <input type="number" step="0.1" value={form.stdTemp} onChange={(e) => setForm({ ...form, stdTemp: e.target.value })} />
-              </div>
-              <div className="mes-field">
-                <label>실측온도(℃)</label>
-                <input type="number" step="0.1" value={form.measTemp} onChange={(e) => setForm({ ...form, measTemp: e.target.value })} />
-              </div>
-              <div className="mes-field">
-                <label>편차(℃)</label>
-                <input value={deviationPreview} disabled placeholder="자동 계산" />
-                <span className="mes-hint">저장 시 서버에서 실측−표준으로 다시 계산됩니다.</span>
-              </div>
-            </div>
+          <form onSubmit={handleSubmit} className="fs-form">
+            <table className="fs-sheet">
+              <colgroup><col className="fs-th" /><col /><col className="fs-th" /><col /></colgroup>
+              <tbody>
+                <tr>
+                  <th><label htmlFor="ctrl-year">연도<em>*</em></label></th>
+                  <td>
+                    <select id="ctrl-year" value={form.calibYear} onChange={(e) => setForm({ ...form, calibYear: Number(e.target.value) })}>
+                      {YEARS.map((y) => <option key={y} value={y}>{y}년</option>)}
+                    </select>
+                  </td>
+                  <th><label htmlFor="ctrl-equip">설비명<em>*</em></label></th>
+                  <td><input id="ctrl-equip" value={form.equipName} onChange={(e) => setForm({ ...form, equipName: e.target.value })} placeholder="예) MBF1" /></td>
+                </tr>
+                <tr>
+                  <th><label htmlFor="ctrl-zone">구분값(존 위치)<em>*</em></label></th>
+                  <td colSpan={3}><input id="ctrl-zone" value={form.zoneName} onChange={(e) => setForm({ ...form, zoneName: e.target.value })} placeholder="예) 1존" /></td>
+                </tr>
+                <tr>
+                  <th><label htmlFor="ctrl-std">표준온도(℃)</label></th>
+                  <td><input id="ctrl-std" type="number" step="0.1" value={form.stdTemp} onChange={(e) => setForm({ ...form, stdTemp: e.target.value })} /></td>
+                  <th><label htmlFor="ctrl-meas">실측온도(℃)</label></th>
+                  <td><input id="ctrl-meas" type="number" step="0.1" value={form.measTemp} onChange={(e) => setForm({ ...form, measTemp: e.target.value })} /></td>
+                </tr>
+                <tr>
+                  <th><label htmlFor="ctrl-dev">편차(℃)</label></th>
+                  <td><input id="ctrl-dev" value={deviationPreview} disabled placeholder="자동 계산 (실측 − 표준)" /></td>
+                  <th />
+                  <td />
+                </tr>
+              </tbody>
+            </table>
 
             <div className="ctrl-dropzone-grid">
               <FileDropZone

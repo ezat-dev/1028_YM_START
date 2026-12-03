@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import * as XLSX from 'xlsx';
-import { IconFlame, IconPlus, IconTrash, IconFileSpreadsheet, IconHistory } from '@tabler/icons-react';
+import { IconHistory } from '@tabler/icons-react';
 import DataTable from '../../components/ui/DataTable';
 import Modal from '../../components/ui/Modal';
 import Toast from '../../components/ui/Toast';
@@ -9,14 +8,22 @@ import { usePermission } from '../../hooks/usePermission';
 import { useAuth } from '../../context/AuthContext';
 import { getList as getVendorList } from '../../api/base/vendorApi';
 import { getList as getProductList } from '../../api/base/productApi';
-import { getList, createPattern, updatePattern, deletePatterns, getHistory } from '../../api/base/patternApi';
+import { getList as getEquipmentList } from '../../api/base/equipmentApi';
+import { FURNACE_ZONES, zonesOf } from '../../constants/furnaceZones';
+import { getList, createPattern, updatePattern, deletePatterns, getHistory, bulkSavePatterns } from '../../api/base/patternApi';
+import { downloadPatternExcel, parsePatternExcel } from './patternExcel';
+import '../../styles/formSheet.css';
+import '../../styles/baseList.css';
 import './PatternPage.css';
 
 const SPEED_UNITS = ['Hz', 'mm/min', 'm/h'];
 const ZONES = [1, 2, 3, 4, 5];
+// 엑셀 업로드 미리보기 — 거래처 → 제품 → 패턴 순서
+const UPLOAD_KINDS = [['vendor', '거래처'], ['product', '제품'], ['pattern', '패턴']];
+const UPLOAD_KIND_LABEL = Object.fromEntries(UPLOAD_KINDS);
 
 const EMPTY_FORM = {
-  vendorId: '', productId: '', patternCode: '', patternName: '', chargeWeightKg: '', speedUnit: 'Hz', useYn: 'Y',
+  equipCode: '', vendorId: '', productId: '', patternCode: '', patternName: '', chargeWeightKg: '', speedUnit: 'Hz', useYn: 'Y',
   q1Zone: '', q2Zone: '', q3Zone: '', q4Zone: '', q5Zone: '', quenchSpeed: '', cp: '',
   t1Zone: '', t2Zone: '', t3Zone: '', t4Zone: '', t5Zone: '', temperSpeed: '',
   remark: '',
@@ -64,10 +71,13 @@ const fmtTemp = (cell) => {
   return v == null ? EMPTY_CELL : fmtNum(v);
 };
 
+// 속도 단위 — 가장 많이 쓰는 단위는 칸 머리에 한 번만 쓰고, 그와 다른 줄에만 칸 안에 단위를 붙인다
+let commonSpeedUnit = 'Hz';
 const fmtSpeed = (cell) => {
   const v = cell.getValue();
   if (v == null) return EMPTY_CELL;
-  return `${fmtNum(v, 2)}<span class="pat-unit">${esc(cell.getRow().getData().speedUnit)}</span>`;
+  const u = cell.getRow().getData().speedUnit;
+  return `${fmtNum(v, 2)}${u && u !== commonSpeedUnit ? `<span class="pat-unit">${esc(u)}</span>` : ''}`;
 };
 
 // 같은 시각·같은 사람·같은 동작으로 남은 줄들을 "한 번의 변경"으로 묶는다 (서버는 최신 순으로 준다)
@@ -89,6 +99,7 @@ export default function PatternPage() {
   const [rows, setRows] = useState([]);
   const [vendors, setVendors] = useState([]);
   const [products, setProducts] = useState([]);
+  const [equipments, setEquipments] = useState([]);
 
   const [vendorSel, setVendorSel] = useState('');
   const [useYnSel, setUseYnSel] = useState('');
@@ -96,6 +107,8 @@ export default function PatternPage() {
   const [vendorId, setVendorId] = useState('');
   const [useYn, setUseYn] = useState('');
   const [keyword, setKeyword] = useState('');
+  const [equipSel, setEquipSel] = useState('');
+  const [equipF, setEquipF] = useState(''); // 호기 검색(조회 누를 때 적용) — '' 전체, '-' 공통, 그 외 호기 코드
 
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState(null);
@@ -107,30 +120,27 @@ export default function PatternPage() {
 
   const tableRef = useRef(null);
   const [tableWidth, setTableWidth] = useState(0);
-  // 콜백 ref — 표 영역이 나중에 그려져도(권한 확인 뒤 등) 그때 폭 감시를 붙인다
-  const wrapObserverRef = useRef(null);
+  const wrapObRef = useRef(null);
   const tableWrapRef = useCallback((el) => {
-    wrapObserverRef.current?.();
-    wrapObserverRef.current = null;
+    wrapObRef.current?.disconnect();
+    wrapObRef.current = null;
     if (!el) return;
-    const measure = () => {
-      const w = Math.floor(el.getBoundingClientRect().width);
-      if (w) setTableWidth(w);
-    };
-    measure(); // 처음 그릴 때 바로 한 번
-    const observer = new ResizeObserver(measure); // 사이드바 접기 등 영역 변화
-    observer.observe(el);
-    window.addEventListener('resize', measure);
-    wrapObserverRef.current = () => {
-      observer.disconnect();
-      window.removeEventListener('resize', measure);
-    };
+    // 폭은 CSS 픽셀(offsetWidth)로 — 큰 모니터에서 html에 zoom이 걸리면 getBoundingClientRect는 배율이 곱해진 값을 줘서
+    // 칸 폭 합이 실제보다 커지고 오른쪽 끝(속도 · 수정일)이 잘렸다(2026-12-01)
+    const measure = () => { const w = Math.floor(el.offsetWidth); if (w) setTableWidth(w); };
+    measure();
+    wrapObRef.current = new ResizeObserver(measure); // 사이드바 접기 · 창 크기
+    wrapObRef.current.observe(el);
   }, []);
   const openEditRef = useRef(null);
+  const equipNameRef = useRef((c) => c);
 
   const { toast, showToast } = useToast();
   const { user } = useAuth();
   const permission = usePermission('/base/pattern');
+  // 엑셀로 거래처 · 제품도 등록 · 수정하므로 그 화면 권한도 본다
+  const vendorPerm = usePermission('/base/vendor');
+  const productPerm = usePermission('/base/product');
 
   const fetchRows = useCallback(() => {
     getList(vendorId, null, useYn, keyword)
@@ -144,6 +154,7 @@ export default function PatternPage() {
   useEffect(() => {
     getVendorList().then((res) => setVendors(res.data ?? [])).catch(() => {});
     getProductList().then((res) => setProducts(res.data ?? [])).catch(() => {});
+    getEquipmentList('', 'Y', '').then((res) => setEquipments(res.data ?? [])).catch(() => {});
   }, []);
 
   const sortedVendors = useMemo(
@@ -164,6 +175,26 @@ export default function PatternPage() {
       .sort((a, b) => a.partNo.localeCompare(b.partNo, 'ko'));
   }, [products, form.vendorId, editing]);
 
+  // 설비 — 존 수를 아는 연속로(1~6호기)만. 설비관리에 없으면 호기 코드로 채운다
+  const formEquips = useMemo(() => {
+    const listed = equipments.filter((e) => FURNACE_ZONES[e.equipCode]);
+    if (listed.length) return listed.map((e) => ({ code: e.equipCode, name: e.equipName }));
+    return Object.keys(FURNACE_ZONES).map((code) => ({ code, name: `${code.replace(/\D/g, '')}호기` }));
+  }, [equipments]);
+  const equipName = useMemo(() => {
+    const m = new Map(formEquips.map((e) => [e.code, e.name]));
+    return (code) => (code ? (m.get(code) ?? code) : '공통');
+  }, [formEquips]);
+  // 호기 검색은 화면에서 거른다(공통 패턴은 '공통'을 고를 때만)
+  const viewRows = useMemo(() => {
+    if (!equipF) return rows;
+    if (equipF === '-') return rows.filter((r) => !r.equipCode);
+    return rows.filter((r) => r.equipCode === equipF);
+  }, [rows, equipF]);
+  equipNameRef.current = equipName;
+  // 고른 설비의 존 수 — 설비를 안 고르면 5존 모두 입력
+  const zoneCount = form.equipCode ? zonesOf(form.equipCode) : { quench: ZONES.length, temper: ZONES.length };
+
   const selectedProduct = useMemo(
     () => products.find((p) => String(p.productId) === String(form.productId)),
     [products, form.productId],
@@ -173,11 +204,18 @@ export default function PatternPage() {
     setVendorId(vendorSel);
     setUseYn(useYnSel);
     setKeyword(keywordSel.trim());
+    setEquipF(equipSel);
   };
 
   const setField = (key, value) => setForm((f) => ({ ...f, [key]: value }));
 
+  const reloadMasters = () => {
+    getVendorList().then((res) => setVendors(res.data ?? [])).catch(() => {});
+    getProductList().then((res) => setProducts(res.data ?? [])).catch(() => {});
+  };
+
   const openCreate = () => {
+    reloadMasters();
     setEditing(null);
     setForm(EMPTY_FORM);
     setFormError('');
@@ -188,6 +226,7 @@ export default function PatternPage() {
 
   const openEdit = (row) => {
     if (!permission.canUpdate) return;
+    reloadMasters();
     setEditing(row);
     const next = { ...EMPTY_FORM };
     Object.keys(EMPTY_FORM).forEach((k) => { next[k] = row[k] ?? EMPTY_FORM[k]; });
@@ -202,6 +241,21 @@ export default function PatternPage() {
   };
   // Tabulator 이벤트는 표를 만들 때 한 번만 붙으므로, 항상 최신 openEdit(권한 반영)을 부르도록 ref로 넘긴다
   openEditRef.current = openEdit;
+
+  // 설비를 고르면 그 설비에 없는 존(막힌 칸)의 값을 비운다 — 저장하면 빈 값으로 남는다
+  const handleEquipChange = (code) => {
+    const zc = code ? zonesOf(code) : null;
+    setForm((f) => {
+      const next = { ...f, equipCode: code };
+      if (zc) {
+        ZONES.forEach((z) => {
+          if (z > zc.quench) next[`q${z}Zone`] = '';
+          if (z > zc.temper) next[`t${z}Zone`] = '';
+        });
+      }
+      return next;
+    });
+  };
 
   const handleVendorChange = (value) => {
     setForm((f) => ({ ...f, vendorId: value, productId: '' }));
@@ -260,50 +314,103 @@ export default function PatternPage() {
     }
   };
 
-  const handleExportExcel = () => {
-    const sheetData = rows.map((r) => {
-      const row = {
-        패턴코드: r.patternCode, 패턴명: r.patternName, 거래처: r.vendorName, 품번: r.partNo, 품명: r.productName,
-        규격: r.spec, 재질: r.material,
-        표면경도: fmtHardness(r.surfaceHardMin, r.surfaceHardMax, r.surfaceHardUnit),
-        심부경도: fmtHardness(r.coreHardMin, r.coreHardMax, r.coreHardUnit),
-        '장입량(kg)': r.chargeWeightKg ?? '',
-      };
-      ZONES.forEach((z) => { row[`퀜칭 ${z}존`] = r[`q${z}Zone`] ?? ''; });
-      row['퀜칭 속도'] = r.quenchSpeed ?? '';
-      row['CP(%)'] = r.cp ?? '';
-      ZONES.forEach((z) => { row[`템퍼링 ${z}존`] = r[`t${z}Zone`] ?? ''; });
-      row['템퍼링 속도'] = r.temperSpeed ?? '';
-      row['속도 단위'] = r.speedUnit;
-      row['사용여부'] = r.useYn === 'Y' ? '사용' : '미사용';
-      row['수정일'] = (r.updDt || '').replace('T', ' ').slice(0, 16);
-      row['비고'] = r.remark;
-      return row;
-    });
-    const ws = XLSX.utils.json_to_sheet(sheetData);
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, '패턴');
-    XLSX.writeFile(wb, `패턴목록_${todayStr()}.xlsx`);
+  const handleExportExcel = async () => {
+    try {
+      // 호기 필터와 상관없이 지금 조회 조건(거래처 · 검색어)의 패턴을 호기 시트로 나눠 담는다
+      const [prod, vend] = await Promise.all([getProductList(), getVendorList()]);
+      await downloadPatternExcel({ rows, equips: formEquips, products: prod.data ?? products, vendors: vend.data ?? vendors, todayStr: todayStr() });
+    } catch {
+      showToast('엑셀을 만들지 못했습니다.', 'error');
+    }
   };
 
-  // 화면이 넓어지면 남는 폭을 퀜칭로·템퍼링로 존·속도 칸이 나눠 갖게 직접 계산한다
-  // (Tabulator fitColumns는 frozen 칸과 섞이면 남는 폭을 안 채워서 이 방식으로 — 일상점검일지와 같은 방법).
-  // 고정 칸: 체크 40 + No 48 + 패턴 116 + 거래처 104 + 품번 116 + 품명 132 + 장입량 84 + CP 64 + 사용 78 + 수정일 96
-  const fixedW = (permission.canDelete ? 40 : 0) + 48 + 116 + 104 + 116 + 132 + 84 + 64 + 78 + 96;
-  const ZONE_MIN = 54;
-  const SPEED_RATIO = 78 / ZONE_MIN; // 속도 칸은 존 칸보다 이만큼 넓게
-  const growUnits = ZONES.length * 2 + SPEED_RATIO * 2;
-  const unit = tableWidth ? Math.max(ZONE_MIN, Math.floor((tableWidth - fixedW - 2) / growUnits)) : ZONE_MIN;
-  const zoneW = unit;
-  const speedW = Math.max(78, Math.floor(unit * SPEED_RATIO));
+  const fileRef = useRef(null);
+  const [upload, setUpload] = useState(null); // { fileName, errors, changes, unchanged, sheets }
+  const [uploadSaving, setUploadSaving] = useState(false);
+  const handleUploadPick = () => fileRef.current?.click();
+  const handleUploadFile = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      // 검사는 늘 최신 기준으로 — 전체 패턴 · 제품 · 거래처를 새로 받아서
+      const [pat, prod, vend] = await Promise.all([getList('', null, '', ''), getProductList(), getVendorList()]);
+      const res = await parsePatternExcel(file, {
+        patterns: pat.data ?? [], products: prod.data ?? [], vendors: vend.data ?? [], equips: formEquips,
+        perm: { vendor: vendorPerm, product: productPerm, pattern: permission },
+      });
+      setUpload({ fileName: file.name, ...res });
+    } catch {
+      showToast('엑셀을 읽지 못했습니다.', 'error');
+    }
+  };
+  const handleUploadSave = async () => {
+    if (!upload?.changes.length) return;
+    setUploadSaving(true);
+    try {
+      const pick = (kind) => upload.changes.filter((c) => c.kind === kind).map((c) => c.payload);
+      const res = await bulkSavePatterns({ vendors: pick('vendor'), products: pick('product'), patterns: pick('pattern') }, user?.userName ?? '');
+      const d = res.data ?? {};
+      const part = (label, c, u) => (c || u ? `${label} ${[c ? `새로 ${c}` : '', u ? `수정 ${u}` : ''].filter(Boolean).join(' · ')}` : '');
+      showToast(`엑셀 반영 완료 — ${[part('거래처', d.vendorCreated, d.vendorUpdated), part('제품', d.productCreated, d.productUpdated), part('패턴', d.created, d.updated)].filter(Boolean).join(' / ')}`);
+      if (d.vendorCreated || d.vendorUpdated || d.productCreated || d.productUpdated) reloadMasters();
+      setUpload(null);
+      fetchRows();
+    } catch (err) {
+      // 서버에서 막히면 아무것도 저장되지 않는다 — 어느 줄인지 담긴 메시지를 오류 목록으로
+      const msg = err.response?.data?.message ?? '저장에 실패했습니다.';
+      const m = msg.match(/^\[(.+?)\] (\d+)행: (.*)$/);
+      setUpload((u) => ({ ...u, changes: [], errors: [{ sheet: m ? m[1] : '-', cell: m ? `${m[2]}행` : '-', row: m ? Number(m[2]) : 0, field: '저장', problem: m ? m[3] : msg, fix: '이 줄을 고친 뒤 다시 올려 주세요. (아무것도 저장되지 않았습니다)' }] }));
+    } finally {
+      setUploadSaving(false);
+    }
+  };
 
-  const zoneCols = (prefix, groupClass) => [
+  // 좌우 스크롤 없이 화면 폭에 맞춤 — 칸마다 최소 폭(MIN_W)은 지키고, 남는 폭은 알맞은 폭(IDEAL)에 모자란 만큼 비율로 나눠 준다.
+  // 마지막 칸만 폭을 안 정해서 Tabulator가 나머지(세로 스크롤바 유무 차이 포함)를 채우게 한다.
+  // 최소 폭 합보다도 좁으면 수정일, 그래도 좁으면 No 칸을 뺀다.
+  const MIN_W = { check: 36, no: 40, code: 76, equip: 48, vendor: 72, part: 90, name: 90, charge: 66, zone: 30, speed: 62, cp: 50, upd: 86 };
+  const IDEAL = { code: 116, equip: 64, vendor: 112, part: 120, name: 220, charge: 84, zone: 54, speed: 80, cp: 64, upd: 96 };
+  const COUNT = { code: 1, equip: 1, vendor: 1, part: 1, name: 1, charge: 1, zone: ZONES.length * 2, speed: 2, cp: 1, upd: 1 };
+  const avail = tableWidth ? tableWidth - 20 - (permission.canDelete ? MIN_W.check : 0) : 0; // 20 = 세로 스크롤바 + 테두리
+  const sumOf = (o, keys) => keys.reduce((n, k) => n + o[k] * COUNT[k], 0);
+  const growKeys = Object.keys(IDEAL);
+  const showUpd = !avail || avail >= MIN_W.no + sumOf(MIN_W, growKeys);
+  const showNo = !avail || avail >= MIN_W.no + sumOf(MIN_W, growKeys) - MIN_W.upd;
+  const colW = {};
+  const shownKeys = growKeys.filter((k) => k !== 'upd' || showUpd);
+  // 최소 폭으로라도 다 들어가면 좌우 스크롤을 아예 막는다 — 윈도우 배율(125% · 150%)에서는 칸 폭 합이
+  // 소수점(0.3px 등)만큼 넘쳐 스크롤바가 생기므로. 이보다 좁은 화면에서만 스크롤을 허용한다.
+  const fitsAll = !avail || avail >= (showNo ? MIN_W.no : 0) + sumOf(MIN_W, shownKeys);
+  if (avail) {
+    const keys = shownKeys;
+    const free = Math.max(0, avail - (showNo ? MIN_W.no : 0) - sumOf(MIN_W, keys));
+    const want = keys.reduce((n, k) => n + (IDEAL[k] - MIN_W[k]) * COUNT[k], 0);
+    const over = Math.max(0, free - want);
+    const idealSum = sumOf(IDEAL, keys);
+    keys.forEach((k) => {
+      colW[k] = Math.floor(MIN_W[k] + (IDEAL[k] - MIN_W[k]) * Math.min(1, free / want) + (over * IDEAL[k]) / idealSum);
+    });
+  }
+  const widthKey = JSON.stringify(colW);
+  // 마지막 칸(last)은 width 없이 — 남는 1~20px을 받아 오른쪽 끝까지 맞는다
+  const fit = (k, last = false) => ({ minWidth: MIN_W[k], ...(colW[k] && !last ? { width: colW[k] } : {}), ...(last || !colW[k] ? { widthGrow: IDEAL[k] } : {}) });
+
+  // 목록에서 가장 많이 쓰는 속도 단위(칸 머리에 표시)
+  const speedUnit = useMemo(() => {
+    const n = new Map();
+    rows.forEach((r) => { if (r.speedUnit) n.set(r.speedUnit, (n.get(r.speedUnit) ?? 0) + 1); });
+    return [...n.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? 'Hz';
+  }, [rows]);
+  commonSpeedUnit = speedUnit;
+
+  const zoneCols = (prefix, groupClass, lastSpeed = false) => [
     ...ZONES.map((z, i) => ({
-      title: `${z}존`, field: `${prefix}${z}Zone`, width: zoneW, minWidth: 54, hozAlign: 'center', headerSort: false,
+      title: `${z}존`, field: `${prefix}${z}Zone`, ...fit('zone'), hozAlign: 'center', headerSort: false,
       formatter: fmtTemp, cssClass: `pat-z ${groupClass}${i === 0 ? ' pat-sep' : ''}`,
     })),
     {
-      title: '속도', field: prefix === 'q' ? 'quenchSpeed' : 'temperSpeed', width: speedW, minWidth: 78, hozAlign: 'center',
+      title: `속도(${speedUnit})`, field: prefix === 'q' ? 'quenchSpeed' : 'temperSpeed', ...fit('speed', lastSpeed), hozAlign: 'center',
       headerSort: false, formatter: fmtSpeed, cssClass: `pat-z ${groupClass}`,
     },
   ];
@@ -313,52 +420,52 @@ export default function PatternPage() {
     if (permission.canDelete) {
       cols.push({
         formatter: 'rowSelection', titleFormatter: 'rowSelection', hozAlign: 'center', headerHozAlign: 'center',
-        headerSort: false, width: 40, minWidth: 40, frozen: true, cssClass: 'pat-check',
+        headerSort: false, width: MIN_W.check, minWidth: MIN_W.check, cssClass: 'pat-check',
         cellClick: (e, cell) => cell.getRow().toggleSelect(),
       });
     }
+    if (showNo) cols.push({ title: 'No', formatter: 'rownum', width: MIN_W.no, minWidth: MIN_W.no, hozAlign: 'center', headerSort: false });
     cols.push(
-      { title: 'No', formatter: 'rownum', width: 48, minWidth: 48, hozAlign: 'center', headerSort: false, frozen: true },
       {
-        title: '패턴', field: 'patternCode', width: 116, minWidth: 116, frozen: true,
+        title: '패턴', field: 'patternCode', ...fit('code'),
         formatter: (cell) => {
           const d = cell.getRow().getData();
           return `<span class="pat-code">${esc(d.patternCode)}</span>${d.patternName ? `<span class="pat-sub" title="${esc(d.patternName)}">${esc(d.patternName)}</span>` : ''}`;
         },
       },
-      { title: '거래처', field: 'vendorName', width: 104, minWidth: 104, frozen: true, formatter: (c) => `<span class="pat-text">${esc(c.getValue())}</span>` },
-      { title: '품번', field: 'partNo', width: 116, minWidth: 116, frozen: true, formatter: (c) => `<span class="pat-text">${esc(c.getValue())}</span>` },
       {
-        title: '품명', field: 'productName', width: 132, minWidth: 132, frozen: true,
+        title: '호기', field: 'equipCode', ...fit('equip'), hozAlign: 'center',
+        formatter: (c) => (c.getValue() ? `<span class="pat-text" title="${esc(equipNameRef.current(c.getValue()))}">${esc(equipNameRef.current(c.getValue()).replace(/^.*?(\d+호기)$/, '$1'))}</span>` : '<span class="pat-null">공통</span>'),
+      },
+      { title: '거래처', field: 'vendorName', ...fit('vendor'), formatter: (c) => `<span class="pat-text" title="${esc(c.getValue())}">${esc(c.getValue())}</span>` },
+      { title: '품번', field: 'partNo', ...fit('part'), formatter: (c) => `<span class="pat-text" title="${esc(c.getValue())}">${esc(c.getValue())}</span>` },
+      {
+        title: '품명', field: 'productName', ...fit('name'),
         formatter: (c) => `<span class="pat-name" title="${esc(c.getValue())}">${esc(c.getValue())}</span>`,
       },
       {
-        title: '장입량', field: 'chargeWeightKg', width: 84, minWidth: 84, hozAlign: 'right',
-        formatter: (c) => (c.getValue() == null ? EMPTY_CELL : `${fmtNum(c.getValue(), 2)}<span class="pat-unit">kg</span>`),
+        title: '장입량(kg)', field: 'chargeWeightKg', ...fit('charge'), hozAlign: 'center', headerHozAlign: 'center', cssClass: 'pat-charge',
+        formatter: (c) => (c.getValue() == null ? EMPTY_CELL : `<span class="pat-num">${fmtNum(c.getValue(), 2)}</span>`),
       },
-      { title: '퀜칭로 (℃)', cssClass: 'pat-grp pat-grp-q', columns: zoneCols('q', 'pat-q') },
+      { title: '소입로 (℃)', cssClass: 'pat-grp pat-grp-q', columns: zoneCols('q', 'pat-q') },
       {
-        title: 'CP', field: 'cp', width: 64, minWidth: 64, hozAlign: 'center', headerSort: false, cssClass: 'pat-z pat-q pat-sep',
-        formatter: (c) => (c.getValue() == null ? EMPTY_CELL : `${Number(c.getValue()).toFixed(2)}<span class="pat-unit">%</span>`),
+        title: 'CP(%)', field: 'cp', ...fit('cp'), hozAlign: 'center', headerSort: false, cssClass: 'pat-z pat-q pat-sep',
+        formatter: (c) => (c.getValue() == null ? EMPTY_CELL : `<span class="pat-num">${Number(c.getValue()).toFixed(2)}</span>`),
       },
-      { title: '템퍼링로 (℃)', cssClass: 'pat-grp pat-grp-t', columns: zoneCols('t', 'pat-t') },
-      {
-        title: '사용', field: 'useYn', width: 78, minWidth: 78, hozAlign: 'center', cssClass: 'pat-sep',
-        formatter: (c) => (c.getValue() === 'Y'
-          ? '<span class="mes-badge mes-badge-success">사용</span>'
-          : '<span class="mes-badge pat-badge-off">미사용</span>'),
-      },
-      {
-        title: '수정일', field: 'updDt', width: 96, minWidth: 96, hozAlign: 'center',
-        formatter: (c) => `<span class="pat-num">${esc((c.getValue() || '').slice(0, 10))}</span>`,
-      },
+      { title: '소려로 (℃)', cssClass: 'pat-grp pat-grp-t', columns: zoneCols('t', 'pat-t', !showUpd) },
     );
+    if (showUpd) {
+      cols.push({
+        title: '수정일', field: 'updDt', ...fit('upd', true), hozAlign: 'center', cssClass: 'pat-sep',
+        formatter: (c) => `<span class="pat-num">${esc((c.getValue() || '').slice(0, 10))}</span>`,
+      });
+    }
     return cols;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [permission.canDelete, zoneW, speedW]);
+  }, [permission.canDelete, showNo, showUpd, widthKey, speedUnit]);
 
   const tableOptions = useMemo(() => ({
-    layout: 'fitDataStretch',
+    layout: 'fitColumns',
     pagination: false,
     // 행을 눌러도 선택되지 않게(더블클릭 수정과 겹치지 않도록) — 선택은 왼쪽 체크박스로만
     selectableRows: 'highlight',
@@ -373,18 +480,43 @@ export default function PatternPage() {
   const historyGroups = useMemo(() => (history ? groupHistory(history) : []), [history]);
 
   return (
-    <div className="mes-page pat-page mes-page-fill">
-      <div className="pat-header-card">
-        <div className="pat-header-top">
-          <div className="mes-page-heading">
-            <div className="mes-page-icon">
-              <IconFlame size={20} />
-            </div>
-            <div>
-              <h2 className="mes-page-title">패턴관리</h2>
-              <p className="mes-page-desc">제품별 열처리 패턴(퀜칭로·템퍼링로 존 온도, 속도, CP)을 관리하고 변경 이력을 남깁니다. 행을 더블클릭하면 수정할 수 있습니다.</p>
-            </div>
-          </div>
+    <div className="mes-page pat-page bl-page mes-page-fill">
+      <header className="bl-top">
+        <h2 className="mes-page-title">패턴관리</h2>
+        <div className="bl-count"><span><b>{viewRows.length}</b>건</span></div>
+      </header>
+
+      <div className="bl-bar">
+        <select className="mes-field-inline pat-vendor-filter" value={vendorSel} onChange={(e) => setVendorSel(e.target.value)} aria-label="거래처">
+          <option value="">전체 거래처</option>
+          {sortedVendors.map((v) => <option key={v.vendorId} value={v.vendorId}>{v.vendorName}</option>)}
+        </select>
+        <select className="mes-field-inline pat-equip-filter" value={equipSel} onChange={(e) => setEquipSel(e.target.value)} aria-label="호기">
+          <option value="">전체 호기</option>
+          <option value="-">공통</option>
+          {formEquips.map((e) => <option key={e.code} value={e.code}>{e.name}</option>)}
+        </select>
+        <input
+          className="mes-field-inline bl-search"
+          placeholder="품번·품명·패턴코드·패턴명"
+          value={keywordSel}
+          onChange={(e) => setKeywordSel(e.target.value)}
+          onKeyDown={(e) => { if (e.key === 'Enter') handleSearch(); }}
+        />
+        <button type="button" className="mes-btn mes-btn-secondary" onClick={handleSearch}>조회</button>
+        <div className="bl-actions bl-bar-actions">
+          <button type="button" className="mes-btn mes-btn-secondary" onClick={handleExportExcel} title="엑셀 다운로드 — 거래처 · 제품 · 호기별 패턴 시트로 나눈 엑셀(수정 · 새로 등록용 양식, [사용 방법] 시트 포함)">
+            엑셀 받기
+          </button>
+          {(permission.canCreate || permission.canUpdate) && (
+            <button type="button" className="mes-btn mes-btn-secondary" onClick={handleUploadPick} title="엑셀 업로드 — 받은 엑셀을 고쳐서 올리면 거래처 → 제품 → 패턴 순서로 바뀐 줄만 저장">
+              엑셀 올리기
+            </button>
+          )}
+          <input ref={fileRef} type="file" accept=".xlsx" hidden onChange={handleUploadFile} />
+          {permission.canDelete && (
+            <button type="button" className="mes-btn mes-btn-secondary" onClick={handleDeleteSelected}>선택 삭제</button>
+          )}
           <button
             type="button"
             className="mes-btn mes-btn-primary"
@@ -392,46 +524,14 @@ export default function PatternPage() {
             title={!permission.canCreate ? '등록 권한이 없습니다' : undefined}
             onClick={openCreate}
           >
-            <IconPlus size={15} /> 패턴 등록
-          </button>
-        </div>
-
-        <div className="pat-header-sep" />
-
-        <div className="pat-header-controls">
-          <select className="mes-field-inline pat-vendor-filter" value={vendorSel} onChange={(e) => setVendorSel(e.target.value)} aria-label="거래처">
-            <option value="">전체 거래처</option>
-            {sortedVendors.map((v) => <option key={v.vendorId} value={v.vendorId}>{v.vendorName}</option>)}
-          </select>
-          <select className="mes-field-inline" value={useYnSel} onChange={(e) => setUseYnSel(e.target.value)} aria-label="사용여부">
-            <option value="">전체 (사용/미사용)</option>
-            <option value="Y">사용</option>
-            <option value="N">미사용</option>
-          </select>
-          <input
-            className="mes-field-inline pat-keyword"
-            placeholder="품번·품명·패턴코드·패턴명"
-            value={keywordSel}
-            onChange={(e) => setKeywordSel(e.target.value)}
-            onKeyDown={(e) => { if (e.key === 'Enter') handleSearch(); }}
-          />
-          <button type="button" className="mes-btn mes-btn-secondary" onClick={handleSearch}>조회</button>
-          <span className="pat-count">총 {rows.length}건</span>
-          <div className="pat-header-spacer" />
-          {permission.canDelete && (
-            <button type="button" className="mes-btn mes-btn-danger" onClick={handleDeleteSelected}>
-              <IconTrash size={15} /> 선택 삭제
-            </button>
-          )}
-          <button type="button" className="mes-btn mes-btn-secondary" onClick={handleExportExcel} disabled={rows.length === 0}>
-            <IconFileSpreadsheet size={15} /> 엑셀
+            패턴 등록
           </button>
         </div>
       </div>
 
-      <div className="mes-card mes-card-fill pat-table-card">
-        <div className="pat-table-wrap" ref={tableWrapRef}>
-          <DataTable data={rows} columns={columns} options={tableOptions} height="100%" onTableReady={handleTableReady} />
+      <div className="mes-card mes-card-fill bl-sheet">
+        <div className={`pat-table-wrap${fitsAll ? ' pat-fit' : ''}`} ref={tableWrapRef}>
+          <DataTable data={viewRows} columns={columns} options={tableOptions} height="100%" onTableReady={handleTableReady} />
         </div>
       </div>
 
@@ -452,155 +552,261 @@ export default function PatternPage() {
             <div className="pat-history">
               {!history && <div className="pat-history-empty">불러오는 중...</div>}
               {history && historyGroups.length === 0 && <div className="pat-history-empty">변경 이력이 없습니다.</div>}
-              {historyGroups.map((g, gi) => (
-                <div className="pat-history-item" key={`${g.regDt}-${gi}`}>
-                  <div className="pat-history-head">
-                    <span className={`pat-history-action is-${g.action === '등록' ? 'create' : g.action === '삭제' ? 'delete' : 'update'}`}>{g.action}</span>
-                    <span className="pat-history-when">{(g.regDt || '').replace('T', ' ').slice(0, 16)}</span>
-                    <span className="pat-history-who">{g.userName || '알 수 없음'}</span>
-                  </div>
-                  {g.action === '수정' && (
-                    <ul className="pat-history-changes">
-                      {g.items.map((h) => (
-                        <li key={h.histId}>
-                          <span className="pat-history-field">{h.fieldLabel}</span>
-                          <span className="pat-history-before">{h.beforeValue || '(없음)'}</span>
-                          <span className="pat-history-arrow" aria-label="에서">→</span>
-                          <span className="pat-history-after">{h.afterValue || '(없음)'}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
+              {history && historyGroups.length > 0 && (
+                <div className="pat-history-scroll">
+                  <table className="pat-cond pat-hist-table">
+                    <thead>
+                      <tr><th>일시</th><th>구분</th><th>작업자</th><th>항목</th><th>변경 전</th><th>변경 후</th></tr>
+                    </thead>
+                    <tbody>
+                      {historyGroups.map((g, gi) => {
+                        const items = g.action === '수정' ? g.items : [g.items[0]];
+                        return items.map((h, hi) => (
+                          <tr key={`${gi}-${h.histId}`} className={hi === 0 ? 'is-first' : undefined}>
+                            {hi === 0 && (
+                              <>
+                                <td rowSpan={items.length} className="pat-hist-when">{(g.regDt || '').replace('T', ' ').slice(0, 16)}</td>
+                                <td rowSpan={items.length} className={`pat-hist-act is-${g.action === '등록' ? 'create' : g.action === '삭제' ? 'delete' : 'update'}`}>{g.action}</td>
+                                <td rowSpan={items.length}>{g.userName || '-'}</td>
+                              </>
+                            )}
+                            <td>{g.action === '수정' ? h.fieldLabel : '-'}</td>
+                            <td className="pat-hist-before">{g.action === '수정' ? (h.beforeValue || '(없음)') : (h.beforeValue || '-')}</td>
+                            <td className="pat-hist-after">{g.action === '수정' ? (h.afterValue || '(없음)') : '-'}</td>
+                          </tr>
+                        ));
+                      })}
+                    </tbody>
+                  </table>
                 </div>
-              ))}
+              )}
               <div className="mes-modal-footer">
                 <button type="button" className="mes-btn mes-btn-secondary" onClick={() => setFormOpen(false)}>닫기</button>
               </div>
             </div>
           ) : (
             <form onSubmit={handleSubmit} className="pat-form">
-              <h4 className="pat-form-section">제품</h4>
-              <div className="mes-form-grid">
-                <div className="mes-field">
-                  <label htmlFor="pat-vendor">거래처 *</label>
-                  <select id="pat-vendor" value={form.vendorId} onChange={(e) => handleVendorChange(e.target.value)}>
-                    <option value="">선택하세요</option>
-                    {formVendors.map((v) => <option key={v.vendorId} value={v.vendorId}>{v.vendorName}</option>)}
-                  </select>
-                </div>
-                <div className="mes-field">
-                  <label htmlFor="pat-product">제품 *</label>
-                  <select id="pat-product" value={form.productId} onChange={(e) => handleProductChange(e.target.value)} disabled={!form.vendorId}>
-                    <option value="">{form.vendorId ? '선택하세요' : '거래처를 먼저 고르세요'}</option>
-                    {formProducts.map((p) => (
-                      <option key={p.productId} value={p.productId}>
-                        {p.partNo} · {p.productName}{p.useYn !== 'Y' ? ' (미사용)' : ''}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-              {selectedProduct && (
-                <dl className="pat-product-info">
-                  <div><dt>품명</dt><dd>{selectedProduct.productName}</dd></div>
-                  <div><dt>규격</dt><dd>{selectedProduct.spec || '-'}</dd></div>
-                  <div><dt>재질</dt><dd>{selectedProduct.material || '-'}</dd></div>
-                  <div><dt>표면경도</dt><dd>{fmtHardness(selectedProduct.surfaceHardMin, selectedProduct.surfaceHardMax, selectedProduct.surfaceHardUnit) || '-'}</dd></div>
-                  <div><dt>심부경도</dt><dd>{fmtHardness(selectedProduct.coreHardMin, selectedProduct.coreHardMax, selectedProduct.coreHardUnit) || '-'}</dd></div>
-                </dl>
-              )}
-
-              <h4 className="pat-form-section">패턴</h4>
-              <div className="mes-form-grid pat-grid-3">
-                <div className="mes-field">
-                  <label htmlFor="pat-code">패턴코드</label>
-                  <input
-                    id="pat-code"
-                    value={form.patternCode}
-                    onChange={(e) => setField('patternCode', e.target.value.toUpperCase())}
-                    placeholder={editing ? '' : '비워두면 자동 채번 (PT0001)'}
-                    disabled={!!editing}
-                    maxLength={20}
-                  />
-                </div>
-                <div className="mes-field pat-span-2">
-                  <label htmlFor="pat-name">패턴명</label>
-                  <input id="pat-name" value={form.patternName} onChange={(e) => setField('patternName', e.target.value)} placeholder="같은 제품의 패턴끼리 구분 (예: 1라인 기본)" maxLength={100} />
-                </div>
-                <div className="mes-field">
-                  <label htmlFor="pat-charge">장입량</label>
-                  <div className="pat-unit-input">
-                    <input id="pat-charge" type="number" min="0" step="any" inputMode="decimal" value={form.chargeWeightKg} onChange={(e) => setField('chargeWeightKg', e.target.value)} />
-                    <span>kg</span>
-                  </div>
-                </div>
-                <div className="mes-field">
-                  <label htmlFor="pat-speed-unit">속도 단위</label>
-                  <select id="pat-speed-unit" value={form.speedUnit} onChange={(e) => setField('speedUnit', e.target.value)}>
-                    {SPEED_UNITS.map((u) => <option key={u} value={u}>{u}</option>)}
-                  </select>
-                </div>
-                <div className="mes-field">
-                  <label htmlFor="pat-use">사용여부</label>
-                  <select id="pat-use" value={form.useYn} onChange={(e) => setField('useYn', e.target.value)}>
-                    <option value="Y">사용</option>
-                    <option value="N">미사용</option>
-                  </select>
-                </div>
-              </div>
-
-              <h4 className="pat-form-section">로 조건</h4>
-              <div className="pat-furnace">
-                <div className="pat-furnace-head" aria-hidden="true">
-                  <span />
-                  {ZONES.map((z) => <span key={z}>{z}존</span>)}
-                  <span>속도</span>
-                  <span>CP</span>
-                </div>
-                {[
-                  { key: 'q', label: '퀜칭로', cls: 'is-q', speed: 'quenchSpeed', cp: true },
-                  { key: 't', label: '템퍼링로', cls: 'is-t', speed: 'temperSpeed', cp: false },
-                ].map((f) => (
-                  <div className={`pat-furnace-row ${f.cls}`} key={f.key}>
-                    <span className="pat-furnace-label">{f.label}<small>℃</small></span>
-                    {ZONES.map((z) => (
+              <table className="pat-sheet">
+                <colgroup><col className="pat-sheet-th" /><col /><col className="pat-sheet-th" /><col /></colgroup>
+                <tbody>
+                  <tr>
+                    <th><label htmlFor="pat-vendor">거래처<em>*</em></label></th>
+                    <td>
+                      <select id="pat-vendor" value={form.vendorId} onChange={(e) => handleVendorChange(e.target.value)}>
+                        <option value="">선택</option>
+                        {formVendors.map((v) => <option key={v.vendorId} value={v.vendorId}>{v.vendorName}</option>)}
+                      </select>
+                    </td>
+                    <th><label htmlFor="pat-product">제품<em>*</em></label></th>
+                    <td>
+                      <select id="pat-product" value={form.productId} onChange={(e) => handleProductChange(e.target.value)} disabled={!form.vendorId}>
+                        <option value="">{form.vendorId ? '선택' : '거래처 먼저 선택'}</option>
+                        {formProducts.map((p) => (
+                          <option key={p.productId} value={p.productId}>
+                            {p.partNo} · {p.productName}{p.useYn !== 'Y' ? ' (미사용)' : ''}
+                          </option>
+                        ))}
+                      </select>
+                    </td>
+                  </tr>
+                  {selectedProduct && (
+                    <tr className="pat-sheet-ro">
+                      <th>규격 / 재질</th>
+                      <td>{selectedProduct.spec || '-'} / {selectedProduct.material || '-'}</td>
+                      <th>경도 (표면 / 심부)</th>
+                      <td>
+                        {fmtHardness(selectedProduct.surfaceHardMin, selectedProduct.surfaceHardMax, selectedProduct.surfaceHardUnit) || '-'}
+                        {' / '}
+                        {fmtHardness(selectedProduct.coreHardMin, selectedProduct.coreHardMax, selectedProduct.coreHardUnit) || '-'}
+                      </td>
+                    </tr>
+                  )}
+                  <tr>
+                    <th><label htmlFor="pat-equip">호기</label></th>
+                    <td>
+                      <select id="pat-equip" value={form.equipCode} onChange={(e) => handleEquipChange(e.target.value)}>
+                        <option value="">공통 (모든 호기)</option>
+                        {formEquips.map((e) => (
+                          <option key={e.code} value={e.code}>{e.name} (소입 {zonesOf(e.code).quench}존 · 소려 {zonesOf(e.code).temper}존)</option>
+                        ))}
+                      </select>
+                    </td>
+                    <th><label htmlFor="pat-code">패턴코드</label></th>
+                    <td>
                       <input
-                        key={z}
-                        type="number"
-                        min="0"
-                        step="any"
-                        inputMode="decimal"
-                        value={form[`${f.key}${z}Zone`]}
-                        onChange={(e) => setField(`${f.key}${z}Zone`, e.target.value)}
-                        aria-label={`${f.label} ${z}존 온도`}
+                        id="pat-code"
+                        value={form.patternCode}
+                        onChange={(e) => setField('patternCode', e.target.value.toUpperCase())}
+                        placeholder={editing ? '' : '비우면 자동 채번'}
+                        disabled={!!editing}
+                        maxLength={20}
                       />
-                    ))}
-                    <div className="pat-unit-input">
-                      <input type="number" min="0" step="any" inputMode="decimal" value={form[f.speed]} onChange={(e) => setField(f.speed, e.target.value)} aria-label={`${f.label} 속도`} />
-                      <span>{form.speedUnit}</span>
-                    </div>
-                    {f.cp ? (
+                    </td>
+                  </tr>
+                  <tr>
+                    <th><label htmlFor="pat-name">패턴명</label></th>
+                    <td colSpan={3}>
+                      <input id="pat-name" value={form.patternName} onChange={(e) => setField('patternName', e.target.value)} placeholder="예: 1라인 기본" maxLength={100} />
+                    </td>
+                  </tr>
+                  <tr>
+                    <th><label htmlFor="pat-charge">장입량</label></th>
+                    <td>
                       <div className="pat-unit-input">
-                        <input type="number" min="0" max="3" step="0.01" inputMode="decimal" value={form.cp} onChange={(e) => setField('cp', e.target.value)} aria-label="카본포텐셜 CP" />
-                        <span>%</span>
+                        <input id="pat-charge" type="number" min="0" step="any" inputMode="decimal" value={form.chargeWeightKg} onChange={(e) => setField('chargeWeightKg', e.target.value)} />
+                        <span>kg</span>
                       </div>
-                    ) : <span />}
-                  </div>
-                ))}
-              </div>
+                    </td>
+                    <th><label htmlFor="pat-speed-unit">속도 단위</label></th>
+                    <td>
+                      <select id="pat-speed-unit" value={form.speedUnit} onChange={(e) => setField('speedUnit', e.target.value)}>
+                        {SPEED_UNITS.map((u) => <option key={u} value={u}>{u}</option>)}
+                      </select>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
 
-              <div className="mes-field pat-remark">
-                <label htmlFor="pat-remark">비고</label>
-                <textarea id="pat-remark" rows={2} value={form.remark} onChange={(e) => setField('remark', e.target.value)} maxLength={300} />
+              <div className="pat-cond-title">
+                <span>로 조건</span>
+                {form.equipCode && <small>{equipName(form.equipCode)}에 없는 존은 입력할 수 없습니다.</small>}
               </div>
+              <table className="pat-cond">
+                <thead>
+                  <tr>
+                    <th className="pat-cond-label">구분</th>
+                    {ZONES.map((z) => <th key={z} className={z > zoneCount.quench && z > zoneCount.temper ? 'is-off' : undefined}>{z}존 (℃)</th>)}
+                    <th>속도 ({form.speedUnit})</th>
+                    <th>CP (%)</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {[
+                    { key: 'q', label: '소입로', speed: 'quenchSpeed', cp: true },
+                    { key: 't', label: '소려로', speed: 'temperSpeed', cp: false },
+                  ].map((f) => (
+                    <tr key={f.key}>
+                      <th className="pat-cond-label">{f.label}</th>
+                      {ZONES.map((z) => {
+                        const off = z > zoneCount[f.key === 'q' ? 'quench' : 'temper'];
+                        return (
+                          <td key={z} className={off ? 'is-off' : undefined}>
+                            <input
+                              type="number"
+                              min="0"
+                              step="any"
+                              inputMode="decimal"
+                              value={off ? '' : form[`${f.key}${z}Zone`]}
+                              onChange={(e) => setField(`${f.key}${z}Zone`, e.target.value)}
+                              disabled={off}
+                              title={off ? '이 호기에는 없는 존' : undefined}
+                              aria-label={`${f.label} ${z}존 온도${off ? ' (이 호기에 없음)' : ''}`}
+                            />
+                          </td>
+                        );
+                      })}
+                      <td>
+                        <input type="number" min="0" step="any" inputMode="decimal" value={form[f.speed]} onChange={(e) => setField(f.speed, e.target.value)} aria-label={`${f.label} 속도`} />
+                      </td>
+                      <td className={f.cp ? undefined : 'is-none'}>
+                        {f.cp && <input type="number" min="0" max="3" step="0.01" inputMode="decimal" value={form.cp} onChange={(e) => setField('cp', e.target.value)} aria-label="카본포텐셜 CP" />}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
 
-              {editing && <p className="pat-hist-note">저장하면 바뀐 항목이 변경 이력에 남습니다.</p>}
-              {formError && <div className="mes-error" style={{ marginTop: 4 }}>{formError}</div>}
-              <div className="mes-modal-footer">
+              <table className="pat-sheet pat-sheet-remark">
+                <colgroup><col className="pat-sheet-th" /><col /></colgroup>
+                <tbody>
+                  <tr>
+                    <th><label htmlFor="pat-remark">비고</label></th>
+                    <td><textarea id="pat-remark" rows={2} value={form.remark} onChange={(e) => setField('remark', e.target.value)} maxLength={300} /></td>
+                  </tr>
+                </tbody>
+              </table>
+
+              {formError && <div className="mes-error" style={{ marginTop: 8 }}>{formError}</div>}
+              <div className="mes-modal-footer pat-footer">
+                {editing && <span className="pat-hist-note">저장하면 바뀐 항목이 변경 이력에 남습니다.</span>}
                 <button type="button" className="mes-btn mes-btn-secondary" onClick={() => setFormOpen(false)}>취소</button>
                 <button type="submit" className="mes-btn mes-btn-primary" disabled={saving}>{saving ? '저장 중...' : '저장'}</button>
               </div>
             </form>
+          )}
+        </Modal>
+      )}
+
+      {upload && (
+        <Modal title={`엑셀 업로드 — ${upload.fileName}`} onClose={() => setUpload(null)} large className="pat-modal pat-upload-modal">
+          {upload.errors.length > 0 ? (
+            <div className="pat-upload">
+              <div className="pat-upload-banner is-error">
+                <div>
+                  <strong>{upload.errors.length}곳을 고쳐야 합니다. 아무것도 저장되지 않았습니다.</strong>
+                  <span>엑셀에서 아래 위치를 고친 뒤 다시 올려 주세요.</span>
+                </div>
+              </div>
+              <div className="pat-history-scroll">
+                <table className="pat-cond pat-upload-table">
+                  <thead><tr><th>시트</th><th>위치</th><th>항목</th><th>문제</th><th>고치는 방법</th></tr></thead>
+                  <tbody>
+                    {upload.errors.map((e, i) => (
+                      <tr key={i}>
+                        <td>{e.sheet}</td>
+                        <td className="pat-upload-cell">{e.cell}</td>
+                        <td>{e.field || '-'}</td>
+                        <td className="pat-upload-problem">{e.problem}</td>
+                        <td>{e.fix}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <div className="mes-modal-footer">
+                <button type="button" className="mes-btn mes-btn-secondary" onClick={() => setUpload(null)}>닫기</button>
+                <button type="button" className="mes-btn mes-btn-primary" onClick={handleUploadPick}>고친 파일 다시 올리기</button>
+              </div>
+            </div>
+          ) : (
+            <div className="pat-upload">
+              <div className="pat-upload-banner">
+                <div>
+                  <strong>
+                    검사 통과 —{' '}
+                    {UPLOAD_KINDS.map(([kind, label]) => {
+                      const c = upload.changes.filter((x) => x.kind === kind && x.type === 'create').length;
+                      const u = upload.changes.filter((x) => x.kind === kind && x.type === 'update').length;
+                      return `${label} 새로 ${c} · 수정 ${u}`;
+                    }).join('  /  ')}
+                  </strong>
+                  <span>바뀐 것이 없는 {upload.unchanged}건은 그대로 둡니다. 읽은 시트: {upload.sheets.join(', ') || '-'}</span>
+                  {upload.skipped?.length > 0 && <span>양식이 아니라서 읽지 않은 시트: {upload.skipped.join(', ')}</span>}
+                  {upload.stale > 0 && <span>엑셀을 받은 뒤 다른 사람이 화면에서 고친 {upload.stale}건은 엑셀에서 손대지 않아 그대로 둡니다(화면 쪽 값 유지).</span>}
+                </div>
+              </div>
+              {upload.changes.length > 0 ? (
+                <div className="pat-history-scroll">
+                  <table className="pat-cond pat-upload-table pat-upload-preview">
+                    <thead><tr><th>구분</th><th>위치 · 내용</th></tr></thead>
+                    <tbody>
+                      {upload.changes.map((c, i) => (
+                        <tr key={i}>
+                          <td className={`pat-hist-act is-${c.type === 'create' ? 'create' : 'update'}`}>{UPLOAD_KIND_LABEL[c.kind]} {c.type === 'create' ? '새로' : '수정'}</td>
+                          <td>{c.label}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ) : <div className="pat-history-empty">바뀐 내용이 없습니다.</div>}
+              <div className="mes-modal-footer">
+                <button type="button" className="mes-btn mes-btn-secondary" onClick={() => setUpload(null)}>취소</button>
+                <button type="button" className="mes-btn mes-btn-primary" onClick={handleUploadSave} disabled={uploadSaving || upload.changes.length === 0}>
+                  {uploadSaving ? '저장 중...' : `${upload.changes.length}건 저장`}
+                </button>
+              </div>
+            </div>
           )}
         </Modal>
       )}

@@ -35,4 +35,5 @@ export const reopenMeas = (measId) => axiosInstance.post(`${BASE}/meas/${measId}
 export const setReceiving = (measId, on) => axiosInstance.post(`${BASE}/meas/${measId}/receive`, { on }).then(data);
 
 // ── 공정능력(CPK·PPK) ──
-export const getCapability = (specId, from, to) => axiosInstance.get(`${BASE}/capability`, { params: clean({ specId, from, to }) }).then(data);
+// scope 'product' — 호기를 나누지 않고 같은 제품(품번 · 검사 항목)의 모든 호기 측정을 함께 본다(CPK · PPK 화면)
+export const getCapability = (specId, from, to, scope) => axiosInstance.get(`${BASE}/capability`, { params: clean({ specId, from, to, scope }) }).then(data);

@@ -1,0 +1,3 @@
+/* 1 · 2호기 설비 그림 틀(SceneShell) 공용 — 위 줄의 라인 이송 표시 */
+.sv-legend-flow { padding: 1px 0 1px 10px; border-left: 1px solid var(--mes-border); font-weight: 700; color: var(--mes-text-faint); }
+.sv-legend-flow.is-on { color: #1b7a4c; }

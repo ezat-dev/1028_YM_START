@@ -1,0 +1,345 @@
+/* 모바일(웹) 모니터링 — 폰 세로 화면 기준. 흰 면 · 가는 선 · 먹색 글씨, 글씨 크게(본문 15px · 숫자 큼).
+ * 색은 의미에만: 발생 중 알람 줄 = 옅은 빨강 바탕(PC 경보모니터링과 같음). 선택 탭 = #343b45.
+ * 다른 모바일 화면(알람 · 랭킹 · TREND)도 이 파일의 .mo-* 를 같이 쓴다. */
+
+.mo-app {
+  --mo-ink: #1d2530;
+  --mo-sub: #4d5966;
+  --mo-faint: #7d8793;
+  --mo-line: #d9dee3;
+  --mo-frame: #c7cdd4;
+  --mo-bg: #f3f4f6;
+  --mo-alarm-bg: #fdecea;
+  --mo-alarm: #b8320f;
+  /* 글씨 크기 체계 — 화면 5개가 이 단계만 쓴다(임의 크기 금지)
+     unit 단위 · cap 보조 줄(시각 · 범위) · label 이름 · 단추 · body 본문 · 줄 제목 · title 칸 제목 · 주요 값
+     page 위 제목 · figure 요약 숫자 · hero 진행 중 LOT 같은 큰 숫자 */
+  --mo-fs-unit: 11px;
+  --mo-fs-cap: 12px;
+  --mo-fs-label: 13px;
+  --mo-fs-body: 14px;
+  --mo-fs-title: 15px;
+  --mo-fs-page: 17px;
+  --mo-fs-figure: 18px;
+  --mo-fs-hero: 22px;
+  /* 단추 높이 — ctl: 위 줄 · 도구 줄의 단추 · 드롭다운 · 기간 단추, ctl-sm: 칸 제목 줄 안의 작은 단추 */
+  --mo-ctl-h: 32px;
+  --mo-ctl-h-sm: 28px;
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  height: 100dvh;
+  background: var(--mo-bg);
+  color: var(--mo-ink);
+  font-size: var(--mo-fs-body);
+  -webkit-text-size-adjust: 100%;
+}
+
+/* 위 */
+.mo-top { flex-shrink: 0; display: flex; align-items: center; gap: 8px; height: 52px; padding: 0 12px 0 16px; padding-top: env(safe-area-inset-top); background: #fff; border-bottom: 1px solid var(--mo-line); }
+.mo-top h1 { flex: 1; margin: 0; font-size: var(--mo-fs-page); font-weight: 600; letter-spacing: -0.2px; }
+.mo-top-user { font-size: var(--mo-fs-label); color: var(--mo-faint); white-space: nowrap; }
+.mo-top-btn { height: 32px; padding: 0 10px; border: 1px solid var(--mo-frame); border-radius: 2px; background: #fff; font: inherit; font-size: var(--mo-fs-label); color: var(--mo-sub); }
+
+/* 가운데 */
+.mo-main { flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 12px 12px 16px; }
+.mo-main > * + * { margin-top: 12px; }
+
+/* 아래 탭 */
+.mo-tabs { flex-shrink: 0; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; height: 58px; padding-bottom: env(safe-area-inset-bottom); background: #fff; border-top: 1px solid var(--mo-line); }
+.mo-tabs a { display: flex; align-items: center; justify-content: center; font-size: var(--mo-fs-body); font-weight: 500; color: var(--mo-faint); text-decoration: none; border-top: 3px solid transparent; }
+.mo-tabs a.is-on { color: var(--mo-ink); font-weight: 600; border-top-color: #343b45; }
+
+/* 공통 카드 · 줄 */
+.mo-card { background: #fff; border: 1px solid var(--mo-line); border-radius: 2px; }
+.mo-card-head { display: flex; align-items: baseline; gap: 8px; padding: 12px 14px 10px; border-bottom: 1px solid var(--mo-line); }
+.mo-card-head h2 { margin: 0; font-size: var(--mo-fs-title); font-weight: 600; }
+.mo-card-head span { font-size: var(--mo-fs-label); color: var(--mo-faint); }
+.mo-card-head .mo-more { margin-left: auto; font-size: var(--mo-fs-label); color: var(--mo-sub); text-decoration: underline; text-underline-offset: 3px; }
+.mo-row { display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 8px 14px; border-bottom: 1px solid var(--mo-line); }
+.mo-row:last-child { border-bottom: 0; }
+.mo-row-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.mo-row-main b { overflow: hidden; font-size: var(--mo-fs-body); font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+.mo-row-main small { overflow: hidden; font-size: var(--mo-fs-label); color: var(--mo-faint); text-overflow: ellipsis; white-space: nowrap; }
+.mo-row-side { flex-shrink: 0; text-align: right; font-size: var(--mo-fs-body); color: var(--mo-sub); font-variant-numeric: tabular-nums; }
+.mo-row.is-alarm { background: var(--mo-alarm-bg); }
+.mo-row a { color: inherit; text-decoration: none; }
+.mo-empty { padding: 18px 14px; font-size: var(--mo-fs-body); color: var(--mo-faint); }
+.mo-note { margin: 0; font-size: var(--mo-fs-cap); color: var(--mo-faint); }
+
+/* 숫자 요약 칸(2×2) */
+.mo-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1px; background: var(--mo-line); border: 1px solid var(--mo-line); border-radius: 2px; overflow: hidden; }
+.mo-stat { display: flex; flex-direction: column; gap: 4px; padding: 12px 14px; background: #fff; }
+.mo-stat dt { font-size: var(--mo-fs-label); color: var(--mo-faint); }
+.mo-stat dd { margin: 0; font-size: var(--mo-fs-hero); font-weight: 600; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.mo-stat dd small { margin-left: 3px; font-size: var(--mo-fs-body); font-weight: 400; color: var(--mo-faint); }
+.mo-stat.is-alarm dd { color: var(--mo-alarm); }
+
+/* 상태 글자 — 색 대신 굵기 · 진하기 (알람만 빨강) */
+.mo-state { font-size: var(--mo-fs-body); font-weight: 500; color: var(--mo-sub); white-space: nowrap; }
+.mo-state.is-run { color: var(--mo-ink); }
+.mo-state.is-idle { color: var(--mo-faint); }
+.mo-state.is-alarm { font-weight: 600; color: var(--mo-alarm); }
+
+/* 각진 칸 단추(기간 · 보기 전환) */
+.mo-seg { display: inline-flex; border: 1px solid var(--mo-frame); border-radius: 2px; background: #fff; overflow: hidden; }
+.mo-seg button { min-width: 52px; height: 32px; padding: 0 12px; border: 0; background: none; font: inherit; font-size: var(--mo-fs-body); color: var(--mo-sub); }
+.mo-seg button + button { border-left: 1px solid var(--mo-frame); }
+.mo-seg button.is-on { background: #343b45; color: #fff; }
+.mo-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+
+/* 설비 — 호기 단추 줄 · 그림 */
+.mo-equip-tabs { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; }
+.mo-equip-tabs button { flex-shrink: 0; min-width: 64px; height: 40px; padding: 0 12px; border: 1px solid var(--mo-frame); border-radius: 2px; background: #fff; font: inherit; font-size: var(--mo-fs-body); color: var(--mo-sub); }
+.mo-equip-tabs button.is-on { border-color: #343b45; background: #343b45; color: #fff; }
+.mo-equip-tabs button .mo-dot { display: inline-block; width: 6px; height: 6px; margin-left: 5px; border-radius: 50%; background: var(--mo-alarm); vertical-align: middle; }
+
+/* 통합모니터링 호기 화면을 폰 세로로 — 그림 위(높이 고정), 아래 LOT · 온도 · 알람을 한 줄씩 */
+.mo-equip-view .itg3 { display: flex; flex-direction: column; gap: 12px; }
+.mo-equip-view .itg3-drawing { height: 52vh; min-height: 300px; padding: 8px; }
+.mo-equip-view .itg3-bottom { display: flex; flex-direction: column; gap: 12px; }
+.mo-equip-view .itg3-panel { min-height: 220px; }
+.mo-equip-view .mb-legend { flex-wrap: wrap; row-gap: 4px; }
+.mo-equip-view .mb-legend-note { display: none; }
+.mo-equip-view .m3-reset { height: 34px; padding: 0 10px; font-size: var(--mo-fs-label); }
+/* 줄 전체가 링크인 경우(호기별 상태) — 링크 파랑 · 밑줄 없이 */
+a.mo-row { color: inherit; text-decoration: none; -webkit-tap-highlight-color: rgba(0, 0, 0, .04); }
+a.mo-row:active { background: #eef0f3; }
+a.mo-row.is-alarm:active { background: #f9dcd8; }
+.mo-row-main b { color: var(--mo-ink); }
+
+/* 세로 화면의 작은 설비 그림 — 센서(램프) 이름 · 구간 이름이 서로 겹치므로 글자를 빼고 작은 표시만.
+   이름은 '전체 보기'(가로)에서 그대로 나온다. 램프를 누르면 툴팁으로 이름 · 상태를 볼 수 있다. */
+.mo-equip-view .m3-wrap:not(.is-full) .m3-lamp-label,
+.mo-equip-view .m3-wrap:not(.is-full) .m3-lamp-count { display: none; }
+.mo-equip-view .m3-wrap:not(.is-full) .m3-lamp-tile { width: 14px; height: 14px; border-radius: 3px; box-shadow: none; }
+.mo-equip-view .m3-wrap:not(.is-full) .m3-lamp-tile svg { width: 9px; height: 9px; }
+.mo-equip-view .m3-wrap:not(.is-full) .m3-lamp-dots { transform: scale(.7); }
+.mo-equip-view .m3-wrap:not(.is-full) .m1h-stage { display: none; }
+/* 라인이 가로로 길어 세로 화면에서는 위아래가 빈다 — 그림 칸을 낮게(전체 보기에서 크게) */
+.mo-equip-view .itg3-drawing { height: 36vh; min-height: 240px; }
+
+/* ── 2026-12-03 다듬기: 숫자 요약은 카드 대신 글자 한 줄 · 호기는 드롭다운 · 전체 보기 ── */
+/* 숫자 요약 — 칸 상자 없이 '이름 숫자'를 한 줄에(줄바꿈되면 2줄) */
+.mo-kpi { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 0; padding: 4px 2px 10px; border-bottom: 1px solid var(--mo-line); }
+.mo-kpi > div { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
+.mo-kpi dt { font-size: var(--mo-fs-label); color: var(--mo-faint); white-space: nowrap; }
+.mo-kpi dd { margin: 0; font-size: var(--mo-fs-figure); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.mo-kpi dd small { margin-left: 2px; font-size: var(--mo-fs-label); font-weight: 400; color: var(--mo-faint); }
+.mo-kpi dd em { margin-left: 6px; font-size: var(--mo-fs-cap); font-style: normal; font-weight: 400; color: var(--mo-faint); }
+.mo-kpi .is-alarm dd { color: var(--mo-alarm); }
+.mo-main > .mo-kpi + * { margin-top: 10px; }
+
+/* 드롭다운(호기) */
+.mo-select { height: 40px; min-width: 150px; padding: 0 34px 0 12px; border: 1px solid var(--mo-frame); border-radius: 3px; background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 4.5 6 8l3.5-3.5' fill='none' stroke='%234d5966' stroke-width='1.5'/%3E%3C/svg%3E") no-repeat right 12px center; font: inherit; font-size: var(--mo-fs-body); color: var(--mo-ink); -webkit-appearance: none; appearance: none; }
+
+/* 전체 보기 단추(카드 머리 오른쪽) */
+.mo-full-btn { margin-left: auto; height: 32px; padding: 0 10px; border: 1px solid var(--mo-frame); border-radius: 2px; background: #fff; font: inherit; font-size: var(--mo-fs-label); color: var(--mo-sub); }
+
+/* 전체적인 여백 · 글씨 정리 */
+.mo-main { padding: 12px 12px 20px; }
+.mo-card-head { min-height: 46px; }
+.mo-note { padding: 0 2px; line-height: 1.5; }
+.mo-top-user { max-width: 72px; overflow: hidden; text-overflow: ellipsis; }
+.mo-card-head h2 { white-space: nowrap; }
+.mo-card-head > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mo-kpi { gap: 6px 14px; }
+.mo-kpi dd { font-size: var(--mo-fs-figure); }
+
+/* ── 2026-12-03 설비 화면 2차 ── */
+/* 위 제목 옆 호기 드롭다운 */
+.mo-top-select { height: 34px; min-width: 0; width: auto; padding: 0 30px 0 10px; font-size: var(--mo-fs-body); background-position: right 10px center; }
+.mo-top h1 { flex: 0 0 auto; }
+.mo-top .mo-top-user { margin-left: auto; }
+/* 세로 작은 그림 — 아래 투입량 · 온도 글자 빼기(전체 보기에서는 그대로) */
+.mo-equip-view .m3-wrap:not(.is-full) .m1h-kg,
+.mo-equip-view .m3-wrap:not(.is-full) .m1h-val { display: none; }
+.mo-equip-view .itg3-drawing { height: 30vh; min-height: 210px; }
+/* 온도 칸 — 묶음(가열로 · 소려로 · 유조 · 세정)을 한 번에, 값은 중간 크기 */
+.mo-equip-view .itg3-panel { min-height: 0; }
+.mo-equip-view .mtt.is-compact { display: flex; flex-direction: column; gap: 8px; }
+.mo-equip-view .mtt-group h4 { margin: 2px 0 4px; font-size: var(--mo-fs-label); font-weight: 600; color: var(--mo-sub); }
+.mo-equip-view .mtt.is-compact .mtt-now { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.mo-equip-view .mtt.is-compact .mtt-stat { min-width: 0; padding: 6px 8px; }
+.mo-equip-view .mtt.is-compact .mtt-stat.is-multi { grid-column: span 2 !important; }
+.mo-equip-view .mtt.is-compact .mtt-stat-val b { font-size: var(--mo-fs-body); }
+.mo-equip-view .mtt.is-compact .mtt-stat-val span { font-size: var(--mo-fs-unit); }
+.mo-equip-view .mtt.is-compact .mtt-stat-sub { font-size: var(--mo-fs-unit); }
+/* 세로 작은 그림 — 아래 온도 경로 없이 설비만 꽉 차게: 그림 높이는 설비 비율에 맞춰 낮게, 위 줄은 한 줄(제목 · 시점 초기화는 위 드롭다운 · 전체 보기에서) */
+.mo-equip-view .itg3-drawing { height: auto; min-height: 0; padding: 6px 6px 4px; }
+.mo-equip-view .m3-wrap:not(.is-full):not(.is-pseudo-full) .m3-canvas { flex: none; height: 104px; }
+.mo-equip-view .m3-wrap:not(.is-full):not(.is-pseudo-full) .mb-legend-title,
+.mo-equip-view .m3-wrap:not(.is-full):not(.is-pseudo-full) .m3-reset:not(:last-of-type) { display: none; }
+.mo-equip-view .m3-wrap:not(.is-full):not(.is-pseudo-full) .mb-legend { flex-wrap: nowrap; padding: 2px 2px 6px; }
+.mo-equip-view .m3-wrap:not(.is-full):not(.is-pseudo-full) .mb-legend .m3-reset { margin-left: auto; }
+/* LOT 칸 — LOT 번호를 짧게 보이므로 LOT 칸은 좁게, 품번 · 품명을 넓게. 진행 중 정보는 2줄(회사 · 품번 / 품명 · 패턴) */
+.mo-equip-view .mbl-list-head,
+.mo-equip-view .mbl-list li { grid-template-columns: 36px 38px minmax(0, .75fr) minmax(0, 1.15fr) minmax(0, 1.25fr); gap: 6px; }
+.mo-equip-view .mbl-meta { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px 12px; }
+
+/* 설비 화면 안쪽(PC 통합모니터링 칸을 그대로 씀) — 글씨를 위 체계 단계로 맞춘다 */
+.mo-equip-view .mb-legend,
+.mo-equip-view .m3-legend-item { font-size: var(--mo-fs-label); }
+.mo-equip-view .mbl-head,
+.mo-equip-view .mbl-count { font-size: var(--mo-fs-label); }
+.mo-equip-view .mbl-head > b,
+.mo-equip-view .mtt-head > b { font-size: var(--mo-fs-title); }
+.mo-equip-view .mbl-more,
+.mo-equip-view .mtt-badge { font-size: var(--mo-fs-cap); }
+.mo-equip-view .mbl-tag { font-size: var(--mo-fs-cap); }
+.mo-equip-view .mbl-no { font-size: var(--mo-fs-hero); }
+.mo-equip-view .mbl-meta dt { font-size: var(--mo-fs-cap); }
+.mo-equip-view .mbl-meta dd { font-size: var(--mo-fs-label); }
+.mo-equip-view .mbl-list-head { font-size: var(--mo-fs-cap); }
+.mo-equip-view .mbl-list li { font-size: var(--mo-fs-label); }
+.mo-equip-view .mtt-group h4 { font-size: var(--mo-fs-label); }
+.mo-equip-view .mtt.is-compact .mtt-stat-name,
+.mo-equip-view .mtt.is-compact .mtt-stat > span:first-child { font-size: var(--mo-fs-cap); }
+.mo-equip-view .mtt.is-compact .mtt-stat-val b { font-size: var(--mo-fs-title); }
+.mo-equip-view .mtt.is-compact .mtt-stat-val span,
+.mo-equip-view .mtt.is-compact .mtt-stat-sub { font-size: var(--mo-fs-unit); }
+
+/* ── 단추 크기 통일 — 도구 줄은 ctl(32px), 칸 제목 줄 안은 ctl-sm(28px). 글씨는 모두 label(13px) ── */
+.mo-top-btn,
+.mo-select,
+.mo-top-select,
+.mo-seg button,
+.mo-al-sel,
+.mo-tr-select,
+.mo-tr-btn { height: var(--mo-ctl-h); font-size: var(--mo-fs-label); }
+.mo-select { padding: 0 30px 0 10px; background-position: right 10px center; }
+.mo-seg button { min-width: 48px; padding: 0 10px; }
+.mo-full-btn,
+.mo-equip-view .m3-reset,
+.mo-card-head .mo-rk-sort button { height: var(--mo-ctl-h-sm); padding: 0 9px; font-size: var(--mo-fs-cap); }
+.mo-card-head .mo-rk-sort button { min-width: 38px; }
+.mo-top-btn { padding: 0 10px; }
+
+/* ── 칸 제목 줄 · 목록 줄 글씨 통일 ── */
+.mo-card-head { min-height: 42px; padding: 9px 14px 8px; }
+.mo-card-head > span { font-size: var(--mo-fs-cap); }
+
+/* 설비 화면 안쪽 나머지 — LOT 완료 시각 · 최근 알람 */
+.mo-equip-view .mbl-list li .mbl-time { font-size: var(--mo-fs-cap); }
+.mo-equip-view .mbl-count b { font-size: var(--mo-fs-label); }
+.mo-equip-view .mba-head > b { font-size: var(--mo-fs-title); }
+.mo-equip-view .mba-msg { font-size: var(--mo-fs-label); }
+.mo-equip-view .mba-more,
+.mo-equip-view .mba-active,
+.mo-equip-view .mba-state,
+.mo-equip-view .mba-time { font-size: var(--mo-fs-cap); }
+/* 목록 줄 — 모든 화면 같은 높이 · 같은 글씨(제목 body 14 · 보조 cap 12 · 오른쪽 label 13) */
+.mo-row { min-height: 46px; padding: 7px 14px; }
+.mo-row-main b { font-size: var(--mo-fs-body); }
+.mo-row-main small { font-size: var(--mo-fs-cap); }
+.mo-row-side { font-size: var(--mo-fs-label); }
+/* 칸 제목 줄의 글자 링크(설비 보기 · 전체 · 알람) — 보이는 모양은 그대로, 누르는 영역만 32px 높이로 */
+.mo-card-head .mo-more,
+.mo-equip-view .mba-more { display: inline-flex; align-items: center; min-height: 32px; margin: -6px -6px -6px auto; padding: 0 6px; }
+
+/* ── 2026-12-03 점검 반영 ── */
+/* 색 정리 — 글씨 배경 · 색 글씨 없이. 발생 중 알람은 먹색 굵은 글씨로만 구분(해제된 것은 보통 굵기 · 회색 보조 줄) */
+.mo-row.is-alarm,
+.mo-al-item.is-alarm { background: none; }
+a.mo-row.is-alarm:active { background: #eef0f3; }
+.mo-state.is-alarm { font-weight: 600; color: var(--mo-ink); }
+.mo-row.is-alarm .mo-row-main b { font-weight: 600; }
+
+/* 도구 줄 — 세 화면 같은 모양: [드롭다운(있으면) 왼쪽] [기간 단추 오른쪽, 남는 폭 가득 · 단추 같은 폭] */
+.mo-toolbar { flex-wrap: nowrap; }
+.mo-toolbar > .mo-select,
+.mo-toolbar > .mo-al-sel { flex: 0 0 42%; min-width: 0; max-width: none; }
+.mo-toolbar > .mo-seg { display: flex; flex: 1; min-width: 0; }
+.mo-toolbar > .mo-seg button { flex: 1; min-width: 0; padding: 0 6px; }
+
+/* 설비 화면(PC 통합모니터링 칸을 그대로 씀) — 모바일에서만 색 점 · 색 글씨 · 예시 배지 빼기 */
+.mo-equip-view .mbl-tag i,
+.mo-equip-view .mba-dot,
+.mo-equip-view .mtt-stat-val span i,
+.mo-equip-view .mtt-badge { display: none; }
+.mo-equip-view .mba-row { grid-template-columns: auto minmax(0, 1fr) auto; }
+.mo-equip-view .mba-active.is-on,
+.mo-equip-view .mba-row.is-on .mba-state { color: var(--mo-ink); }
+.mo-equip-view .mtt-stat.is-warn .mtt-stat-val b,
+.mo-equip-view .mtt-stat.is-warn .mtt-stat-sub span,
+.mo-equip-view .mtt-stat-val.is-bad b { color: var(--mo-ink); }
+/* 그림 위 범례 — 램프 색 뜻만(개수는 PLC 연결 전 예시라 빼기) */
+.mo-equip-view .m3-wrap:not(.is-full):not(.is-pseudo-full) .m3-legend-item b { display: none; }
+/* LOT 표 — 회사 칸 빼고 4칸(완료 · LOT · 품번 · 품명). 회사는 위 '진행 중'에 */
+.mo-equip-view .mbl-list-head,
+.mo-equip-view .mbl-list li { grid-template-columns: 38px 40px minmax(0, 1fr) minmax(0, 1.1fr); gap: 8px; }
+/* 온도 칸 — 3칸씩 줄바꿈(가열로 존이 늘어도 다음 줄로) */
+.mo-equip-view .mtt.is-compact .mtt-now { grid-auto-flow: row; row-gap: 8px; }
+
+/* 요약 › 호기별 상태 — 2줄: [호기 · 상태] / [진행 품번 · 금일 LOT · 가열로 최고 온도] */
+.mo-row.mo-eq-row { flex-direction: column; align-items: stretch; justify-content: center; gap: 2px; }
+.mo-eq-line { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; min-width: 0; }
+.mo-eq-line > b { font-size: var(--mo-fs-body); font-weight: 500; color: var(--mo-ink); }
+.mo-row.is-alarm .mo-eq-line > b { font-weight: 600; }
+.mo-eq-line.is-sub small { min-width: 0; overflow: hidden; font-size: var(--mo-fs-cap); color: var(--mo-faint); text-overflow: ellipsis; white-space: nowrap; }
+.mo-eq-line.is-sub em { flex-shrink: 0; font-size: var(--mo-fs-cap); font-style: normal; color: var(--mo-sub); font-variant-numeric: tabular-nums; }
+.mo-eq-line.is-sub em i { margin-left: 1px; font-style: normal; color: var(--mo-faint); }
+.mo-eq-line .mo-state { font-size: var(--mo-fs-label); }
+/* 요약 › 온도 이탈 — 이름 / 기준, 오른쪽 현재값 */
+.mo-dev-val { flex-shrink: 0; font-size: var(--mo-fs-title); font-weight: 600; color: var(--mo-ink); font-variant-numeric: tabular-nums; }
+.mo-dev-val small { margin-left: 1px; font-size: var(--mo-fs-unit); font-weight: 400; color: var(--mo-faint); }
+.mo-dev-more { padding: 10px 14px; font-size: var(--mo-fs-cap); }
+/* 설비 › LOT '진행 중' 번호 — 큰 숫자 대신 옆 정보(회사 · 품번)와 같은 크기 · 굵기 */
+.mo-equip-view .mbl-no { font-size: var(--mo-fs-label); font-weight: 600; color: var(--mo-ink); letter-spacing: 0; }
+
+/* ── 요약 — 한 줄 목록(최근 완료 LOT · 발생 중 알람) · 펼치기 · 금일 전력량 ── */
+.mo-card-head .mo-fold { padding: 0 6px; border: 0; background: none; font: inherit; font-size: var(--mo-fs-label); color: var(--mo-sub); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.mo-row.mo-line-row { min-height: 40px; padding: 5px 14px; gap: 8px; }
+.mo-line-row > b { flex-shrink: 1; min-width: 0; overflow: hidden; font-size: var(--mo-fs-body); font-weight: 500; color: var(--mo-ink); text-overflow: ellipsis; white-space: nowrap; }
+.mo-line-row.is-alarm > b { flex: 1; font-weight: 600; }
+.mo-line-row > b:has(+ small) { flex-shrink: 0; }
+.mo-line-row > small { flex: 1; min-width: 0; overflow: hidden; font-size: var(--mo-fs-cap); color: var(--mo-faint); text-overflow: ellipsis; white-space: nowrap; }
+a.mo-row.mo-line-row.is-alarm:active { background: #eef0f3; }
+/* 호기별 상태 줄 — 조금 낮게 */
+.mo-row.mo-eq-row { min-height: 46px; padding: 5px 14px; }
+/* 금일 전력량 — 6칸 2줄(위 호기 · 아래 kWh) */
+.mo-pw-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); row-gap: 2px; padding: 8px 8px 10px; color: inherit; text-decoration: none; }
+.mo-pw-grid > * { min-width: 0; overflow: hidden; text-align: center; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.mo-pw-grid .mo-pw-code { font-size: var(--mo-fs-cap); color: var(--mo-faint); }
+.mo-pw-grid > b { font-size: var(--mo-fs-label); font-weight: 600; color: var(--mo-ink); }
+.mo-pw-grid > :nth-child(n+2):nth-child(-n+6),
+.mo-pw-grid > :nth-child(n+8) { border-left: 1px solid var(--mo-line); }
+
+/* 설비 › LOT 표 — 시각 · LOT 칸은 글자 폭만큼(폰 글꼴을 크게 해도 안 잘리게) */
+.mo-equip-view .mbl-list-head,
+.mo-equip-view .mbl-list li { grid-template-columns: max-content max-content minmax(0, 1fr) minmax(0, 1.1fr); gap: 10px; }
+/* (위 규칙 보정) 머리 줄과 몸 줄이 따로 그리드라 칸 폭을 글씨 크기 비례(em)로 맞춘다 — 머리 12px · 몸 13px 기준 같은 폭 */
+.mo-equip-view .mbl-list li { grid-template-columns: 2.9em 3.2em minmax(0, 1fr) minmax(0, 1.1fr); }
+.mo-equip-view .mbl-list-head { grid-template-columns: 3.15em 3.45em minmax(0, 1fr) minmax(0, 1.1fr); }
+/* 요약 › 호기별 상태 — 한 줄: [호기] [품번 · 금일 LOT] [가열로 최고 온도] [상태] */
+.mo-row.mo-eq1 > b { flex-shrink: 0; width: 40px; }
+.mo-row.mo-eq1.is-alarm > b { flex: none; }
+.mo-eq1 > em { flex-shrink: 0; font-size: var(--mo-fs-cap); font-style: normal; color: var(--mo-sub); font-variant-numeric: tabular-nums; }
+.mo-eq1 > em i { margin-left: 1px; font-style: normal; color: var(--mo-faint); }
+.mo-eq1 > .mo-state { flex-shrink: 0; min-width: 38px; text-align: right; font-size: var(--mo-fs-label); }
+/* 요약 — 한 화면에 들어가게 간격 조금 좁게(요약 화면만) */
+.mo-main:has(> [aria-label="호기별 상태"]) { padding-bottom: 12px; }
+.mo-main:has(> [aria-label="호기별 상태"]) > * + * { margin-top: 10px; }
+.mo-main:has(> [aria-label="호기별 상태"]) .mo-card-head { min-height: 38px; padding-top: 8px; padding-bottom: 7px; }
+.mo-main:has(> [aria-label="호기별 상태"]) .mo-row.mo-line-row { min-height: 38px; padding-top: 4px; padding-bottom: 4px; }
+
+/* 위 줄 왼쪽 로고 — PC 사이드바와 같은 모양(짙은 회색 칸 + 육각형 · SMART MES) */
+.mo-brand { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 8px; min-width: 0; color: var(--mo-ink); text-decoration: none; -webkit-tap-highlight-color: transparent; }
+.mo-brand-mark { flex-shrink: 0; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 2px; background: #343b45; color: #fff; }
+.mo-sr { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.mo-top { position: relative; }
+
+/* 요약 › 발생 중 알람 — 최근 완료 LOT 줄과 같은 글씨: [호기(보통 굵기)] [· 알람 내용(보조 글씨)] [시각] */
+.mo-al-line { gap: 4px; }
+.mo-al-line > b { flex-shrink: 0; }
+.mo-al-line > .mo-row-side { margin-left: 4px; }
+/* 위 막대 — 로그아웃은 한 줄로 */
+.mo-top-btn { flex-shrink: 0; white-space: nowrap; }
+.mo-top-user { min-width: 0; }
+/* 위 막대 높이 통일 — 로고 마크(26px)에 호기 선택 · 로그아웃 도형을 맞춘다. 누르는 범위는 ::after로 넓힘 */
+.mo-top { --mo-top-h: 26px; }
+.mo-top .mo-top-select { height: var(--mo-top-h); padding: 0 26px 0 8px; background-position: right 8px center; font-size: var(--mo-fs-label); }
+.mo-top .mo-top-icon { position: relative; display: grid; place-items: center; width: var(--mo-top-h); height: var(--mo-top-h); padding: 0; color: var(--mo-sub); }
+.mo-top .mo-top-icon::after { content: ''; position: absolute; inset: -9px; }
+.mo-brand { position: relative; }
+.mo-brand::after { content: ''; position: absolute; inset: -9px; }

@@ -1,0 +1,59 @@
+/*
+ * 버튼 · 입력칸 모양 통일(2026-12-01 요청) — 모든 화면 공통.
+ *  - 버튼: 모서리 거의 없이 2px
+ *  - 입력칸(input · select · textarea): 모서리 3px
+ *  - 파랑 채움 버튼 → 짙은 회색 #343b45 (글자 흰색)
+ * 화면마다 따로 준 둥근 값이 많아서 여기서 !important로 한 번에 덮는다.
+ * 버튼 안의 점(●)·표시는 버튼 요소가 아니라 그대로 둥글다.
+ */
+:root {
+  --btn-dark: #343b45;
+  --btn-dark-hover: #262c34;
+  --ctl-radius-btn: 2px;
+  --ctl-radius-input: 3px;
+}
+
+/* ── 버튼 모서리 ── */
+html button,
+html .mes-btn,
+html [role='button'],
+html input[type='button'],
+html input[type='submit'],
+html .dtm-running-toggle {
+  border-radius: var(--ctl-radius-btn) !important;
+}
+
+/* ── 입력칸 모서리 ── */
+html input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='button']):not([type='submit']),
+html select,
+html textarea,
+html .mes-search input,
+html .login-field-control {
+  border-radius: var(--ctl-radius-input) !important;
+}
+
+/* ── 파랑 채움 버튼 → 짙은 회색 ── */
+html .mes-btn-primary,
+html .login-submit {
+  background: var(--btn-dark);
+  border-color: var(--btn-dark);
+  color: #fff;
+}
+html .mes-btn-primary:hover:not(:disabled),
+html .login-submit:hover:not(:disabled) {
+  background: var(--btn-dark-hover);
+  border-color: var(--btn-dark-hover);
+  color: #fff;
+}
+html .mes-btn-primary:disabled,
+html .mes-btn-primary:disabled:hover,
+html .login-submit:disabled,
+html .login-submit:disabled:hover {
+  background: var(--btn-dark);
+  border-color: var(--btn-dark);
+}
+html .tabulator .tabulator-footer .tabulator-page.active {
+  background: var(--btn-dark);
+  border-color: var(--btn-dark);
+  color: #fff;
+}

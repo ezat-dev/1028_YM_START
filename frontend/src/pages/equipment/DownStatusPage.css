@@ -1,0 +1,97 @@
+/* 설비관리 > 설비비가동현황 — 기준정보와 같은 틀(styles/baseList.css · formSheet.css).
+ * 글씨는 먹색 · 회색만(색 글씨 · 글자 뒤 배경 · 아이콘 없음). 공용 downtime.css는 건드리지 않고
+ * 이 화면(.dsp-page) · 등록 팝업(.ds-modal) · 통계 팝업(.dtm-stats-modal) 안에서만 덮어쓴다. */
+
+.dsp-page {
+  --ink: #1d2733;
+  --sub: #4d5966;
+  --faint: #7d8793;
+  --rule: #c7cdd4;
+  --hair: #e8ebef;
+}
+
+/* 기간 빠른 선택 — 글자 탭, 고른 것만 먹색 밑줄 */
+.dsp-quick { display: inline-flex; gap: 2px; margin-right: 4px; }
+.dsp-quick button {
+  height: 30px;
+  padding: 0 8px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  font: inherit;
+  font-size: 13px;
+  color: var(--sub);
+  cursor: pointer;
+}
+.dsp-quick button:hover { color: var(--ink); }
+.dsp-quick button.is-on { border-bottom-color: var(--ink); font-weight: 700; color: var(--ink); }
+.dsp-quick button:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
+
+/* 조회 줄 오른쪽 — 구분별 비가동 시간(글씨만) */
+.dsp-bytype {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+  margin-left: auto;
+  font-size: 12.5px;
+  color: var(--faint);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.dsp-bytype b { margin-left: 2px; font-weight: 700; color: var(--ink); }
+
+/* 표 칸 — 구분 · 입력 · 진행 중 · 최근 변경: 먹색 / 회색 글씨만 */
+.dsp-page .dsp-type { font-size: 12.5px; font-weight: 600; color: var(--sub); white-space: nowrap; }
+.dsp-page .dsp-running { font-size: 12.5px; font-weight: 700; color: var(--ink); white-space: nowrap; }
+.dsp-page .dsp-src { font-size: 12px; color: var(--faint); white-space: nowrap; }
+.dsp-page .dsp-audit {
+  display: block;
+  overflow: hidden;
+  font-size: 12px;
+  color: var(--faint);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums;
+}
+.dsp-page .dtm-equip span { color: var(--faint); }
+
+/* ── 등록 · 수정 팝업 — 4칸 서식(formSheet.css) ── */
+.mes-modal.ds-modal { width: min(880px, calc(100vw - 32px)); max-width: 880px; }
+.ds-modal .fs-choice input { accent-color: #4d5966; }
+.ds-modal .fs-sheet .fs-choice { min-height: 28px; }
+.ds-modal .dsp-quick-end { display: inline-flex; margin: 0 0 0 14px; vertical-align: middle; }
+.ds-modal .fs-link:disabled { color: #aab2bb; cursor: not-allowed; text-decoration: none; }
+
+/* ── 통계 팝업 — 한 화면에(3칸 × 2줄), 색 글씨 없음 ── */
+.dtm-stats-modal.mes-modal-xl .mes-modal-body { overflow: hidden; display: flex; flex-direction: column; }
+.dtm-stats-modal .dts { flex: 1; min-height: 0; gap: 12px; }
+.dtm-stats-modal .dts-cond { flex-shrink: 0; font-size: 13px; color: var(--mes-text-sub, #4d5966); }
+.dtm-stats-modal .dts-kpis,
+.dtm-stats-modal .dts-typebar { flex-shrink: 0; }
+
+/* 요약 숫자 — 고장 · 진행 중도 먹색 */
+.dtm-stats-modal .dts-kpi.is-fail b,
+.dtm-stats-modal .dts-kpi.is-running b { color: #1d2733; }
+
+.dtm-stats-modal .dts-grid {
+  flex: 1;
+  min-height: 0;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-rows: repeat(2, minmax(0, 1fr));
+  gap: 14px 24px;
+}
+.dtm-stats-modal .dts-card { display: flex; flex-direction: column; min-height: 0; }
+.dtm-stats-modal .dts-card.is-wide { grid-column: auto; }
+.dtm-stats-modal .dts-card h4 { flex-shrink: 0; }
+.dtm-stats-modal .dts-chart { flex: 1; min-height: 0; height: auto !important; }
+.dtm-stats-modal .dts-table-wrap,
+.dtm-stats-modal .dts-card-scroll { flex: 1; min-height: 0; overflow: auto; }
+
+@media (max-width: 1200px) {
+  .dtm-stats-modal.mes-modal-xl .mes-modal-body { overflow-y: auto; }
+  .dtm-stats-modal .dts-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: none; grid-auto-rows: 260px; }
+}
+
+@media (max-width: 1440px) {
+  .dsp-bytype { display: none; }
+}

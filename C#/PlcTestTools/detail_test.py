@@ -139,6 +139,8 @@ if step == "run":
     for l in mark_lines: print("   LOG", l)
     want = {"T_A": "알람·폴더 0.5초, 트렌드 5초, 문자열 2초, 더블워드 3초", "T_Q": "알람·폴더 0.25초",
             "T_B": "알람·폴더 5초", "T_NULL": "알람·폴더 기본, 트렌드 기본", "default": "알람·폴더 2초, 트렌드 30초"}
+    DEF_ON = p.get("default", {}).get("enabled") not in (False, 0)   # 실기 LS(default)가 비활성이면 그 검사는 건너뜀
+    if not DEF_ON: want.pop("default"); print("SKIP 실기 LS(default) 비활성 — default 관련 검사 건너뜀")
     for pid, frag in want.items():
         check("C", f"시작 로그에 {pid} 주기 기록", any(f"] {pid} — " in l and frag in l for l in mark_lines), frag)
     check("C", "비활성 PLC(T_OFF 등)는 로그에 개별 기록 안 함", not any("] T_OFF — " in l for l in mark_lines))
@@ -150,6 +152,7 @@ if step == "run":
     n = count_cycles(["T_Q", "T_A", "default", "T_NULL", "T_B", "T_DEAD"], 20)
     g = groups()
     exp = {"T_Q": (72, 82, 250), "T_A": (36, 42, 500), "default": (9, 11, 2000), "T_NULL": (9, 11, 2000), "T_B": (3, 5, 5000)}
+    if not DEF_ON: exp.pop("default")
     for pid, (lo, hi, iv) in exp.items():
         check("D", f"{pid} {iv / 1000:g}초 → 20초에 {lo}~{hi}바퀴", lo <= n[pid] <= hi, f"{n[pid]}바퀴")
         check("D", f"{pid} 폴링 상태 API 주기 {iv}ms", g[pid]["intervalMs"] == iv, str(g[pid]["intervalMs"]))
@@ -162,7 +165,8 @@ if step == "run":
 
     print("== [I] 장애 격리 — 응답 없는 PLC(1초 주기)가 있어도 다른 PLC 정상")
     check("I", "T_DEAD 통신 실패로 표시", g["T_DEAD"]["lastOk"] is False, f"연속 {g['T_DEAD']['failStreak']}회")
-    check("I", "T_DEAD 때문에 default 주기 안 늘어남", 9 <= n["default"] <= 11, f"{n['default']}바퀴")
+    if DEF_ON: check("I", "T_DEAD 때문에 default 주기 안 늘어남", 9 <= n["default"] <= 11, f"{n['default']}바퀴")
+    else: check("I", "T_DEAD 때문에 T_NULL(2초) 주기 안 늘어남", 9 <= n["T_NULL"] <= 11, f"{n['T_NULL']}바퀴")
     for pid, port, cmd, name in [("T_A", LS, "SETW D 1000 7001", "DT A D1000"), ("T_B", MC, "SETW D 100 7002", "DT B D100")]:
         t0 = time.time(); want_v = int(cmd.split()[-1]); ctl(port, cmd); hit = None
         while time.time() - t0 < 8:

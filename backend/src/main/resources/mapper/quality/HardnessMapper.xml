@@ -16,13 +16,12 @@
         LEFT JOIN base_vendor v ON v.vendor_id = p.vendor_id
         <where>
             <if test="useYn != null and useYn != ''">AND s.use_yn = #{useYn}</if>
-            <if test="equipCode != null and equipCode != ''">AND s.equip_code = #{equipCode}</if>
             <if test="keyword != null and keyword != ''">
                 AND (s.part_no LIKE CONCAT('%', #{keyword}, '%') OR s.product_name LIKE CONCAT('%', #{keyword}, '%')
                      OR s.item_name LIKE CONCAT('%', #{keyword}, '%'))
             </if>
         </where>
-        ORDER BY s.equip_code, s.part_no, s.item_name
+        ORDER BY s.part_no, s.item_name
     </select>
 
     <select id="selectSpecById" parameterType="long" resultType="com.mes.domain.quality.HardnessSpec">
@@ -35,7 +34,9 @@
     </select>
 
     <select id="selectSpecByPartItem" parameterType="map" resultType="com.mes.domain.quality.HardnessSpec">
-        SELECT * FROM base_hardness_spec WHERE equip_code = #{equipCode} AND part_no = #{partNo} AND item_name = #{itemName}
+        <!-- 규격은 호기 구분 없이 품번 · 검사 항목으로 하나(2026-12-01) — equipCode는 받아도 쓰지 않는다 -->
+        SELECT * FROM base_hardness_spec WHERE part_no = #{partNo} AND item_name = #{itemName}
+        ORDER BY spec_id LIMIT 1
     </select>
 
     <insert id="insertSpec" parameterType="com.mes.domain.quality.HardnessSpec" useGeneratedKeys="true" keyProperty="specId">
@@ -181,13 +182,14 @@
 
     <!-- 완료된 측정의 세트·값을 한 번에(분석은 서비스에서) — 단순한 조인만 쓴다 -->
     <select id="selectCapabilityRows" parameterType="map" resultType="map">
-        SELECT m.meas_id AS measId, m.meas_no AS measNo, m.lot_no AS lotNo, m.equip_code AS equipCode,
+        SELECT m.meas_id AS measId, m.meas_no AS measNo, m.lot_no AS lotNo, m.equip_code AS equipCode, m.spec_id AS specId,
                m.meas_dt AS measDt, s.set_id AS setId, s.set_type AS setType, s.seq AS seq,
                v.idx AS idx, v.value AS value
         FROM quality_hardness_meas m
         JOIN quality_hardness_set s ON s.meas_id = m.meas_id
         JOIN quality_hardness_value v ON v.set_id = s.set_id
-        WHERE m.spec_id = #{specId} AND m.status = '완료'
+        WHERE m.status = '완료'
+          AND m.spec_id IN <foreach collection="specIds" item="id" open="(" separator="," close=")">#{id}</foreach>
         <if test="from != null">AND m.meas_dt &gt;= #{from}</if>
         <if test="to != null">AND m.meas_dt &lt; #{to}</if>
         ORDER BY m.meas_dt, m.meas_id, s.seq, s.set_id, v.idx

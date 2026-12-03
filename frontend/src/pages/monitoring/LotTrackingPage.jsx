@@ -1,36 +1,30 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  IconTimeline, IconX, IconPlayerPauseFilled, IconPlayerPlayFilled,
-  IconAlertTriangleFilled, IconTool, IconFlame, IconArrowsExchange,
-} from '@tabler/icons-react';
-import { STATUS_LABEL, fetchMockPatterns } from '../../mocks/furnaceMock';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { IconX, IconPlayerPauseFilled, IconPlayerPlayFilled } from '@tabler/icons-react';
+import { fetchMockPatterns } from '../../mocks/furnaceMock';
 import { createLotTrackingMock } from '../../mocks/lotTrackingMock';
 import { getTrackingSnapshot } from '../../api/monitoring/lotTrackingApi';
-import { STAGES, SLOT_COUNT, stageOfSlot, slotCenter } from '../../constants/furnaceLayout';
+import { STAGES, STAGE_GROUPS, SLOT_COUNT, stageOfSlot, slotCenter } from '../../constants/furnaceLayout';
+import { FURNACE_ZONES } from '../../constants/furnaceZones';
+import { ZONE_SIGNALS } from './mbf1/zoneSignals';
+import { tempAt, useMbf1Data } from './mbf1/mbf1Data';
 import './LotTrackingPage.css';
 
 /*
- * 모니터링 > LOT 트래킹 — 연속열처리로 6대를 가로 레인 6줄로 놓고, 벨트 위 트레이(LOT)가 어느 슬롯에 있는지 보여준다.
+ * 모니터링 > LOT 트래킹 — 현황표: 세로 = 연속열처리로 1~6호기, 가로 = 구간(전세척 · 장입 · 소입 1~5존 · 유조 · 유절 · 중간세척 · 소려 1~4존 · 방청 · 배출).
+ * 칸마다 그 자리에 있는 LOT(제품 색 띠 · LOT 끝번호 · 품명) + 구간 온도 + 알람 글씨(SCR이상 · 온도이상 · 과열 · 통신이상).
  *
  * 흐름: PLC 트래킹 테이블 → C# PlcApiServer 캐시(2초 주기) → 화면이 POLL_MS마다 스냅샷 조회.
- * 화면은 시간으로 위치를 '추측'하지 않고, 받은 슬롯 번호에만 트레이를 놓는다.
- * 이송 카운터가 바뀌어 슬롯이 달라진 트레이만 새 자리로 MOVE_MS 동안 미끄러지고, 새로 장입된 트레이는 장입 칸에
- * 내려앉고, 배출된 트레이는 레인 밖으로 빠지며 사라진다. 조회가 늦거나 끊겨도 마지막으로 받은 위치에 멈춰 있다.
+ * 화면은 시간으로 위치를 '추측'하지 않고, 받은 슬롯 번호(칸)에만 LOT를 놓는다. 조회가 늦거나 끊겨도 마지막으로 받은 위치에 멈춰 있다.
  *
  * 지금은 목업(USE_MOCK) — 서버 API가 준비되면 false로 바꾸면 같은 화면이 실데이터로 동작한다.
  */
 const USE_MOCK = true;
 const POLL_MS = 3000;          // 스냅샷 조회 주기 (C# PlcMonitor 2초 캐시보다 약간 길게)
-const MOVE_MS = 1800;          // 한 피치 이동 애니메이션 길이
+const MOVE_MS = 1800;          // 한 피치 이동 표시 길이(이송 중 여부)
 const LEAVE_KEEP_MS = 2400;    // 배출된 트레이를 화면에 남겨 두는 시간(빠져나가는 애니메이션용)
 const STALE_MS = POLL_MS * 4;  // 이만큼 새 데이터가 없으면 '수신 지연'
-const CHANGED_SHOW_MS = 10000;
 
-// 제품 색 — 범주형 팔레트에서 열처리 색(주황)·알람 색(빨강)과 헷갈리는 칸은 뺐다. 색만으로 구분하지 않도록 품명·범례를 함께 쓴다.
-const PRODUCT_COLORS = ['#2a78d6', '#1baf7a', '#eda100', '#e87ba4', '#4a3aa7', '#008300'];
-const OTHER_COLOR = '#8a929c';
 
-const STAGE_COLS = STAGES.map((s) => `${s.slots}fr`).join(' ');
 
 const pad = (n, l = 2) => String(n).padStart(l, '0');
 
@@ -140,25 +134,6 @@ export default function LotTrackingPage() {
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
-  // 제품별 색 — 처음 본 순서대로 고정(필터나 개수에 따라 색이 바뀌지 않게)
-  const colorMapRef = useRef(new Map());
-  const colorOf = useCallback((partNo) => {
-    const map = colorMapRef.current;
-    if (!map.has(partNo)) map.set(partNo, PRODUCT_COLORS[map.size] ?? OTHER_COLOR);
-    return map.get(partNo);
-  }, []);
-
-  const products = useMemo(() => {
-    const map = new Map();
-    (view ?? []).forEach((l) => l.trays.forEach((t) => {
-      if (t.leaving) return;
-      const cur = map.get(t.partNo) ?? { partNo: t.partNo, productName: t.productName, count: 0 };
-      cur.count += 1;
-      map.set(t.partNo, cur);
-    }));
-    return [...map.values()];
-  }, [view]);
-
   if (!view) {
     return (
       <div className="mes-page lt-page mes-page-fill">
@@ -175,6 +150,11 @@ export default function LotTrackingPage() {
     outToday: view.reduce((a, l) => a + (l.outToday ?? 0), 0),
   };
   const stale = !paused && lastOkAt && now - lastOkAt > STALE_MS;
+  // 최근 배출 — 모든 호기의 배출 LOT를 배출 시각 최신 순으로(LOT 현황의 '최근 완료'와 같은 자리)
+  const recentOut = view
+    .flatMap((l) => (l.recentOut ?? []).map((r) => ({ ...r, code: l.code })))
+    .sort((a, b) => b.outAt - a.outAt)
+    .slice(0, 40);
   const linkState = paused ? 'paused' : (error || stale) ? 'stale' : 'live';
 
   // 선택한 LOT — 배출되어 사라져도 마지막 모습으로 상세를 남긴다
@@ -191,204 +171,268 @@ export default function LotTrackingPage() {
 
   return (
     <div className={`mes-page lt-page mes-page-fill${paused ? ' is-paused' : ''}`}>
-      {/* ── 상단: 제목 | 요약 | 수신 상태 ── */}
-      <div className="lt-header">
-        <div className="lt-title">
-          <div className="mes-page-icon"><IconTimeline size={20} /></div>
-          <div>
-            <h2 className="mes-page-title">LOT 트래킹</h2>
-            {USE_MOCK && (
-              <span className="lt-mock-badge" title="PLC 연동 전 예시 데이터입니다. 이송 간격은 실제보다 짧게 잡았습니다.">
-                화면 예시 · MOCK
-              </span>
-            )}
-          </div>
-        </div>
-
-        <dl className="lt-kpis">
-          <div className="lt-kpi"><dt>가동 설비</dt><dd>{summary.running}<small>/{view.length}</small></dd></div>
-          <div className="lt-kpi"><dt>로 내 LOT</dt><dd>{summary.inFurnace}</dd></div>
-          <div className="lt-kpi"><dt>금일 투입</dt><dd>{summary.inToday.toLocaleString()}</dd></div>
-          <div className="lt-kpi"><dt>금일 배출</dt><dd>{summary.outToday.toLocaleString()}</dd></div>
+      {/* ── 위: 제목 · 요약 · 수신 상태(한 줄, 상자 없이) ── */}
+      <header className="lt-top">
+        <h2 className="mes-page-title">LOT 트래킹</h2>
+        {USE_MOCK && <span className="lt-top-note" title="PLC 연동 전 예시 데이터입니다. 이송 간격은 실제보다 짧게 잡았습니다.">예시 데이터</span>}
+        <dl className="lt-top-kpi">
+          <div><dt>가동</dt><dd>{summary.running}<small>/{view.length}</small></dd></div>
+          <div><dt>로 내 LOT</dt><dd>{summary.inFurnace}</dd></div>
+          <div><dt>금일 투입</dt><dd>{summary.inToday.toLocaleString()}</dd></div>
+          <div><dt>금일 배출</dt><dd>{summary.outToday.toLocaleString()}</dd></div>
         </dl>
-
-        <div className={`lt-link is-${linkState}`} title={`${POLL_MS / 1000}초마다 위치를 조회합니다`}>
-          <span className="lt-link-dot" aria-hidden="true" />
-          <div className="lt-link-text">
-            <span>{linkState === 'paused' ? '조회 멈춤' : linkState === 'stale' ? '수신 지연' : '실시간'}</span>
-            <strong>{polledAt ? timeText(polledAt) : '-'}</strong>
-          </div>
+        <div className={`lt-top-link is-${linkState}`} title={`${POLL_MS / 1000}초마다 위치를 조회합니다`}>
+          <span>{linkState === 'paused' ? '조회 멈춤' : linkState === 'stale' ? '수신 지연' : '실시간'}</span>
+          <strong>{polledAt ? timeText(polledAt) : '-'}</strong>
           <button
             type="button"
-            className="mes-btn mes-btn-secondary lt-pause"
+            className="lt-top-pause"
             onClick={() => setPaused((v) => !v)}
             aria-pressed={paused}
             title={paused ? '조회 다시 시작' : '조회 멈춤(화면 고정)'}
             aria-label={paused ? '조회 다시 시작' : '조회 멈춤'}
           >
-            {paused ? <IconPlayerPlayFilled size={14} /> : <IconPlayerPauseFilled size={14} />}
+            {paused ? <IconPlayerPlayFilled size={13} /> : <IconPlayerPauseFilled size={13} />}
           </button>
         </div>
-      </div>
+      </header>
 
-      {/* ── 레인 6줄 ── */}
-      <div
-        className={`lt-board${sel ? ' is-focusing' : ''}`}
-        style={{ '--stage-cols': STAGE_COLS, '--slots': SLOT_COUNT, '--move': `${MOVE_MS}ms` }}
-      >
-        <div className="lt-board-inner">
-          <div className="lt-stagehead" aria-hidden="true">
-            <div className="lt-stagehead-corner">설비</div>
-            <div className="lt-stagehead-grid">
-              {STAGES.map((s, i) => {
-                if (s.zone) {
-                  return (
-                    <span key={s.key} className={`lt-zone-no is-${s.kind}`} style={{ gridColumn: `${i + 1}`, gridRow: '2' }}>{s.zone}</span>
-                  );
-                }
-                return <span key={s.key} className={`is-${s.kind}`} style={{ gridColumn: `${i + 1}`, gridRow: '1 / 3' }}>{s.name}</span>;
-              })}
-              <span className="is-q is-group" style={{ gridColumn: '2 / 7' }}><IconFlame size={12} /> 퀜칭로</span>
-              <span className="is-t is-group" style={{ gridColumn: '9 / 14' }}>템퍼링로</span>
-            </div>
-          </div>
-
-          <div className="lt-lanes">
-            {view.map((lane) => (
-              <Lane
-                key={lane.code}
-                lane={lane}
-                now={now}
-                colorOf={colorOf}
-                selectedLot={sel?.tray.lotNo}
-                onPick={pick}
-              />
+      <div className="lt-board">
+      {/* ── 표: 세로 = 1~6호기, 가로 = 존 · 구간. 칸마다 온도 · 알람 글씨, 줄마다 LOT가 옆으로 이동 ── */}
+      <div className={`lt-table${sel ? ' is-focusing' : ''}`} style={{ '--n': STAGES.length }}>
+        <div className="lt-row lt-row-head" aria-hidden="true">
+          <span className="lt-name">설비</span>
+          <span className="lt-sub" />
+          <div className="lt-cols lt-head">
+            {STAGE_GROUPS.map((g) => (
+              <span key={g.kind} className={`${g.kind === 'q' || g.kind === 't' ? 'is-group' : 'is-stage'} is-gstart`} style={{ gridColumn: `${g.from} / ${g.to}` }}>{g.label}</span>
             ))}
+            {STAGES.map((st, i) => st.zone && <span key={st.key} className={`is-zone${GROUP_START.has(i) ? ' is-gstart' : ''}`} style={{ gridColumn: i + 1 }}>{st.zone}</span>)}
           </div>
         </div>
+        {view.map((lane) => (
+          <Row key={lane.code} lane={lane} selectedLot={sel?.tray.lotNo} onPick={pick} />
+        ))}
       </div>
 
-      {/* ── 하단: 선택한 LOT 상세 / 선택 없으면 제품 범례 ── */}
-      <div className="lt-foot" aria-live="polite">
-        {sel ? (
-          <LotDetail sel={sel} now={now} color={colorOf(sel.tray.partNo)} onClose={() => setSelected(null)} />
-        ) : (
-          <div className="lt-legend">
-            <span className="lt-legend-title">벨트 위 제품</span>
-            {products.map((p) => (
-              <span key={p.partNo} className="lt-legend-item">
-                <i style={{ background: colorOf(p.partNo) }} />
-                <strong>{p.productName}</strong>
-                <span>{p.partNo}</span>
-                <em>{p.count}</em>
+      {/* ── 오른쪽: 최근 배출 LOT — LOT 현황의 '최근 완료'처럼 모든 호기를 배출 시각 순으로 ── */}
+      <section className="lt-done" aria-label="최근 배출 LOT">
+        <header className="lt-done-head">
+          <h3>최근 배출</h3>
+          <span>{recentOut.length}건</span>
+        </header>
+        <div className="lt-done-cols" aria-hidden="true">
+          <span>배출</span><span>LOT · 설비 · 품명</span><span className="is-r">결과</span>
+        </div>
+        <ol className="lt-done-list">
+          {recentOut.length === 0 && <li className="lt-done-empty">배출된 LOT가 없습니다</li>}
+          {recentOut.map((r) => (
+            <li
+              key={`${r.code}-${r.lotNo}`}
+              className={`lt-done-row${sel?.tray.lotNo === r.lotNo ? ' is-on' : ''}`}
+              title={[
+                `${r.lotNo} · ${r.partNo} ${r.productName} · ${r.company}`,
+                `투입 ${timeText(r.enterAt)} → 배출 ${timeText(r.outAt)} (${fmtDuration(r.outAt - r.enterAt)})`,
+                r.alarmPass ? '알람 중 알람 구간 통과 — 품질 확인' : '',
+              ].filter(Boolean).join('\n')}
+            >
+              <span className="lt-done-time">{timeText(r.outAt).slice(0, 5)}</span>
+              <span className="lt-done-two">
+                <b>{r.lotNo}</b>
+                <small><span className="lt-done-code">{r.code}</span> · {r.productName}</small>
               </span>
-            ))}
-            <span className="lt-legend-hint">트레이를 누르면 LOT 상세와 현재 위치가 표시됩니다 · Esc 해제</span>
-          </div>
-        )}
+              <span className={`lt-done-res${r.alarmPass ? ' is-check' : ''}`}>{r.alarmPass ? '품질 확인' : '정상'}</span>
+            </li>
+          ))}
+        </ol>
+      </section>
       </div>
+
+      {/* ── 아래: 선택한 LOT 상세(한 줄) ── */}
+      <footer className="lt-bottom" aria-live="polite">
+        {sel
+          ? <LotDetail sel={sel} now={now} onClose={() => setSelected(null)} />
+          : null}
+      </footer>
     </div>
   );
 }
 
-function Lane({ lane, now, colorOf, selectedLot, onPick }) {
+/* ── 존별 온도 · 알람(모니터링 포인트 목록 261119 — mbf1/zoneSignals.js) ──
+ * 레인의 소입 · 소려 존 칸 위쪽에 「온도 + SCR · 온도 이상 표시」. 호기에 없는 존(예: 1호기 4 · 5존)은 비움.
+ * 온도는 PLC 연결 전까지 예시(통합모니터링과 같은 값), 알람은 레인 알람(목업)과 같은 존이면 켜짐 */
+const zoneCfg = (code) => {
+  const zc = FURNACE_ZONES[code] ?? { quench: 5, temper: 5 };
+  const ranges = [[730, 900], [830, 890]];
+  return {
+    quenchZones: Array.from({ length: zc.quench }, (_, i) => {
+      const [min, max] = ranges[i] ?? [870, 890];
+      return { name: `${i + 1}존`, zones: [i + 1], min, max };
+    }),
+    temperCount: zc.temper,
+  };
+};
+// 존 칸 알람 글씨 — 칸이 좁아 짧게(전체 이름 · 주소는 툴팁)
+const ALARM_TEXT = { SCR: 'SCR이상', 온도: '온도이상', 과열: '과열', 입력: '입력이상' };
+// 구간 칸(존 아닌 칸) 중 온도 · 알람이 있는 곳 — 칸 key → zoneSignals aux key · 예시 온도 묶음(aux) 채널 key
+const AUX_STAGE = { fwash: 'fwash', oil: 'oil', wash: 'mwash' };
+const sigLine = (r) => `${r[1]} · ${r[0] ?? '주소 미지정'}`;
+// 예시 알람(목업일 때만) — 화면에 어떻게 보이는지 확인용. 키 = 호기:로+존:알람(로 전체는 존 대신 F)
+const DEMO_ALARMS = new Set(USE_MOCK ? ['MBF1:q2:SCR', 'MBF2:q1:SCR', 'MBF2:t3:온도', 'MBF5:qF:과열', 'MBF1:q1:통신', 'MBF3:oil:온도', 'MBF6:fwash:통신'] : []);
+
+/** 레인 하나의 존 정보 — { q: [{ temp, alarms: [{ short, on, rows }] }], t: [...], furnace: { q: [...], t: [...] } } */
+function useZoneMeta(lane) {
+  const no = Number(lane.code.replace(/\D/g, '')) || 1;
+  const cfg = useMemo(() => zoneCfg(lane.code), [lane.code]);
+  const data = useMbf1Data(no, cfg);
+  const sig = ZONE_SIGNALS[lane.code];
+  const alarmZone = lane.status === 'alarm' ? lane.alarm?.zone : null; // 예: 'q3'
+  const temps = (g) => data.groups?.[g]?.channels.map((c) => tempAt(c.target, c.seed, data.now)) ?? [];
+  const side = (k, g) => (sig?.[k] ?? []).map((z, i) => ({
+    temp: temps(g)[i],
+    tempRow: z.temp,
+    // 온도조절계 통신에러 — 켜지면 그 존 온도값을 믿을 수 없다(값 대신 ---, 주황 「통」)
+    comm: z.comm ? { row: z.comm, on: DEMO_ALARMS.has(`${lane.code}:${k[0]}${i + 1}:통신`) } : null,
+    alarms: z.alarms.map(([short, rows]) => ({
+      short,
+      rows,
+      on: (short === '온도' && alarmZone === `${k[0]}${i + 1}`) || DEMO_ALARMS.has(`${lane.code}:${k[0]}${i + 1}:${short}`),
+    })),
+  }));
+  const furn = (k) => (sig?.furnace?.[k] ?? []).map(([short, rows]) => ({ short: `${short}(전체)`, rows, on: DEMO_ALARMS.has(`${lane.code}:${k[0]}F:${short}`) }));
+  // 전세척 · 유조 · 중간세척 구간 — 온도는 예시 묶음(aux)의 같은 채널
+  const auxCh = new Map((data.groups?.aux?.channels ?? []).map((c) => [c.key, c]));
+  const aux = Object.fromEntries(Object.entries(AUX_STAGE).map(([stageKey, chKey]) => {
+    const z = sig?.aux?.[stageKey];
+    if (!z) return [stageKey, null];
+    const ch = auxCh.get(chKey);
+    return [stageKey, {
+      temp: ch ? tempAt(ch.target, ch.seed, data.now) : null,
+      tempRow: z.temp,
+      comm: z.comm ? { row: z.comm, on: DEMO_ALARMS.has(`${lane.code}:${stageKey}:통신`) } : null,
+      alarms: z.alarms.map(([short, rows]) => ({ short, rows, on: DEMO_ALARMS.has(`${lane.code}:${stageKey}:${short}`) })),
+    }];
+  }));
+  return {
+    q: side('quench', 'quench'),
+    t: side('temper', 'temper'),
+    furnace: { q: furn('quench'), t: furn('temper') },
+    aux,
+  };
+}
+
+/** 칸 툴팁 — 구간 이름 · 온도 · 신호 이름 · 주소 */
+function cellTitle(stage, meta, alarms, idle) {
+  const commErr = meta.comm?.on;
+  return [
+    `${stage.name} ${idle || commErr || meta.temp == null ? '' : `${Math.round(meta.temp)}℃`}`.trim(),
+    ...(commErr ? [`온도조절계 통신에러 — 온도값을 받을 수 없음 (${sigLine(meta.comm.row)})`] : []),
+    `온도 — ${sigLine(meta.tempRow)}`,
+    ...(meta.comm && !commErr ? [`통신 정상 — ${sigLine(meta.comm.row)}`] : []),
+    ...alarms.map((a) => `${a.short} ${a.on ? '이상' : '정상'} — ${a.rows.map(sigLine).join(' / ')}`),
+  ].join('\n');
+}
+
+// 구간 묶음 첫 칸(진한 세로선) — 전세척 · 장입 · 소입로 · 유조 · 중간세척 · 소려로 · 방청의 시작 칸
+const GROUP_START = new Set(STAGE_GROUPS.map((g) => g.from - 1));
+
+/**
+ * 칸 하나(호기 × 존/구간)의 값 — 온도 줄 · 알람 줄이 같이 쓴다.
+ * 신호가 없는 칸(장입 · 배출)은 비움, 그 호기에 없는 존은 「없음」
+ */
+function cellInfo(stage, index, meta, furnace, idle) {
+  const gstart = GROUP_START.has(index);
+  if (!meta) return { gstart, none: Boolean(stage.zone), empty: true };
+  const alarms = [...meta.alarms, ...(furnace ?? [])];
+  const commErr = meta.comm?.on;
+  const active = [
+    ...alarms.filter((a) => a.on).map((a) => ALARM_TEXT[a.short.replace('(전체)', '')] ?? a.short),
+    ...(commErr ? ['통신이상'] : []),
+  ];
+  return {
+    gstart,
+    state: alarms.some((a) => a.on) ? 'alarm' : commErr ? 'comm' : '',
+    temp: idle ? null : commErr ? '---' : meta.temp == null ? null : Math.round(meta.temp),
+    active,
+    title: cellTitle(stage, meta, alarms, idle),
+  };
+}
+
+const cellClass = (c, extra = '') => `lt-cell${c.gstart ? ' is-gstart' : ''}${c.state ? ` is-${c.state}` : ''}${extra}`;
+
+/**
+ * 호기 하나 = 3줄 — ① 온도 ② 구간 알람 ③ LOT 위치. 세 줄 모두 같은 칸(구간) 선에 맞춰서,
+ * 위에서 아래로 읽으면 「이 존 온도 · 이 존 알람 · 지금 이 존에 있는 LOT」가 한 세로줄로 읽힌다.
+ */
+function Row({ lane, selectedLot, onPick }) {
+  const zmeta = useZoneMeta(lane);
   const idle = lane.status === 'idle';
-  const alarm = lane.status === 'alarm';
-  const moving = lane.movingUntil > now;
-  const live = lane.trays.filter((t) => !t.leaving);
-  const alarmStage = lane.alarm ? STAGES.find((s) => s.key === lane.alarm.zone) : null;
-  const justChanged = Boolean(lane.patternChangedAt) && now - lane.patternChangedAt < CHANGED_SHOW_MS;
-
+  const cells = STAGES.map((st, i) => cellInfo(
+    st, i,
+    st.zone ? zmeta[st.kind]?.[st.zone - 1] : zmeta.aux[st.key] ?? null,
+    st.zone === 1 ? zmeta.furnace[st.kind] : null,
+    idle,
+  ));
   return (
-    <section className={`lt-lane is-${lane.status}${moving ? ' is-moving' : ''}`} aria-label={`${lane.code} ${lane.name ?? ''} ${STATUS_LABEL[lane.status]}`}>
-      <div className="lt-info" title={idle ? undefined : `이송 주기 약 ${lane.pitchSec}초`}>
-        <div className="lt-info-top">
-          <strong>{lane.code}</strong>
-          <span className={`lt-status is-${lane.status}`}>
-            {alarm && <IconAlertTriangleFilled size={11} />}
-            {idle && <IconTool size={11} />}
-            {STATUS_LABEL[lane.status]}
-          </span>
-        </div>
-        {idle ? (
-          <div className="lt-info-line is-muted">{lane.idleReason ?? '정지'}</div>
-        ) : (
-          <div className={`lt-info-line lt-info-pattern${justChanged ? ' is-changed' : ''}`} title="지금 장입 중인 패턴 · 제품">
-            {justChanged && <IconArrowsExchange size={12} />}
-            <i style={{ background: colorOf(lane.pattern.partNo) }} />
-            <span className="lt-info-code">{lane.pattern.patternCode}</span>
-            <span className="lt-info-name">{lane.pattern.productName}</span>
-          </div>
-        )}
-        <div className="lt-info-line lt-info-count">
-          로 내 <b>{live.length}</b>
-          <span aria-hidden="true">·</span>
-          {idle || !lane.lastMoveAt
-            ? <>배출 <b>{lane.outToday}</b></>
-            : moving
-              ? <span className="lt-moving">이송 중</span>
-              : <>이송 <b>{fmtDuration(now - lane.lastMoveAt)}</b> 전</>}
-        </div>
+    <section className={`lt-row${idle ? ' is-idle' : ''}`} aria-label={`${lane.code} ${idle ? '정지' : '가동'}`}>
+      <div className="lt-name" title={idle ? (lane.idleReason ?? '정지') : `이송 주기 약 ${lane.pitchSec}초`}>
+        <strong>{lane.code}</strong>
+        <span className={`lt-run${idle ? ' is-idle' : ''}`}>{idle ? (lane.idleReason ?? '정지') : '가동'}</span>
       </div>
-
-      <div className="lt-track">
-        {/* 구간 바탕 */}
-        <div className="lt-bands" aria-hidden="true">
-          {STAGES.map((s) => (
-            <span key={s.key} className={`lt-band is-${s.kind}${alarmStage?.key === s.key ? ' is-alarm' : ''}`}>
-              {alarmStage?.key === s.key && (
-                <span className="lt-band-alarm"><IconAlertTriangleFilled size={10} />{lane.alarm.message.replace(/^퀜칭로 \d존 /, '')}</span>
-              )}
-            </span>
+      <div className="lt-sub" aria-hidden="true">
+        <span>온도</span>
+        <span>알람</span>
+        <span>LOT</span>
+      </div>
+      <div className="lt-body">
+        {/* ① 온도 */}
+        <div className="lt-cols lt-line is-temp">
+          {cells.map((c, i) => (
+            <div key={STAGES[i].key} className={cellClass(c)} title={c.title}>
+              {c.empty
+                ? null /* 그 호기에 없는 존은 비워 둔다(머리줄 존 번호로 충분) */
+                : <span className="lt-temp">{c.temp ?? '—'}{typeof c.temp === 'number' && <small>℃</small>}</span>}
+            </div>
           ))}
         </div>
-
-        {/* 벨트 — 이송하는 동안에만 롤러가 돈다 */}
-        <div className={`lt-rail${moving ? ' is-moving' : ''}`} aria-hidden="true" />
-
-        {/* 트레이 — 슬롯 위치(--x)만 바뀌고, 바뀌면 transition으로 미끄러진다 */}
-        {lane.trays.map((t) => {
-          const st = t.leaving ? null : stageOfSlot(t.slot);
-          const cls = [
-            'lt-tray',
-            t.fresh ? 'is-new' : '',
-            t.leaving ? 'is-leaving' : '',
-            selectedLot === t.lotNo ? 'is-selected' : '',
-            t.alarmPass ? 'is-flag' : '',
-          ].filter(Boolean).join(' ');
-          return (
+        {/* ② 구간 알람 — 없으면 비움 */}
+        <div className="lt-cols lt-line is-alarm">
+          {cells.map((c, i) => (
+            <div key={STAGES[i].key} className={cellClass(c)} title={c.title}>
+              {c.active?.length > 0 && (
+                <span className="lt-alarm">{c.active[0]}{c.active.length > 1 && <small> 외 {c.active.length - 1}</small>}</span>
+              )}
+            </div>
+          ))}
+        </div>
+        {/* ③ LOT 위치 — 칸 선은 위 두 줄과 같고, LOT는 받은 칸 가운데에 놓인다 */}
+        <div className="lt-line is-lot">
+          <div className="lt-cols lt-grid" aria-hidden="true">
+            {cells.map((c, i) => <span key={STAGES[i].key} className={cellClass({ gstart: c.gstart })} />)}
+          </div>
+          <div className="lt-track">
+          {lane.trays.map((t) => (
             <button
               key={t.lotNo}
               type="button"
-              className={cls}
-              style={{ '--x': slotCenter(t.slot), '--c': colorOf(t.partNo) }}
+              className={`lt-lot${t.leaving ? ' is-leaving' : ''}${t.fresh ? ' is-new' : ''}${selectedLot === t.lotNo ? ' is-selected' : ''}${t.alarmPass ? ' is-flag' : ''}`}
+              style={{ '--x': (t.slot + 0.5) / SLOT_COUNT }}
               onClick={() => onPick(t, lane)}
-              aria-pressed={selectedLot === t.lotNo}
-              aria-label={`${t.lotNo} ${t.productName}, ${st ? st.name : '배출'}${t.alarmPass ? ', 알람 구간 통과' : ''}`}
-              title={`${t.lotNo} · ${t.partNo} ${t.productName}\n${st ? st.name : '배출'}`}
               tabIndex={t.leaving ? -1 : 0}
+              aria-pressed={selectedLot === t.lotNo}
+              title={`${t.lotNo} · ${t.partNo} ${t.productName}${t.alarmPass ? '\n알람 구간 통과 · 품질 확인' : ''}`}
             >
-              <span className="lt-tray-body">
-                <strong>{t.productName}</strong>
-                <small>{t.seqText.slice(-3)}</small>
-                {t.alarmPass && <span className="lt-tray-flag" aria-hidden="true"><IconAlertTriangleFilled size={9} /></span>}
-              </span>
+              <i aria-hidden="true" />{t.lotNo.slice(-4)}
             </button>
-          );
-        })}
-
-        {idle && (
-          <div className="lt-idle">
-            <IconTool size={15} />
-            <span>{lane.idleReason ?? '정지'} · 설비 정지</span>
+          ))}
           </div>
-        )}
+        </div>
       </div>
     </section>
   );
 }
 
-function LotDetail({ sel, now, color, onClose }) {
+function LotDetail({ sel, now, onClose }) {
   const { tray, lane, gone } = sel;
   const st = gone ? null : stageOfSlot(tray.slot);
   const remainSlots = gone ? 0 : SLOT_COUNT - tray.slot;
@@ -397,7 +441,7 @@ function LotDetail({ sel, now, color, onClose }) {
   const markX = gone ? 1 : slotCenter(tray.slot);
 
   return (
-    <div className="lt-detail" style={{ '--c': color }}>
+    <div className="lt-detail">
       <div className="lt-detail-id">
         <span className="lt-detail-lot">{tray.lotNo}</span>
         <span className="lt-detail-sub">{lane?.code} · {tray.company}</span>
@@ -408,7 +452,7 @@ function LotDetail({ sel, now, color, onClose }) {
       </div>
       <div className="lt-detail-where">
         <span className="lt-detail-stage">{gone ? '배출 완료' : st.name}</span>
-        <div className="lt-mini" style={{ '--stage-cols': STAGE_COLS }} aria-hidden="true">
+        <div className="lt-mini" style={{ '--n': STAGES.length }} aria-hidden="true">
           {STAGES.map((s) => <i key={s.key} className={`is-${s.kind}${st?.key === s.key ? ' is-here' : ''}`} />)}
           <b style={{ left: `${markX * 100}%` }} />
         </div>
@@ -421,7 +465,6 @@ function LotDetail({ sel, now, color, onClose }) {
       </dl>
       {tray.alarmPass && lane?.alarm && (
         <span className="lt-detail-flag">
-          <IconAlertTriangleFilled size={12} />
           알람 구간 통과 · 품질 확인
         </span>
       )}

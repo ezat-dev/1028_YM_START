@@ -6,6 +6,12 @@ import java.util.List;
 public class HardnessCapability {
 
     private HardnessSpec spec;
+    /** 'product' = 호기를 나누지 않고 제품(품번 · 검사 항목)으로 묶음, 'spec' = 규격 하나 */
+    private String scope;
+    /** 묶은 호기 규격들의 하한 · 상한이 서로 다른지(다르면 spec은 값이 가장 많은 쪽) */
+    private Boolean limitsVary;
+    /** 제품으로 묶었을 때 들어간 호기별 규격 */
+    private List<HardnessSpec> groupSpecs;
     private Integer subgroupSize; // n
     private Integer subgroupSizeMin; // 부분군 크기 최소(CHECK SHEET는 행마다 1~5개)
     private Integer subgroupSizeMax; // 부분군 크기 최대
@@ -247,5 +253,29 @@ public class HardnessCapability {
 
     public void setSubgroupSizeMax(Integer subgroupSizeMax) {
         this.subgroupSizeMax = subgroupSizeMax;
+    }
+
+    public String getScope() {
+        return scope;
+    }
+
+    public void setScope(String scope) {
+        this.scope = scope;
+    }
+
+    public Boolean getLimitsVary() {
+        return limitsVary;
+    }
+
+    public void setLimitsVary(Boolean limitsVary) {
+        this.limitsVary = limitsVary;
+    }
+
+    public List<HardnessSpec> getGroupSpecs() {
+        return groupSpecs;
+    }
+
+    public void setGroupSpecs(List<HardnessSpec> groupSpecs) {
+        this.groupSpecs = groupSpecs;
     }
 }

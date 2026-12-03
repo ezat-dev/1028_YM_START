@@ -10,10 +10,13 @@ import org.springframework.stereotype.Repository;
 
 import com.mes.dao.BaseDao;
 import com.mes.domain.base.Auth;
+import com.mes.domain.base.AuthGroup;
+import com.mes.domain.base.Dept;
 import com.mes.domain.base.AuthMenuItem;
 import com.mes.domain.base.Downtime;
 import com.mes.domain.base.DowntimeReason;
 import com.mes.domain.base.Equipment;
+import com.mes.domain.base.EquipmentUnit;
 import com.mes.domain.base.LoginHist;
 import com.mes.domain.base.Pattern;
 import com.mes.domain.base.PatternHist;
@@ -217,6 +220,14 @@ public class BaseDaoImpl implements BaseDao {
     }
 
     @Override
+    public void ensurePatternEquipColumn() {
+        Integer n = sqlSession.selectOne("PatternMapper.countEquipColumn");
+        if (n == null || n == 0) {
+            sqlSession.update("PatternMapper.addEquipColumn");
+        }
+    }
+
+    @Override
     public Pattern selectPatternById(Long patternId) {
         return sqlSession.selectOne("PatternMapper.selectById", patternId);
     }
@@ -288,6 +299,153 @@ public class BaseDaoImpl implements BaseDao {
         p.put("userId", userId);
         p.put("items", items);
         sqlSession.insert("AuthMapper.insertBatch", p);
+    }
+
+    @Override
+    public List<Dept> selectDeptList() {
+        return sqlSession.selectList("DeptMapper.selectList");
+    }
+
+    @Override
+    public Dept selectDeptById(Long deptId) {
+        return sqlSession.selectOne("DeptMapper.selectById", deptId);
+    }
+
+    @Override
+    public Dept selectDeptByName(String deptName) {
+        return sqlSession.selectOne("DeptMapper.selectByName", deptName);
+    }
+
+    @Override
+    public void insertDept(Dept dept) {
+        sqlSession.insert("DeptMapper.insert", dept);
+    }
+
+    @Override
+    public void updateDept(Dept dept) {
+        sqlSession.update("DeptMapper.update", dept);
+    }
+
+    @Override
+    public void renameDeptUsers(String oldName, String newName) {
+        Map<String, Object> p = new HashMap<>();
+        p.put("oldName", oldName);
+        p.put("newName", newName);
+        sqlSession.update("DeptMapper.renameUsers", p);
+    }
+
+    @Override
+    public void deleteDept(Long deptId) {
+        sqlSession.delete("DeptMapper.delete", deptId);
+    }
+
+    @Override
+    public List<EquipmentUnit> selectUnitsByEquip(Long equipId) {
+        return sqlSession.selectList("EquipmentUnitMapper.selectByEquip", equipId);
+    }
+
+    @Override
+    public EquipmentUnit selectUnitById(Long unitId) {
+        return sqlSession.selectOne("EquipmentUnitMapper.selectById", unitId);
+    }
+
+    @Override
+    public EquipmentUnit selectUnitByName(Long equipId, String unitName) {
+        Map<String, Object> p = new HashMap<>();
+        p.put("equipId", equipId);
+        p.put("unitName", unitName);
+        return sqlSession.selectOne("EquipmentUnitMapper.selectByName", p);
+    }
+
+    @Override
+    public int selectUnitMaxSort(Long equipId) {
+        Integer n = sqlSession.selectOne("EquipmentUnitMapper.selectMaxSort", equipId);
+        return n == null ? 0 : n;
+    }
+
+    @Override
+    public void insertUnit(EquipmentUnit unit) {
+        sqlSession.insert("EquipmentUnitMapper.insert", unit);
+    }
+
+    @Override
+    public void updateUnit(EquipmentUnit unit) {
+        sqlSession.update("EquipmentUnitMapper.update", unit);
+    }
+
+    @Override
+    public void deleteUnit(Long unitId) {
+        sqlSession.delete("EquipmentUnitMapper.delete", unitId);
+    }
+
+    @Override
+    public List<AuthGroup> selectAuthGroupList() {
+        return sqlSession.selectList("AuthGroupMapper.selectList");
+    }
+
+    @Override
+    public AuthGroup selectAuthGroupById(Long groupId) {
+        return sqlSession.selectOne("AuthGroupMapper.selectById", groupId);
+    }
+
+    @Override
+    public AuthGroup selectAuthGroupByName(String groupName) {
+        return sqlSession.selectOne("AuthGroupMapper.selectByName", groupName);
+    }
+
+    @Override
+    public void insertAuthGroup(AuthGroup group) {
+        sqlSession.insert("AuthGroupMapper.insert", group);
+    }
+
+    @Override
+    public void updateAuthGroup(AuthGroup group) {
+        sqlSession.update("AuthGroupMapper.update", group);
+    }
+
+    @Override
+    public void deleteAuthGroup(Long groupId) {
+        sqlSession.delete("AuthGroupMapper.delete", groupId);
+    }
+
+    @Override
+    public List<Auth> selectAuthGroupMenus(Long groupId) {
+        return sqlSession.selectList("AuthGroupMapper.selectMenus", groupId);
+    }
+
+    @Override
+    public void deleteAuthGroupMenus(Long groupId) {
+        sqlSession.delete("AuthGroupMapper.deleteMenus", groupId);
+    }
+
+    @Override
+    public void insertAuthGroupMenus(Long groupId, List<AuthMenuItem> items) {
+        if (items == null || items.isEmpty()) {
+            return;
+        }
+        Map<String, Object> p = new HashMap<>();
+        p.put("groupId", groupId);
+        p.put("items", items);
+        sqlSession.insert("AuthGroupMapper.insertMenus", p);
+    }
+
+    @Override
+    public void assignAuthGroupMembers(Long groupId, List<Long> userIds) {
+        if (userIds == null || userIds.isEmpty()) {
+            return;
+        }
+        Map<String, Object> p = new HashMap<>();
+        p.put("groupId", groupId);
+        p.put("userIds", userIds);
+        sqlSession.update("AuthGroupMapper.assignMembers", p);
+    }
+
+    @Override
+    public void removeAuthGroupMember(Long groupId, Long userId) {
+        Map<String, Object> p = new HashMap<>();
+        p.put("groupId", groupId);
+        p.put("userId", userId);
+        sqlSession.update("AuthGroupMapper.removeMember", p);
     }
 
     @Override

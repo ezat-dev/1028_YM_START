@@ -1,0 +1,210 @@
+/* 설비관리 > 설비이력관리 · 수리이력관리 · SPARE 부품관리 — 기준정보와 같은 틀(styles/baseList.css · formSheet.css).
+ * 글씨는 먹색 · 회색만(색 글씨 없음), 글자 뒤 배경 · 칩 · 아이콘 없음. 규칙은 .eqr 아래와 eqa-*(첨부)에만. */
+
+.eqr {
+  --ink: #1d2733;
+  --sub: #4d5966;
+  --faint: #7d8793;
+  --rule: #c7cdd4;
+  --hair: #e8ebef;
+}
+
+/* 표 면 안 — SimpleTable이 남는 높이를 채우게 */
+.eqr .eqr-table {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/* 기간 빠른 선택 · 화면 탭 — 글자 + 고른 것만 2px 먹색 밑줄 */
+.eqr .eqr-quick {
+  display: inline-flex;
+  align-items: center;
+  gap: 14px;
+  margin-right: 4px;
+}
+
+.eqr .eqr-quick button,
+.eqr .eqr-tabs button {
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  font: inherit;
+  font-size: 13px;
+  color: var(--faint);
+  cursor: pointer;
+}
+
+.eqr .eqr-quick button:hover,
+.eqr .eqr-tabs button:hover { color: var(--ink); }
+
+.eqr .eqr-quick button.is-on,
+.eqr .eqr-tabs button.is-on {
+  border-bottom-color: var(--ink);
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.eqr .eqr-quick button:focus-visible,
+.eqr .eqr-tabs button:focus-visible { outline: 2px solid var(--mes-accent); outline-offset: 2px; }
+
+.eqr .eqr-tabs {
+  display: flex;
+  gap: 18px;
+  padding-left: 14px;
+  border-left: 1px solid var(--rule);
+}
+
+.eqr .eqr-tabs button { height: 34px; font-size: 13.5px; }
+
+.eqr .eqr-dates {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--faint);
+}
+
+.eqr .eqr-search { width: 220px; }
+
+/* 표 칸 글씨 */
+.eqr .eqr-no { font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; }
+.eqr .eqr-num { font-variant-numeric: tabular-nums; color: var(--sub); }
+.eqr .eqr-strong { font-weight: 700; color: var(--ink); }
+.eqr .eqr-faint { color: var(--faint); }
+.eqr .eqr-ell { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.eqr .eqr-title { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.eqr .eqr-title .eqr-ell { min-width: 0; }
+.eqr .eqr-sub { color: var(--sub); }
+.eqr .eqr-kind small { margin-left: 6px; font-size: 12px; color: var(--faint); }
+
+/* 상태 — 색 없이 굵기만: 주의가 필요한 것(재수리필요 · 보류 · 재고없음 · 부족)은 굵은 먹색, 나머지는 보통 */
+.eqr .eqr-st { font-size: 12.5px; color: var(--sub); white-space: nowrap; }
+.eqr .eqr-st.is-strong { font-weight: 700; color: var(--ink); }
+.eqr .eqr-st.is-faint { color: var(--faint); }
+
+/* 행 안 글자 버튼(입고 · 사용 · 삭제) */
+.eqr .eqr-row-acts { display: inline-flex; gap: 12px; }
+.eqr .eqr-row-act {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--sub);
+  cursor: pointer;
+}
+.eqr .eqr-row-act:hover:not(:disabled) { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
+.eqr .eqr-row-act:disabled { color: #b4bcc5; cursor: not-allowed; }
+
+/* ── 팝업 ── */
+.mes-modal.eqr-modal { width: min(920px, calc(100vw - 32px)); max-width: 920px; }
+.mes-modal.eqr-modal.is-wide { width: min(1040px, calc(100vw - 32px)); max-width: 1040px; }
+.mes-modal.eqr-modal.is-small { width: min(640px, calc(100vw - 32px)); max-width: 640px; }
+
+.eqr-modal .eqr-footer-left { margin-right: auto; }
+
+/* 보기 전용 칸 — 여러 줄 글(작업 내용 · 원인 · 조치) */
+.eqr-modal .eqr-pre {
+  margin: 0;
+  padding: 4px 0;
+  white-space: pre-wrap;
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: var(--ink);
+}
+
+.eqr-modal .fs-sheet td.eqr-top { vertical-align: top; padding-top: 12px; }
+.eqr-modal .fs-sheet th.eqr-top { vertical-align: top; padding-top: 14px; }
+
+/* 시각 칸 + '지금' 글자 버튼 */
+.eqr-modal .eqr-dt { display: flex; align-items: center; gap: 10px; }
+.eqr-modal .eqr-dt input { flex: 1; min-width: 0; }
+
+/* 교체 부품 줄 */
+.eqr-modal .eqr-parts { display: flex; flex-direction: column; gap: 6px; padding: 4px 0; }
+.eqr-modal .eqr-part { display: grid; grid-template-columns: 22px minmax(0, 1.4fr) minmax(0, 1fr) 84px 36px; gap: 8px; align-items: center; }
+.eqr-modal .eqr-part > span { font-size: 12px; color: var(--faint); text-align: right; font-variant-numeric: tabular-nums; }
+.eqr-modal .eqr-part-head > span { text-align: left; font-weight: 600; }
+.eqr-modal .eqr-part-head > span:first-child { text-align: right; }
+
+/* 보기 전용 부품 표 */
+.eqr-modal .eqr-parts-view { width: 100%; border-collapse: collapse; font-size: 13px; }
+.eqr-modal .eqr-parts-view th,
+.eqr-modal .eqr-parts-view td { height: 30px; padding: 0 8px 0 0; border-bottom: 1px solid var(--hair); text-align: left; }
+.eqr-modal .eqr-parts-view th { font-size: 12px; font-weight: 600; color: var(--faint); }
+.eqr-modal .eqr-parts-view tr:last-child td { border-bottom: 0; }
+.eqr-modal .eqr-parts-view .is-num { text-align: right; font-variant-numeric: tabular-nums; }
+
+.eqr-modal .eqr-linked {
+  margin: 0 0 10px;
+  font-size: 13px;
+  color: var(--sub);
+}
+.eqr-modal .eqr-linked a { margin-left: 8px; font-weight: 600; color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
+
+.eqr-modal .eqr-loading { padding: 40px 0; text-align: center; font-size: 13px; color: var(--faint); }
+
+/* ── 첨부(공통 eqa-*) — 설비이력 · 수리이력 팝업 ── */
+.eqa { padding: 4px 0; border-radius: 4px; }
+.eqa.is-drag { outline: 1px solid var(--rule, #c7cdd4); outline-offset: 4px; }
+.eqa-bar { display: flex; align-items: center; gap: 12px; }
+.eqa-pick.mes-btn { height: 30px; padding: 0 12px; font-size: 12.5px; }
+.eqa-hint { font-size: 12px; color: #7d8793; font-variant-numeric: tabular-nums; }
+
+.eqa-files,
+.eqa-view { margin: 6px 0 0; padding: 0; list-style: none; }
+.eqa-files li,
+.eqa-view li {
+  display: grid;
+  align-items: center;
+  gap: 12px;
+  min-height: 32px;
+  border-bottom: 1px solid #e8ebef;
+  font-size: 13px;
+}
+.eqa-files li { grid-template-columns: minmax(0, 1fr) auto 40px; }
+.eqa-view li { grid-template-columns: 44px minmax(0, 1fr) auto auto; padding: 4px 0; }
+.eqa-files li:last-child,
+.eqa-view li:last-child { border-bottom: 0; }
+
+.eqa-name { overflow: hidden; color: #1d2733; text-overflow: ellipsis; white-space: nowrap; text-decoration: none; }
+a.eqa-name:hover { text-decoration: underline; text-underline-offset: 3px; }
+.eqa-name em { font-style: normal; color: #7d8793; }
+.eqa-meta { font-size: 12px; color: #7d8793; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.eqa-files li.is-removed .eqa-name { color: #9aa3ad; text-decoration: line-through; }
+
+.eqa-act { padding: 0; border: 0; background: none; font: inherit; font-size: 12.5px; font-weight: 600; color: #4d5966; cursor: pointer; text-align: right; }
+.eqa-act:hover { color: #1d2733; text-decoration: underline; text-underline-offset: 3px; }
+
+.eqa-thumb { display: grid; place-items: center; width: 44px; height: 34px; overflow: hidden; border: 1px solid #e8ebef; border-radius: 3px; text-decoration: none; }
+.eqa-thumb img { width: 100%; height: 100%; object-fit: cover; }
+.eqa-ext { font-size: 10.5px; font-weight: 700; color: #7d8793; letter-spacing: .02em; }
+
+.eqa-links { display: inline-flex; gap: 12px; white-space: nowrap; }
+.eqa-links a { font-size: 12.5px; font-weight: 600; color: #4d5966; text-decoration: none; }
+.eqa-links a:hover { color: #1d2733; text-decoration: underline; text-underline-offset: 3px; }
+
+.eqa-empty { margin: 0; padding: 6px 0; font-size: 13px; color: #7d8793; }
+.eqa-clip { flex-shrink: 0; font-size: 12px; color: #7d8793; white-space: nowrap; }
+
+@media (max-width: 1280px) {
+  .eqr .eqr-search { width: 170px; }
+  .eqr .eqr-quick { gap: 10px; }
+}
+
+/* 낮은 화면(1366×768 등) — 수리 등록처럼 줄이 많은 팝업도 안쪽 스크롤 없이 들어가게 여백을 줄인다 */
+@media (max-height: 820px) {
+  .mes-modal.eqr-modal { padding-top: 14px; padding-bottom: 14px; }
+  .eqr-modal .mes-modal-header { margin-bottom: 10px; padding-bottom: 8px; }
+  .eqr-modal .mes-modal-footer { margin-top: 10px; padding-top: 10px; }
+  .eqr-modal .fs-sheet textarea { min-height: 40px; }
+}
+
+/* 입출고 이력 — 체크박스 칸(40px)만큼 왼쪽을 띄워 No 위치를 재고 현황 · 설비이력관리와 맞춘다 */
+.eqr-table.is-nocheck .stbl-header-row,
+.eqr-table.is-nocheck .stbl-row { padding-left: 40px; }

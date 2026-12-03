@@ -1,8 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import * as XLSX from 'xlsx';
-import {
-  IconBox, IconPlus, IconTrash, IconFileSpreadsheet, IconArrowsExchange, IconPackageImport, IconPackageExport,
-} from '@tabler/icons-react';
 import SimpleTable from '../../components/ui/SimpleTable';
 import Modal from '../../components/ui/Modal';
 import Toast from '../../components/ui/Toast';
@@ -13,7 +10,9 @@ import {
   getList, getEquipNames, createPart, updatePart, deleteParts,
   getHistory, createHistory, deleteHistory,
 } from '../../api/equipment/sparePartApi';
-import './SparePartPage.css';
+import '../../styles/baseList.css';
+import '../../styles/formSheet.css';
+import './equipRecords.css';
 
 const REPLACE_TYPES = ['상시', '정기'];
 const BUY_CYCLES = ['월', '반기', '년', '수시'];
@@ -38,31 +37,20 @@ function formatDateTime(v) {
 }
 
 function MetaText({ value }) {
-  return value ? <span className="spr-meta-text" title={value}>{value}</span> : <span className="spr-empty">-</span>;
+  return value ? <span className="eqr-ell eqr-sub" title={value}>{value}</span> : <span className="eqr-faint">-</span>;
 }
 
+// 재고 상태 — 색 없이: 재고없음 · 부족은 굵은 먹색, 정상은 옅게
 function StatusTag({ value }) {
-  const cls = value === '정상' ? 'ok' : value === '부족' ? 'warn' : 'danger';
-  return (
-    <span className="spr-status-tag">
-      <span className={`spr-status-dot ${cls}`} />
-      {value}
-    </span>
-  );
+  return <span className={`eqr-st${value === '정상' ? ' is-faint' : ' is-strong'}`}>{value}</span>;
 }
 
 function StockValue({ value, unit, status }) {
-  const cls = status === '부족' ? 'warn' : status === '재고없음' ? 'danger' : 'ok';
-  return <span className={`spr-stock-value ${cls}`}>{value}{unit}</span>;
+  return <span className={status === '정상' ? 'eqr-num' : 'eqr-strong'}>{value}{unit}</span>;
 }
 
 function TypeTag({ value }) {
-  return (
-    <span className="spr-type-tag">
-      <span className={`spr-type-dot ${value === 'OUT' ? 'out' : 'in'}`} />
-      {value === 'OUT' ? '사용' : '입고'}
-    </span>
-  );
+  return <span className="eqr-st">{value === 'OUT' ? '사용' : '입고'}</span>;
 }
 
 export default function SparePartPage() {
@@ -290,36 +278,33 @@ export default function SparePartPage() {
 
   const partColumns = useMemo(() => [
     { key: 'no', title: 'No', width: 46, align: 'center', render: (r, idx) => idx + 1 },
-    { key: 'partName', title: '품명', width: 150, sortValue: (r) => r.partName, render: (r) => <span className="spr-part-name">{r.partName}</span> },
+    { key: 'partName', title: '품명', width: 150, sortValue: (r) => r.partName, render: (r) => <span className="eqr-strong">{r.partName}</span> },
     { key: 'equipName', title: '적용설비', width: 100, sortValue: (r) => r.equipName, render: (r) => <MetaText value={r.equipName} /> },
     { key: 'standard', title: '규격', width: 120, render: (r) => <MetaText value={r.standard} /> },
     { key: 'currentStock', title: '현재고', width: 90, align: 'right', render: (r) => <StockValue value={r.currentStock} unit={r.unit} status={r.stockStatus} /> },
-    { key: 'safeStock', title: '안전재고', width: 108, align: 'right', render: (r) => <span className="spr-num">{r.safeStock}{r.unit}</span> },
-    // 왼쪽의 안전재고(오른쪽 정렬 숫자)와 붙어 보이지 않게 제목·값을 같이 들여 쓴다
-    { key: 'stockStatus', title: <span className="spr-status-indent">재고상태</span>, width: 108, render: (r) => <span className="spr-status-indent"><StatusTag value={r.stockStatus} /></span> },
+    { key: 'safeStock', title: '안전재고', width: 96, align: 'right', render: (r) => <span className="eqr-num">{r.safeStock}{r.unit}</span> },
+    { key: 'stockStatus', title: '재고상태', width: 96, align: 'center', render: (r) => <StatusTag value={r.stockStatus} /> },
     { key: 'storageLocation', title: '보관위치', width: 92, render: (r) => <MetaText value={r.storageLocation} /> },
     { key: 'regUserName', title: '등록자', width: 90, align: 'center', render: (r) => <MetaText value={r.regUserName} /> },
     { key: 'remark', title: '비고', width: 200, render: (r) => <MetaText value={r.remark} /> },
     {
-      key: 'inout', title: '입고 / 사용', width: 136, align: 'center', fixed: true,
+      key: 'inout', title: '입고 · 사용', width: 110, align: 'center', fixed: true,
       render: (r) => (permission.canCreate ? (
         // 더블클릭(부품 수정)이 같이 열리지 않게 막는다
-        <span className="spr-row-btns" onDoubleClick={(e) => e.stopPropagation()}>
-          <button type="button" className="spr-row-btn is-in" onClick={() => openRowHistoryForm(r, 'IN')} aria-label={`${r.partName} 입고 등록`}>
-            <IconPackageImport size={13} />입고
-          </button>
+        <span className="eqr-row-acts" onDoubleClick={(e) => e.stopPropagation()}>
+          <button type="button" className="eqr-row-act" onClick={() => openRowHistoryForm(r, 'IN')} aria-label={`${r.partName} 입고 등록`}>입고</button>
           <button
             type="button"
-            className="spr-row-btn is-out"
+            className="eqr-row-act"
             onClick={() => openRowHistoryForm(r, 'OUT')}
             disabled={Number(r.currentStock) <= 0}
             title={Number(r.currentStock) <= 0 ? '재고가 없습니다' : undefined}
             aria-label={`${r.partName} 사용 등록`}
           >
-            <IconPackageExport size={13} />사용
+            사용
           </button>
         </span>
-      ) : <span className="spr-empty">-</span>),
+      ) : <span className="eqr-faint">-</span>),
     },
   ], [permission.canCreate, openRowHistoryForm]);
 
@@ -327,104 +312,97 @@ export default function SparePartPage() {
     { key: 'no', title: 'No', width: 46, align: 'center', render: (r, idx) => idx + 1 },
     { key: 'regDt', title: '일시', width: 150, align: 'center', sortValue: (r) => r.regDt, render: (r) => <MetaText value={formatDateTime(r.regDt)} /> },
     { key: 'type', title: '구분', width: 90, align: 'center', render: (r) => <TypeTag value={r.type} /> },
-    { key: 'partName', title: '품명', width: 150, render: (r) => <span className="spr-part-name">{r.partName}</span> },
-    { key: 'qty', title: '수량', width: 90, align: 'right', render: (r) => <span className="spr-num">{r.type === 'OUT' ? '-' : '+'}{r.qty}</span> },
+    { key: 'partName', title: '품명', width: 150, render: (r) => <span className="eqr-strong">{r.partName}</span> },
+    { key: 'qty', title: '수량', width: 90, align: 'right', render: (r) => <span className="eqr-num">{r.type === 'OUT' ? '-' : '+'}{r.qty}</span> },
     { key: 'workDesc', title: '작업내용', width: 220, render: (r) => <MetaText value={r.workDesc} /> },
     {
-      key: 'manage', title: '관리', width: 90,
+      key: 'manage', title: '관리', width: 80,
       align: 'center',
-      render: () => permission.canDelete ? <span className="spr-hist-delete">삭제</span> : <span className="spr-empty">-</span>,
+      render: () => (permission.canDelete ? <span className="eqr-row-act">삭제</span> : <span className="eqr-faint">-</span>),
       onCellClick: permission.canDelete ? (r) => handleDeleteHistory(r) : undefined,
     },
   ], [permission.canDelete, handleDeleteHistory]);
 
+  // 버튼 묶음 — 두 탭의 조회 줄 맨 오른쪽에 같은 버튼을 둔다
+  const actionBtns = (
+  <div className="bl-actions bl-bar-actions">
+    <button type="button" className="mes-btn mes-btn-secondary" onClick={tab === 'stock' ? handleExportPartsExcel : handleExportHistoryExcel}>엑셀</button>
+    {tab === 'stock' && permission.canDelete && (
+      <button type="button" className="mes-btn mes-btn-secondary" onClick={handleDeleteSelectedParts}>선택 삭제</button>
+    )}
+    <button type="button" className="mes-btn mes-btn-secondary" disabled={!permission.canCreate} onClick={openHistoryForm}>입고 · 사용 등록</button>
+    <button
+      type="button"
+      className="mes-btn mes-btn-primary"
+      disabled={!permission.canCreate}
+      title={!permission.canCreate ? '등록 권한이 없습니다' : undefined}
+      onClick={openCreatePart}
+    >
+      부품 추가
+    </button>
+  </div>
+  );
+
   return (
-    <div className="mes-page spr-page mes-page-fill">
-      <div className="spr-header-card">
-        <div className="spr-header-top">
-          <div className="mes-page-heading">
-            <div className="mes-page-icon spr-page-icon">
-              <IconBox size={20} />
-            </div>
-            <div>
-              <h2 className="mes-page-title">SPARE 부품관리</h2>
-              <p className="mes-page-desc">설비별 스페어부품 재고를 관리하고 입고·사용 이력을 기록합니다.</p>
-            </div>
-          </div>
-          <div className="spr-header-actions">
-            <button type="button" className="mes-btn mes-btn-secondary" disabled={!permission.canCreate} onClick={openHistoryForm}>
-              <IconArrowsExchange size={15} /> 입고/사용 등록
-            </button>
-            <button
-              type="button"
-              className="mes-btn mes-btn-primary"
-              disabled={!permission.canCreate}
-              title={!permission.canCreate ? '등록 권한이 없습니다' : undefined}
-              onClick={openCreatePart}
-            >
-              <IconPlus size={15} /> 부품 추가
-            </button>
-          </div>
+    <div className="mes-page bl-page eqr mes-page-fill">
+      <header className="bl-top">
+        <h2 className="mes-page-title">SPARE 부품관리</h2>
+        <nav className="eqr-tabs" role="tablist" aria-label="보기 전환">
+          <button type="button" role="tab" aria-selected={tab === 'stock'} className={tab === 'stock' ? 'is-on' : ''} onClick={() => setTab('stock')}>재고 현황</button>
+          <button type="button" role="tab" aria-selected={tab === 'history'} className={tab === 'history' ? 'is-on' : ''} onClick={() => setTab('history')}>입출고 이력</button>
+        </nav>
+        <div className="bl-count">
+          {tab === 'stock' ? (
+            <>
+              <span><b>{parts.length}</b>건</span>
+              {parts.some((p) => p.stockStatus !== '정상') && (
+                <span>부족 · 재고없음 <b>{parts.filter((p) => p.stockStatus !== '정상').length}</b></span>
+              )}
+            </>
+          ) : <span><b>{history.length}</b>건</span>}
         </div>
+      </header>
 
-        <div className="spr-header-sep" />
-
-        <div className="spr-tabs">
-          <button type="button" className={`spr-tab${tab === 'stock' ? ' active' : ''}`} onClick={() => setTab('stock')}>재고 현황</button>
-          <button type="button" className={`spr-tab${tab === 'history' ? ' active' : ''}`} onClick={() => setTab('history')}>입출고 이력</button>
+      {tab === 'stock' ? (
+        <div className="bl-bar">
+          <select className="mes-field-inline" value={equipSel} onChange={(e) => setEquipSel(e.target.value)} aria-label="적용설비">
+            <option value="">전체 설비</option>
+            {equipOptions.map((eq) => <option key={eq} value={eq}>{eq}</option>)}
+          </select>
+          <input
+            className="mes-field-inline eqr-search"
+            placeholder="품명"
+            value={keywordSel}
+            onChange={(e) => setKeywordSel(e.target.value)}
+            onKeyDown={(e) => { if (e.key === 'Enter') handleSearchParts(); }}
+          />
+          <button type="button" className="mes-btn mes-btn-secondary" onClick={handleSearchParts}>조회</button>
+          {actionBtns}
         </div>
-
-        {tab === 'stock' ? (
-          <div className="spr-header-controls">
-            <select className="mes-field-inline" value={equipSel} onChange={(e) => setEquipSel(e.target.value)}>
-              <option value="">전체 설비</option>
-              {equipOptions.map((eq) => <option key={eq} value={eq}>{eq}</option>)}
-            </select>
-            <input
-              className="mes-field-inline"
-              placeholder="품명 검색"
-              value={keywordSel}
-              onChange={(e) => setKeywordSel(e.target.value)}
-              onKeyDown={(e) => { if (e.key === 'Enter') handleSearchParts(); }}
-            />
-            <button type="button" className="mes-btn mes-btn-secondary" onClick={handleSearchParts}>조회</button>
-            <span className="spr-doc-count">총 {parts.length}건</span>
-            <div className="spr-header-spacer" />
-            {permission.canDelete && (
-              <button type="button" className="mes-btn mes-btn-danger" onClick={handleDeleteSelectedParts}>
-                <IconTrash size={15} /> 선택 삭제
-              </button>
-            )}
-            <button type="button" className="mes-btn mes-btn-secondary" onClick={handleExportPartsExcel}>
-              <IconFileSpreadsheet size={15} /> 엑셀
-            </button>
+      ) : (
+        <div className="bl-bar">
+          <select className="mes-field-inline" value={partSel} onChange={(e) => setPartSel(e.target.value)} aria-label="부품">
+            <option value="">전체 부품</option>
+            {parts.map((p) => <option key={p.id} value={p.id}>{p.partName} ({p.equipName})</option>)}
+          </select>
+          <select className="mes-field-inline" value={typeSel} onChange={(e) => setTypeSel(e.target.value)} aria-label="구분">
+            <option value="">입고 + 사용</option>
+            <option value="IN">입고</option>
+            <option value="OUT">사용</option>
+          </select>
+          <div className="eqr-dates">
+            <input type="date" className="mes-field-inline" value={fromSel} onChange={(e) => setFromSel(e.target.value)} aria-label="시작일" />
+            <span aria-hidden="true">~</span>
+            <input type="date" className="mes-field-inline" value={toSel} onChange={(e) => setToSel(e.target.value)} aria-label="종료일" />
           </div>
-        ) : (
-          <div className="spr-header-controls">
-            <select className="mes-field-inline" value={partSel} onChange={(e) => setPartSel(e.target.value)}>
-              <option value="">전체 부품</option>
-              {parts.map((p) => <option key={p.id} value={p.id}>{p.partName} ({p.equipName})</option>)}
-            </select>
-            <select className="mes-field-inline" value={typeSel} onChange={(e) => setTypeSel(e.target.value)}>
-              <option value="">전체 구분</option>
-              <option value="IN">입고</option>
-              <option value="OUT">사용</option>
-            </select>
-            <input type="date" className="mes-field-inline" value={fromSel} onChange={(e) => setFromSel(e.target.value)} />
-            <span>~</span>
-            <input type="date" className="mes-field-inline" value={toSel} onChange={(e) => setToSel(e.target.value)} />
-            <button type="button" className="mes-btn mes-btn-secondary" onClick={handleSearchHistory}>조회</button>
-            <span className="spr-doc-count">총 {history.length}건</span>
-            <div className="spr-header-spacer" />
-            <button type="button" className="mes-btn mes-btn-secondary" onClick={handleExportHistoryExcel}>
-              <IconFileSpreadsheet size={15} /> 엑셀
-            </button>
-          </div>
-        )}
-      </div>
+          <button type="button" className="mes-btn mes-btn-secondary" onClick={handleSearchHistory}>조회</button>
+          {actionBtns}
+        </div>
+      )}
 
-      <div className="mes-card mes-card-fill spr-table-card">
-        <div className="spr-table-wrap">
+      <div className="mes-card mes-card-fill bl-sheet">
+        {/* 입출고 이력은 체크박스 칸이 없어 No가 왼쪽 끝에 붙는다 — 체크박스 폭만큼 띄워 다른 설비 화면과 No 위치를 맞춘다 */}
+        <div className={`eqr-table${tab === 'stock' ? '' : ' is-nocheck'}`}>
           {tab === 'stock' ? (
             <SimpleTable
               data={parts}
@@ -450,66 +428,82 @@ export default function SparePartPage() {
       </div>
 
       {formOpen && (
-        <Modal title={editing ? 'SPARE 부품 수정' : 'SPARE 부품 등록'} onClose={() => setFormOpen(false)} large>
-          <form onSubmit={handleSubmitPart}>
-            <div className="mes-form-grid">
-              <div className="mes-field">
-                <label>품명 *</label>
-                <input value={form.partName} onChange={(e) => setForm({ ...form, partName: e.target.value })} placeholder="예) 열전대 센서" />
-              </div>
-              <div className="mes-field">
-                <label>적용설비 *</label>
-                <input value={form.equipName} onChange={(e) => setForm({ ...form, equipName: e.target.value })} placeholder="예) 연속열처리로" />
-              </div>
-              <div className="mes-field">
-                <label>규격</label>
-                <input value={form.standard} onChange={(e) => setForm({ ...form, standard: e.target.value })} />
-              </div>
-              <div className="mes-field">
-                <label>제작업체</label>
-                <input value={form.maker} onChange={(e) => setForm({ ...form, maker: e.target.value })} />
-              </div>
-              <div className="mes-field">
-                <label>단위</label>
-                <input value={form.unit} onChange={(e) => setForm({ ...form, unit: e.target.value })} />
-              </div>
-              <div className="mes-field">
-                <label>안전재고</label>
-                <input type="number" min="0" value={form.safeStock} onChange={(e) => setForm({ ...form, safeStock: e.target.value })} />
-              </div>
-              <div className="mes-field">
-                <label>교체유형</label>
-                <select value={form.replaceType} onChange={(e) => setForm({ ...form, replaceType: e.target.value })}>
-                  {REPLACE_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
-                </select>
-              </div>
-              <div className="mes-field">
-                <label>구매주기</label>
-                <select value={form.buyCycle} onChange={(e) => setForm({ ...form, buyCycle: e.target.value })}>
-                  {BUY_CYCLES.map((c) => <option key={c} value={c}>{c}</option>)}
-                </select>
-              </div>
-              <div className="mes-field">
-                <label>보관위치</label>
-                <input value={form.storageLocation} onChange={(e) => setForm({ ...form, storageLocation: e.target.value })} />
-              </div>
-              <div className="mes-field">
-                <label>랙번호</label>
-                <input value={form.rackNo} onChange={(e) => setForm({ ...form, rackNo: e.target.value })} />
-              </div>
-              {!editing && (
-                <div className="mes-field">
-                  <label>초기 재고 수량</label>
-                  <input type="number" min="0" value={initialQty} onChange={(e) => setInitialQty(e.target.value)} placeholder="있으면 자동으로 최초 입고 처리" />
-                </div>
-              )}
-              <div className="mes-field mes-field-full">
-                <label>비고</label>
-                <textarea rows={2} value={form.remark} onChange={(e) => setForm({ ...form, remark: e.target.value })} />
-              </div>
-            </div>
-            {formError && <div className="mes-error" style={{ marginTop: 4 }}>{formError}</div>}
+        <Modal title={editing ? `SPARE 부품 수정 — ${editing.partName}` : 'SPARE 부품 등록'} onClose={() => setFormOpen(false)} large className="eqr-modal">
+          <form onSubmit={handleSubmitPart} className="fs-form">
+            <table className="fs-sheet">
+              <colgroup><col className="fs-th" /><col /><col className="fs-th" /><col /></colgroup>
+              <tbody>
+                <tr>
+                  <th><label htmlFor="sp-name">품명<em>*</em></label></th>
+                  <td><input id="sp-name" value={form.partName} onChange={(e) => setForm({ ...form, partName: e.target.value })} placeholder="예) 열전대 센서" /></td>
+                  <th><label htmlFor="sp-equip">적용설비<em>*</em></label></th>
+                  <td>
+                    <input id="sp-equip" list="sp-equips" value={form.equipName} onChange={(e) => setForm({ ...form, equipName: e.target.value })} placeholder="예) 연속열처리로" />
+                    <datalist id="sp-equips">{equipOptions.map((eq) => <option key={eq} value={eq} />)}</datalist>
+                  </td>
+                </tr>
+                <tr>
+                  <th><label htmlFor="sp-std">규격</label></th>
+                  <td><input id="sp-std" value={form.standard} onChange={(e) => setForm({ ...form, standard: e.target.value })} /></td>
+                  <th><label htmlFor="sp-maker">제작업체</label></th>
+                  <td><input id="sp-maker" value={form.maker} onChange={(e) => setForm({ ...form, maker: e.target.value })} /></td>
+                </tr>
+                <tr>
+                  <th><label htmlFor="sp-unit">단위</label></th>
+                  <td><input id="sp-unit" value={form.unit} onChange={(e) => setForm({ ...form, unit: e.target.value })} /></td>
+                  <th><label htmlFor="sp-safe">안전재고</label></th>
+                  <td>
+                    <div className="fs-unit">
+                      <input id="sp-safe" type="number" min="0" value={form.safeStock} onChange={(e) => setForm({ ...form, safeStock: e.target.value })} />
+                      <span>{form.unit}</span>
+                    </div>
+                  </td>
+                </tr>
+                <tr>
+                  <th><label htmlFor="sp-replace">교체유형</label></th>
+                  <td>
+                    <select id="sp-replace" value={form.replaceType} onChange={(e) => setForm({ ...form, replaceType: e.target.value })}>
+                      {REPLACE_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
+                    </select>
+                  </td>
+                  <th><label htmlFor="sp-cycle">구매주기</label></th>
+                  <td>
+                    <select id="sp-cycle" value={form.buyCycle} onChange={(e) => setForm({ ...form, buyCycle: e.target.value })}>
+                      {BUY_CYCLES.map((c) => <option key={c} value={c}>{c}</option>)}
+                    </select>
+                  </td>
+                </tr>
+                <tr>
+                  <th><label htmlFor="sp-loc">보관위치</label></th>
+                  <td><input id="sp-loc" value={form.storageLocation} onChange={(e) => setForm({ ...form, storageLocation: e.target.value })} /></td>
+                  <th><label htmlFor="sp-rack">랙번호</label></th>
+                  <td><input id="sp-rack" value={form.rackNo} onChange={(e) => setForm({ ...form, rackNo: e.target.value })} /></td>
+                </tr>
+                <tr>
+                  {!editing ? (
+                    <>
+                      <th><label htmlFor="sp-init">초기 재고</label></th>
+                      <td>
+                        <div className="fs-unit">
+                          <input id="sp-init" type="number" min="0" value={initialQty} onChange={(e) => setInitialQty(e.target.value)} placeholder="없으면 비움" />
+                          <span>{form.unit}</span>
+                        </div>
+                      </td>
+                    </>
+                  ) : (
+                    <>
+                      <th>현재고</th>
+                      <td className="fs-ro">{editing.currentStock}{editing.unit} <span className="fs-faint">· 입고 · 사용으로만 바뀝니다</span></td>
+                    </>
+                  )}
+                  <th><label htmlFor="sp-remark">비고</label></th>
+                  <td><input id="sp-remark" value={form.remark} maxLength={300} onChange={(e) => setForm({ ...form, remark: e.target.value })} /></td>
+                </tr>
+              </tbody>
+            </table>
+            {formError && <div className="mes-error">{formError}</div>}
             <div className="mes-modal-footer">
+              {!editing && <span className="fs-foot-note">초기 재고를 넣으면 저장할 때 최초 입고로 기록됩니다.</span>}
               <button type="button" className="mes-btn mes-btn-secondary" onClick={() => setFormOpen(false)}>취소</button>
               <button type="submit" className="mes-btn mes-btn-primary" disabled={saving}>{saving ? '저장 중...' : '저장'}</button>
             </div>
@@ -518,33 +512,40 @@ export default function SparePartPage() {
       )}
 
       {historyFormOpen && (
-        <Modal title={historyForm.type === 'OUT' ? '사용 등록' : '입고 등록'} onClose={() => setHistoryFormOpen(false)}>
-          <form onSubmit={handleSubmitHistory}>
-            <div className="mes-form-grid">
-              <div className="mes-field mes-field-full">
-                <label>부품 *</label>
-                <select value={historyForm.sparePartId} onChange={(e) => setHistoryForm({ ...historyForm, sparePartId: e.target.value })}>
-                  <option value="">선택하세요</option>
-                  {parts.map((p) => <option key={p.id} value={p.id}>{p.partName} ({p.equipName}) — 현재고 {p.currentStock}{p.unit}</option>)}
-                </select>
-              </div>
-              <div className="mes-field">
-                <label>구분 *</label>
-                <select value={historyForm.type} onChange={(e) => setHistoryForm({ ...historyForm, type: e.target.value })}>
-                  <option value="IN">입고</option>
-                  <option value="OUT">사용</option>
-                </select>
-              </div>
-              <div className="mes-field">
-                <label>수량 *</label>
-                <input type="number" min="1" value={historyForm.qty} onChange={(e) => setHistoryForm({ ...historyForm, qty: e.target.value })} />
-              </div>
-              <div className="mes-field mes-field-full">
-                <label>작업내용</label>
-                <textarea rows={2} value={historyForm.workDesc} onChange={(e) => setHistoryForm({ ...historyForm, workDesc: e.target.value })} placeholder="예) 정기 교체 작업" />
-              </div>
-            </div>
-            {historyFormError && <div className="mes-error" style={{ marginTop: 4 }}>{historyFormError}</div>}
+        <Modal title={historyForm.type === 'OUT' ? '사용 등록' : '입고 등록'} onClose={() => setHistoryFormOpen(false)} className="eqr-modal is-small">
+          <form onSubmit={handleSubmitHistory} className="fs-form">
+            <table className="fs-sheet">
+              <colgroup><col className="fs-th" /><col /></colgroup>
+              <tbody>
+                <tr>
+                  <th><label htmlFor="sh-part">부품<em>*</em></label></th>
+                  <td>
+                    <select id="sh-part" value={historyForm.sparePartId} onChange={(e) => setHistoryForm({ ...historyForm, sparePartId: e.target.value })}>
+                      <option value="">선택</option>
+                      {parts.map((p) => <option key={p.id} value={p.id}>{p.partName} ({p.equipName}) — 현재고 {p.currentStock}{p.unit}</option>)}
+                    </select>
+                  </td>
+                </tr>
+                <tr>
+                  <th><label htmlFor="sh-type">구분<em>*</em></label></th>
+                  <td>
+                    <select id="sh-type" value={historyForm.type} onChange={(e) => setHistoryForm({ ...historyForm, type: e.target.value })}>
+                      <option value="IN">입고</option>
+                      <option value="OUT">사용</option>
+                    </select>
+                  </td>
+                </tr>
+                <tr>
+                  <th><label htmlFor="sh-qty">수량<em>*</em></label></th>
+                  <td><input id="sh-qty" type="number" min="1" value={historyForm.qty} onChange={(e) => setHistoryForm({ ...historyForm, qty: e.target.value })} /></td>
+                </tr>
+                <tr>
+                  <th><label htmlFor="sh-desc">작업내용</label></th>
+                  <td><input id="sh-desc" value={historyForm.workDesc} onChange={(e) => setHistoryForm({ ...historyForm, workDesc: e.target.value })} placeholder="예) 정기 교체 작업" /></td>
+                </tr>
+              </tbody>
+            </table>
+            {historyFormError && <div className="mes-error">{historyFormError}</div>}
             <div className="mes-modal-footer">
               <button type="button" className="mes-btn mes-btn-secondary" onClick={() => setHistoryFormOpen(false)}>취소</button>
               <button type="submit" className="mes-btn mes-btn-primary" disabled={historySaving}>{historySaving ? '저장 중...' : '저장'}</button>

@@ -17,6 +17,7 @@ import java.util.UUID;
 import java.util.function.Function;
 
 import org.springframework.beans.factory.annotation.Value;
+import jakarta.annotation.PostConstruct;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -28,14 +29,18 @@ import com.mes.common.response.PageResponse;
 import com.mes.common.util.Paging;
 import com.mes.dao.BaseDao;
 import com.mes.domain.base.Auth;
+import com.mes.domain.base.AuthGroup;
+import com.mes.domain.base.Dept;
 import com.mes.domain.base.AuthMenuItem;
 import com.mes.domain.base.Downtime;
 import com.mes.domain.base.DowntimeReason;
 import com.mes.domain.base.DowntimeRequest;
 import com.mes.domain.base.Equipment;
+import com.mes.domain.base.EquipmentUnit;
 import com.mes.domain.base.LoginHist;
 import com.mes.domain.base.LoginRequest;
 import com.mes.domain.base.Pattern;
+import com.mes.domain.base.PatternBulk;
 import com.mes.domain.base.PatternHist;
 import com.mes.domain.base.Product;
 import com.mes.domain.base.ProductImage;
@@ -76,6 +81,16 @@ public class BaseServiceImpl implements BaseService {
         this.passwordEncoder = passwordEncoder;
     }
 
+    /** 패턴 호기 칸 — 예전 DB에 없으면 서버가 켜질 때 추가(빈 값 = 공통). 실패해도 서버는 뜬다 */
+    @PostConstruct
+    void ensurePatternEquipColumn() {
+        try {
+            baseDao.ensurePatternEquipColumn();
+        } catch (RuntimeException e) {
+            org.slf4j.LoggerFactory.getLogger(BaseServiceImpl.class).warn("패턴 호기 칸 추가 실패: {}", e.getMessage());
+        }
+    }
+
     @Override
     public PageResponse<User> getUserList(int page, int size, String keyword) {
         int pageNum = Paging.normalizePage(page);
@@ -105,6 +120,7 @@ public class BaseServiceImpl implements BaseService {
         if (user.getUseYn() == null || user.getUseYn().isBlank()) {
             user.setUseYn("Y");
         }
+        normalizeUserGroup(user);
         baseDao.insertUser(user);
         User created = baseDao.selectUserById(user.getUserId());
         created.setPassword(null);
@@ -127,6 +143,7 @@ public class BaseServiceImpl implements BaseService {
         } else {
             user.setPassword(null);
         }
+        normalizeUserGroup(user);
         baseDao.updateUser(user);
         User updated = baseDao.selectUserById(userId);
         updated.setPassword(null);
@@ -566,6 +583,7 @@ public class BaseServiceImpl implements BaseService {
     private static final List<Map.Entry<String, Function<Pattern, Object>>> PATTERN_HIST_FIELDS = List.of(
             Map.entry("패턴명", Pattern::getPatternName),
             Map.entry("제품", pt -> pt.getPartNo() == null ? null : pt.getPartNo() + " " + pt.getProductName()),
+            Map.entry("호기", pt -> pt.getEquipCode() == null || pt.getEquipCode().isEmpty() ? "공통" : pt.getEquipCode()),
             Map.entry("장입량(kg)", Pattern::getChargeWeightKg),
             Map.entry("퀜칭로 1존", Pattern::getQ1Zone),
             Map.entry("퀜칭로 2존", Pattern::getQ2Zone),
@@ -650,6 +668,142 @@ public class BaseServiceImpl implements BaseService {
     }
 
     @Override
+    @Transactional
+    public Map<String, Integer> bulkSavePatterns(PatternBulk bulk, String userName) {
+        List<Vendor> vendors = bulk == null || bulk.getVendors() == null ? List.of() : bulk.getVendors();
+        List<Product> products = bulk == null || bulk.getProducts() == null ? List.of() : bulk.getProducts();
+        List<Pattern> patterns = bulk == null || bulk.getPatterns() == null ? List.of() : bulk.getPatterns();
+        if (vendors.isEmpty() && products.isEmpty() && patterns.isEmpty()) {
+            throw new BusinessException(ErrorCode.INVALID_PARAMETER, "올릴 내용이 없습니다.");
+        }
+        String user = trim(userName);
+        Map<String, Integer> result = new HashMap<>();
+
+        // 1) 거래처 — 엑셀에서 다루는 칸만 덮어쓴다(팩스 · 상세주소 등 화면에서만 넣는 칸은 그대로)
+        Map<String, Long> vendorIdByName = vendorIdsByName();
+        // 거래처명 겹침은 저장이 다 끝난 뒤 모습으로 검사한다(두 거래처 이름 맞바꾸기, 바꾼 옛 이름을 새 거래처가 쓰는 것도 허용)
+        Set<Long> touched = new HashSet<>();
+        vendors.forEach(v -> { if (v.getVendorId() != null) touched.add(v.getVendorId()); });
+        Map<String, String> finalNames = new HashMap<>();
+        for (Vendor v : baseDao.selectVendorList(null, null, null)) {
+            if (!touched.contains(v.getVendorId())) {
+                finalNames.putIfAbsent(nameKey(v.getVendorName()), "거래처 " + v.getVendorCode());
+            }
+        }
+        for (Vendor v : vendors) {
+            String prev = finalNames.putIfAbsent(nameKey(v.getVendorName()), trim(v.getRowRef()));
+            if (prev != null && !nameKey(v.getVendorName()).isEmpty()) {
+                rowGuard(v.getRowRef(), () -> {
+                    throw new BusinessException(ErrorCode.INVALID_PARAMETER, "거래처명 \"" + trim(v.getVendorName()) + "\"이(가) " + prev + "와(과) 겹칩니다.");
+                });
+            }
+        }
+        for (Vendor v : vendors) {
+            rowGuard(v.getRowRef(), () -> {
+                if (v.getVendorId() != null) {
+                    Vendor cur = getVendorById(v.getVendorId());
+                    cur.setVendorName(v.getVendorName());
+                    cur.setVendorType(v.getVendorType());
+                    cur.setBizNo(v.getBizNo());
+                    cur.setCeoName(v.getCeoName());
+                    cur.setTel(v.getTel());
+                    cur.setManagerName(v.getManagerName());
+                    cur.setManagerPhone(v.getManagerPhone());
+                    cur.setAddress(v.getAddress());
+                    cur.setRemark(v.getRemark());
+                    updateVendor(cur.getVendorId(), cur);
+                    result.merge("vendorUpdated", 1, Integer::sum);
+                } else {
+                    v.setRegUserName(user);
+                    Vendor created = createVendor(v);
+                    vendorIdByName.put(nameKey(created.getVendorName()), created.getVendorId());
+                    result.merge("vendorCreated", 1, Integer::sum);
+                }
+            });
+        }
+        vendorIdByName.putAll(vendorIdsByName()); // 이름을 바꾼 거래처까지 최신으로
+
+        // 2) 제품 — 새 거래처의 제품은 거래처명으로 ID를 찾는다. 경도 · 단가 · 이미지는 그대로
+        for (Product p : products) {
+            rowGuard(p.getRowRef(), () -> {
+                if (p.getVendorId() == null) {
+                    p.setVendorId(vendorIdByName.get(nameKey(p.getVendorName())));
+                    if (p.getVendorId() == null) {
+                        throw new BusinessException(ErrorCode.INVALID_PARAMETER, "거래처 \"" + trim(p.getVendorName()) + "\"을(를) 찾을 수 없습니다.");
+                    }
+                }
+                if (p.getProductId() != null) {
+                    Product cur = getProductById(p.getProductId());
+                    cur.setVendorId(p.getVendorId());
+                    cur.setPartNo(p.getPartNo());
+                    cur.setProductName(p.getProductName());
+                    cur.setMaterial(p.getMaterial());
+                    cur.setSpec(p.getSpec());
+                    cur.setChargeWeightKg(p.getChargeWeightKg());
+                    cur.setRemark(p.getRemark());
+                    updateProduct(cur.getProductId(), cur);
+                    result.merge("productUpdated", 1, Integer::sum);
+                } else {
+                    p.setRegUserName(user);
+                    createProduct(p);
+                    result.merge("productCreated", 1, Integer::sum);
+                }
+            });
+        }
+        Map<String, Long> productIdByKey = new HashMap<>();
+        for (Product p : baseDao.selectProductList(null, null, null)) {
+            productIdByKey.putIfAbsent(p.getVendorId() + "|" + nameKey(p.getPartNo()), p.getProductId());
+        }
+
+        // 3) 패턴 — 새 제품의 패턴은 거래처명 + 품번으로 제품 ID를 찾는다
+        for (Pattern t : patterns) {
+            rowGuard(t.getRowRef(), () -> {
+                if (t.getProductId() == null) {
+                    Long vid = vendorIdByName.get(nameKey(t.getVendorName()));
+                    t.setProductId(vid == null ? null : productIdByKey.get(vid + "|" + nameKey(t.getPartNo())));
+                    if (t.getProductId() == null) {
+                        throw new BusinessException(ErrorCode.INVALID_PARAMETER,
+                                "제품(거래처 " + trim(t.getVendorName()) + " · 품번 " + trim(t.getPartNo()) + ")을 찾을 수 없습니다.");
+                    }
+                }
+                if (t.getPatternId() != null) {
+                    t.setUpdUserName(user);
+                    updatePattern(t.getPatternId(), t);
+                    result.merge("updated", 1, Integer::sum);
+                } else {
+                    t.setRegUserName(user);
+                    createPattern(t);
+                    result.merge("created", 1, Integer::sum);
+                }
+            });
+        }
+        return result;
+    }
+
+    /** 거래처명(공백 · 대소문자 무시) → ID */
+    private Map<String, Long> vendorIdsByName() {
+        Map<String, Long> map = new HashMap<>();
+        for (Vendor v : baseDao.selectVendorList(null, null, null)) {
+            map.putIfAbsent(nameKey(v.getVendorName()), v.getVendorId());
+        }
+        return map;
+    }
+
+    private static String nameKey(String s) {
+        return trim(s).toLowerCase().replaceAll("\\s+", "");
+    }
+
+    /** 어느 시트 몇 행에서 막혔는지 붙여서 다시 던진다 — 트랜잭션이라 앞서 넣은 줄도 모두 되돌려진다 */
+    private static void rowGuard(String rowRef, Runnable work) {
+        try {
+            work.run();
+        } catch (BusinessException e) {
+            String where = trim(rowRef).isEmpty() ? "" : rowRef + ": ";
+            throw new BusinessException(ErrorCode.INVALID_PARAMETER, where + e.getMessage());
+        }
+    }
+
+    @Override
     public List<PatternHist> getPatternHistory(Long patternId) {
         return baseDao.selectPatternHist(patternId);
     }
@@ -683,6 +837,7 @@ public class BaseServiceImpl implements BaseService {
     private void normalizePattern(Pattern p) {
         p.setPatternCode(trim(p.getPatternCode()).toUpperCase());
         p.setPatternName(trim(p.getPatternName()));
+        p.setEquipCode(trim(p.getEquipCode()).toUpperCase());
         p.setSpeedUnit(trim(p.getSpeedUnit()));
         p.setRemark(trim(p.getRemark()));
         p.setUseYn(trim(p.getUseYn()).toUpperCase());
@@ -724,16 +879,28 @@ public class BaseServiceImpl implements BaseService {
         requireNonNegative(p.getTemperSpeed(), "템퍼링로 속도");
     }
 
+    /**
+     * 사용자의 실제 권한 = 소속 권한 그룹의 메뉴 권한. 그룹이 없으면 모든 메뉴가 권한 없음.
+     * (예전 사용자별 권한 base_auth는 2026-11-30 그룹 방식으로 바꾸면서 판정에 쓰지 않는다)
+     */
     @Override
     public List<AuthMenuItem> getAuthMenuItems(Long userId) {
-        if (baseDao.selectUserById(userId) == null) {
+        User user = baseDao.selectUserById(userId);
+        if (user == null) {
             throw new BusinessException(ErrorCode.NOT_FOUND, "존재하지 않는 사용자입니다.");
         }
+        // 그룹이 없거나 '사용 안 함' 그룹이면 모든 메뉴 권한 없음
+        AuthGroup group = user.getGroupId() == null ? null : baseDao.selectAuthGroupById(user.getGroupId());
+        List<Auth> grants = group == null || "N".equals(group.getUseYn()) ? List.of() : baseDao.selectAuthGroupMenus(group.getGroupId());
+        return toMenuItems(grants);
+    }
+
+    /** 메뉴 트리(하드코딩) 전체에 저장된 권한을 덮어 화면용 행 목록으로 */
+    private List<AuthMenuItem> toMenuItems(List<Auth> grants) {
         Map<String, Auth> grantByPath = new HashMap<>();
-        for (Auth auth : baseDao.selectAuthByUserId(userId)) {
+        for (Auth auth : grants) {
             grantByPath.put(auth.getMenuPath(), auth);
         }
-
         List<AuthMenuItem> items = new ArrayList<>();
         for (MenuGroup group : menuService.getMenuTree()) {
             for (MenuItem menu : group.getMenus()) {
@@ -751,6 +918,344 @@ public class BaseServiceImpl implements BaseService {
         return items;
     }
 
+    /** 사용자 저장 때 groupId — null: 그대로 둠, 0: 그룹 없음, 그 밖: 있는 그룹인지 확인 */
+    private void normalizeUserGroup(User user) {
+        Long gid = user.getGroupId();
+        if (gid == null) {
+            return;
+        }
+        if (gid == 0L) {
+            user.setGroupId(null);
+            user.setClearGroup(true);
+            return;
+        }
+        if (baseDao.selectAuthGroupById(gid) == null) {
+            throw new BusinessException(ErrorCode.INVALID_PARAMETER, "존재하지 않는 권한 그룹입니다.");
+        }
+    }
+
+    // ===================== 하위 설비 =====================
+
+    private static final java.util.Set<String> UNIT_STATUSES = java.util.Set.of("가동", "정지", "고장", "점검", "유지보수");
+
+    @Override
+    public List<EquipmentUnit> getEquipmentUnits(Long equipId) {
+        getEquipmentById(equipId);
+        return baseDao.selectUnitsByEquip(equipId);
+    }
+
+    @Override
+    @Transactional
+    public EquipmentUnit createEquipmentUnit(Long equipId, EquipmentUnit unit) {
+        getEquipmentById(equipId);
+        unit.setEquipId(equipId);
+        normalizeUnit(unit);
+        if (baseDao.selectUnitByName(equipId, unit.getUnitName()) != null) {
+            throw new BusinessException(ErrorCode.INVALID_PARAMETER, "같은 이름의 하위 설비가 이미 있습니다.");
+        }
+        if (unit.getSortOrder() == null) {
+            unit.setSortOrder(baseDao.selectUnitMaxSort(equipId) + 1);
+        }
+        baseDao.insertUnit(unit);
+        return baseDao.selectUnitById(unit.getUnitId());
+    }
+
+    @Override
+    @Transactional
+    public EquipmentUnit updateEquipmentUnit(Long unitId, EquipmentUnit unit) {
+        EquipmentUnit old = baseDao.selectUnitById(unitId);
+        if (old == null) {
+            throw new BusinessException(ErrorCode.NOT_FOUND, "존재하지 않는 하위 설비입니다.");
+        }
+        unit.setUnitId(unitId);
+        unit.setEquipId(old.getEquipId());
+        normalizeUnit(unit);
+        EquipmentUnit same = baseDao.selectUnitByName(old.getEquipId(), unit.getUnitName());
+        if (same != null && !same.getUnitId().equals(unitId)) {
+            throw new BusinessException(ErrorCode.INVALID_PARAMETER, "같은 이름의 하위 설비가 이미 있습니다.");
+        }
+        if (unit.getSortOrder() == null) {
+            unit.setSortOrder(old.getSortOrder());
+        }
+        baseDao.updateUnit(unit);
+        return baseDao.selectUnitById(unitId);
+    }
+
+    @Override
+    @Transactional
+    public void deleteEquipmentUnit(Long unitId) {
+        if (baseDao.selectUnitById(unitId) == null) {
+            throw new BusinessException(ErrorCode.NOT_FOUND, "존재하지 않는 하위 설비입니다.");
+        }
+        baseDao.deleteUnit(unitId);
+    }
+
+    /** 기본 구성 — 하위 설비가 하나도 없는 호기에만. 전세척 · 소입로 n존 · 유조 · 유절 · 중간세척 · 소려로 n존 · 방청 */
+    @Override
+    @Transactional
+    public List<EquipmentUnit> seedEquipmentUnits(Long equipId, int quenchZones, int temperZones, String userName) {
+        getEquipmentById(equipId);
+        if (!baseDao.selectUnitsByEquip(equipId).isEmpty()) {
+            throw new BusinessException(ErrorCode.INVALID_PARAMETER, "이미 하위 설비가 있습니다. 하나씩 추가해주세요.");
+        }
+        if (quenchZones < 0 || quenchZones > 10 || temperZones < 0 || temperZones > 10) {
+            throw new BusinessException(ErrorCode.INVALID_PARAMETER, "존 수는 0~10 사이로 입력해주세요.");
+        }
+        List<String[]> plan = new java.util.ArrayList<>();
+        plan.add(new String[] {"전세척", "전세척", null});
+        for (int i = 1; i <= quenchZones; i++) {
+            plan.add(new String[] {"소입로 " + i + "존", "소입로", String.valueOf(i)});
+        }
+        plan.add(new String[] {"유조", "유조", null});
+        plan.add(new String[] {"유절", "유절", null});
+        plan.add(new String[] {"중간세척", "중간세척", null});
+        for (int i = 1; i <= temperZones; i++) {
+            plan.add(new String[] {"소려로 " + i + "존", "소려로", String.valueOf(i)});
+        }
+        plan.add(new String[] {"방청", "방청", null});
+        int order = 1;
+        for (String[] p : plan) {
+            EquipmentUnit u = new EquipmentUnit();
+            u.setEquipId(equipId);
+            u.setUnitName(p[0]);
+            u.setUnitType(p[1]);
+            u.setZoneNo(p[2] == null ? null : Integer.valueOf(p[2]));
+            u.setSortOrder(order++);
+            u.setRegUserName(userName);
+            normalizeUnit(u);
+            baseDao.insertUnit(u);
+        }
+        return baseDao.selectUnitsByEquip(equipId);
+    }
+
+    private void normalizeUnit(EquipmentUnit u) {
+        u.setUnitName(trim(u.getUnitName()));
+        if (u.getUnitName().isEmpty()) {
+            throw new BusinessException(ErrorCode.INVALID_PARAMETER, "하위 설비명을 입력해주세요.");
+        }
+        if (u.getUnitName().length() > 50) {
+            throw new BusinessException(ErrorCode.INVALID_PARAMETER, "하위 설비명은 50자까지 입력할 수 있습니다.");
+        }
+        u.setUnitType(trim(u.getUnitType()));
+        if (u.getUnitType().length() > 20) {
+            throw new BusinessException(ErrorCode.INVALID_PARAMETER, "구분은 20자까지 입력할 수 있습니다.");
+        }
+        if (u.getZoneNo() != null && (u.getZoneNo() < 1 || u.getZoneNo() > 20)) {
+            throw new BusinessException(ErrorCode.INVALID_PARAMETER, "존 번호는 1~20 사이로 입력해주세요.");
+        }
+        u.setUnitStatus(trim(u.getUnitStatus()));
+        if (u.getUnitStatus().isEmpty()) {
+            u.setUnitStatus("가동");
+        }
+        if (!UNIT_STATUSES.contains(u.getUnitStatus())) {
+            throw new BusinessException(ErrorCode.INVALID_PARAMETER, "상태는 가동 · 정지 · 고장 · 점검 · 유지보수 중 하나입니다.");
+        }
+        u.setMaker(limitText(trim(u.getMaker()), 100));
+        u.setModelName(limitText(trim(u.getModelName()), 100));
+        u.setRemark(limitText(trim(u.getRemark()), 300));
+        u.setUseYn("N".equalsIgnoreCase(trim(u.getUseYn())) ? "N" : "Y");
+        u.setRegUserName(limitText(trim(u.getRegUserName()), 50));
+        u.setUpdUserName(limitText(trim(u.getUpdUserName()), 50));
+    }
+
+    private static String limitText(String s, int max) {
+        return s.length() > max ? s.substring(0, max) : s;
+    }
+
+    // ===================== 부서 =====================
+
+    @Override
+    public List<Dept> getDeptList() {
+        return baseDao.selectDeptList();
+    }
+
+    @Override
+    @Transactional
+    public Dept createDept(Dept dept) {
+        String name = deptName(dept);
+        if (baseDao.selectDeptByName(name) != null) {
+            throw new BusinessException(ErrorCode.INVALID_PARAMETER, "같은 이름의 부서가 이미 있습니다.");
+        }
+        dept.setDeptName(name);
+        if (dept.getSortOrder() == null) {
+            dept.setSortOrder(0);
+        }
+        if (dept.getUseYn() == null || dept.getUseYn().isBlank()) {
+            dept.setUseYn("Y");
+        }
+        baseDao.insertDept(dept);
+        // 부서를 만들면 사용자권한 화면에도 같은 이름의 권한 그룹이 생긴다(메뉴 권한은 비어 있음 — 사용자권한에서 준다)
+        if (baseDao.selectAuthGroupByName(name) == null) {
+            AuthGroup g = new AuthGroup();
+            g.setGroupName(name);
+            g.setDescription("부서");
+            g.setUseYn("Y");
+            baseDao.insertAuthGroup(g);
+        }
+        return baseDao.selectDeptById(dept.getDeptId());
+    }
+
+    /** 이름을 바꾸면 그 부서 이름을 쓰던 사용자도 함께 바꾼다 */
+    @Override
+    @Transactional
+    public Dept updateDept(Long deptId, Dept dept) {
+        Dept existing = baseDao.selectDeptById(deptId);
+        if (existing == null) {
+            throw new BusinessException(ErrorCode.NOT_FOUND, "존재하지 않는 부서입니다.");
+        }
+        String name = deptName(dept);
+        Dept same = baseDao.selectDeptByName(name);
+        if (same != null && !same.getDeptId().equals(deptId)) {
+            throw new BusinessException(ErrorCode.INVALID_PARAMETER, "같은 이름의 부서가 이미 있습니다.");
+        }
+        dept.setDeptId(deptId);
+        dept.setDeptName(name);
+        if (dept.getSortOrder() == null) {
+            dept.setSortOrder(existing.getSortOrder());
+        }
+        if (dept.getUseYn() == null || dept.getUseYn().isBlank()) {
+            dept.setUseYn(existing.getUseYn());
+        }
+        baseDao.updateDept(dept);
+        if (!name.equals(existing.getDeptName())) {
+            baseDao.renameDeptUsers(existing.getDeptName(), name);
+            // 같은 이름의 권한 그룹도 새 이름으로(새 이름의 그룹이 이미 있으면 그대로 둔다)
+            AuthGroup g = baseDao.selectAuthGroupByName(existing.getDeptName());
+            if (g != null && baseDao.selectAuthGroupByName(name) == null) {
+                g.setGroupName(name);
+                baseDao.updateAuthGroup(g);
+            }
+        }
+        return baseDao.selectDeptById(deptId);
+    }
+
+    /** 사용자가 있는 부서는 지우지 않는다 — 먼저 다른 부서로 옮기게 한다 */
+    @Override
+    @Transactional
+    public void deleteDept(Long deptId) {
+        Dept existing = baseDao.selectDeptById(deptId);
+        if (existing == null) {
+            throw new BusinessException(ErrorCode.NOT_FOUND, "존재하지 않는 부서입니다.");
+        }
+        if (existing.getUserCount() != null && existing.getUserCount() > 0) {
+            throw new BusinessException(ErrorCode.INVALID_PARAMETER,
+                    "'" + existing.getDeptName() + "' 부서에 사용자 " + existing.getUserCount() + "명이 있어 삭제할 수 없습니다. 먼저 다른 부서로 옮기세요.");
+        }
+        baseDao.deleteDept(deptId);
+        // 같은 이름의 권한 그룹은 속한 사용자가 없을 때만 함께 지운다
+        AuthGroup g = baseDao.selectAuthGroupByName(existing.getDeptName());
+        if (g != null) {
+            AuthGroup full = baseDao.selectAuthGroupById(g.getGroupId());
+            if (full != null && (full.getMemberCount() == null || full.getMemberCount() == 0)) {
+                baseDao.deleteAuthGroupMenus(g.getGroupId());
+                baseDao.deleteAuthGroup(g.getGroupId());
+            }
+        }
+    }
+
+    private String deptName(Dept dept) {
+        String name = dept.getDeptName() == null ? "" : dept.getDeptName().trim();
+        if (name.isEmpty()) {
+            throw new BusinessException(ErrorCode.INVALID_PARAMETER, "부서 이름을 입력해주세요.");
+        }
+        if (name.length() > 50) {
+            throw new BusinessException(ErrorCode.INVALID_PARAMETER, "부서 이름은 50자까지 입력할 수 있습니다.");
+        }
+        return name;
+    }
+
+    // ===================== 권한 그룹 =====================
+
+    @Override
+    public List<AuthGroup> getAuthGroupList() {
+        return baseDao.selectAuthGroupList();
+    }
+
+    @Override
+    @Transactional
+    public AuthGroup createAuthGroup(AuthGroup group) {
+        validateAuthGroup(group, null);
+        if (group.getUseYn() == null || group.getUseYn().isBlank()) {
+            group.setUseYn("Y");
+        }
+        baseDao.insertAuthGroup(group);
+        return baseDao.selectAuthGroupById(group.getGroupId());
+    }
+
+    @Override
+    @Transactional
+    public AuthGroup updateAuthGroup(Long groupId, AuthGroup group) {
+        AuthGroup existing = requireAuthGroup(groupId);
+        group.setGroupId(groupId);
+        validateAuthGroup(group, groupId);
+        if (group.getUseYn() == null || group.getUseYn().isBlank()) {
+            group.setUseYn(existing.getUseYn());
+        }
+        baseDao.updateAuthGroup(group);
+        return baseDao.selectAuthGroupById(groupId);
+    }
+
+    @Override
+    @Transactional
+    public void deleteAuthGroup(Long groupId) {
+        requireAuthGroup(groupId);
+        baseDao.deleteAuthGroup(groupId);
+    }
+
+    @Override
+    public List<AuthMenuItem> getAuthGroupMenus(Long groupId) {
+        requireAuthGroup(groupId);
+        return toMenuItems(baseDao.selectAuthGroupMenus(groupId));
+    }
+
+    @Override
+    @Transactional
+    public void saveAuthGroupMenus(Long groupId, List<AuthMenuItem> items) {
+        requireAuthGroup(groupId);
+        baseDao.deleteAuthGroupMenus(groupId);
+        baseDao.insertAuthGroupMenus(groupId, items);
+    }
+
+    @Override
+    @Transactional
+    public void assignAuthGroupMembers(Long groupId, List<Long> userIds) {
+        requireAuthGroup(groupId);
+        baseDao.assignAuthGroupMembers(groupId, userIds);
+    }
+
+    @Override
+    @Transactional
+    public void removeAuthGroupMember(Long groupId, Long userId) {
+        requireAuthGroup(groupId);
+        baseDao.removeAuthGroupMember(groupId, userId);
+    }
+
+    private AuthGroup requireAuthGroup(Long groupId) {
+        AuthGroup g = groupId == null ? null : baseDao.selectAuthGroupById(groupId);
+        if (g == null) {
+            throw new BusinessException(ErrorCode.NOT_FOUND, "존재하지 않는 권한 그룹입니다.");
+        }
+        return g;
+    }
+
+    private void validateAuthGroup(AuthGroup group, Long selfId) {
+        String name = group.getGroupName() == null ? "" : group.getGroupName().trim();
+        if (name.isEmpty()) {
+            throw new BusinessException(ErrorCode.INVALID_PARAMETER, "그룹 이름을 입력해주세요.");
+        }
+        if (name.length() > 50) {
+            throw new BusinessException(ErrorCode.INVALID_PARAMETER, "그룹 이름은 50자까지 입력할 수 있습니다.");
+        }
+        AuthGroup same = baseDao.selectAuthGroupByName(name);
+        if (same != null && !same.getGroupId().equals(selfId)) {
+            throw new BusinessException(ErrorCode.INVALID_PARAMETER, "같은 이름의 그룹이 이미 있습니다.");
+        }
+        group.setGroupName(name);
+        if (group.getDescription() != null) {
+            group.setDescription(group.getDescription().trim());
+        }
+    }
+
     @Override
     @Transactional
     public void saveAuthMenuItems(Long userId, List<AuthMenuItem> items) {
@@ -766,6 +1271,8 @@ public class BaseServiceImpl implements BaseService {
         int pageNum = Paging.normalizePage(page);
         int pageSize = Paging.normalizeSize(size);
         List<LoginHist> content = baseDao.selectLoginHistList(Paging.offset(pageNum, pageSize), pageSize, keyword);
+        // 예전에 서버 PC에서 접속해 127.0.0.1로 남은 기록도 그 PC의 IP로 보여 준다(저장된 값은 그대로)
+        content.forEach(h -> h.setLoginIp(com.mes.common.util.LocalIp.resolve(h.getLoginIp())));
         long totalElements = baseDao.selectLoginHistCount(keyword);
         return PageResponse.of(content, pageNum, pageSize, totalElements);
     }
@@ -788,7 +1295,7 @@ public class BaseServiceImpl implements BaseService {
         LoginHist hist = new LoginHist();
         hist.setLoginId(request.getLoginId());
         hist.setUserName(user != null ? user.getUserName() : null);
-        hist.setLoginIp(clientIp);
+        hist.setLoginIp(com.mes.common.util.LocalIp.resolve(clientIp)); // 서버 PC에서 접속하면 127.0.0.1 대신 그 PC의 IP
         hist.setSuccessYn(success ? "Y" : "N");
         hist.setFailReason(failReason);
         baseDao.insertLoginHist(hist);

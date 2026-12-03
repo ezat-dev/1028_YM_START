@@ -1,458 +1,135 @@
-/* 품질관리 > 온도균일성보고서 — 로(furnace) 온도균일성조사(TUS) 기록 */
+/* 품질관리 > 온도균일성보고서 — 로 온도균일성조사(TUS) 기록.
+ * 틀은 styles/baseList.css(bl-*), 팝업은 styles/formSheet.css(fs-*). 여기에는 이 화면만 쓰는 것만.
+ * 색 없는 글씨(먹색 #1d2733 · 보조 #4d5966 · 옅은 #7d8793)와 가는 선만 — 글씨 뒤 배경 · 아이콘 · 색 글씨 없음. */
 
-
-/* ── 상단 헤더 카드 ── */
-
-.tu-header-card {
-  background: var(--mes-surface);
-  border: 1px solid var(--mes-border);
-  border-radius: var(--mes-radius-lg);
-  box-shadow: var(--mes-shadow-sm);
-  padding: 20px 22px;
-  margin-bottom: 20px;
+.tu-page {
+  --tu-ink: #1d2733;
+  --tu-sub: #4d5966;
+  --tu-faint: #7d8793;
+  --tu-rule: #c7cdd4;
+  --tu-hair: #e8ebef;
 }
 
-.tu-header-top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  flex-wrap: wrap;
-}
+/* ── 표 ── */
+.tu-table-wrap { flex: 1; min-height: 0; min-width: 0; display: flex; flex-direction: column; }
 
-.tu-header-actions {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.tu-header-sep {
-  height: 1px;
-  background: var(--mes-line);
-  margin: 18px 0 16px;
-}
-
-.tu-header-controls {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-
-.tu-range-sep {
-  color: var(--mes-text-faint);
-  font-size: 12px;
-}
-
-.tu-header-spacer {
-  flex: 1;
-}
-
-.tu-doc-count {
-  font-size: 11.5px;
-  font-weight: 700;
-  color: var(--mes-text-sub);
-  background: var(--mes-surface-alt, #f4f5f7);
-  padding: 4px 12px;
-  border-radius: 20px;
-  white-space: nowrap;
-}
-
-.tu-count-pass {
-  color: var(--mes-success);
-}
-
-.tu-count-fail {
-  color: var(--mes-danger);
-}
-
-/* ── 그리드 셀 렌더링 ── */
-
-.tu-empty {
-  color: var(--mes-text-faint);
-}
-
-.tu-equip-name {
-  font-weight: 700;
-  color: var(--mes-text);
-  letter-spacing: -0.1px;
-}
-
-.tu-num {
-  font-variant-numeric: tabular-nums;
-  color: var(--mes-text-sub);
-}
-
-.tu-deviation {
-  font-variant-numeric: tabular-nums;
-  font-weight: 700;
-  color: var(--mes-text);
-  letter-spacing: -0.2px;
-}
-
-.tu-judgment-tag {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  font-size: 12.5px;
-  font-weight: 700;
-}
-
-.tu-judgment-tag.pass { color: var(--mes-success); }
-.tu-judgment-tag.fail { color: var(--mes-danger); }
-
-.tu-judgment-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  flex-shrink: 0;
-  background: currentColor;
-}
-
-.tu-meta-text {
+.tu-faint { color: var(--tu-faint); }
+.tu-equip { font-weight: 700; color: var(--tu-ink); }
+.tu-num { font-variant-numeric: tabular-nums; color: var(--tu-sub); }
+.tu-dev { font-weight: 700; color: var(--tu-ink); }
+.tu-meta {
   display: inline-block;
   max-width: 100%;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
   vertical-align: bottom;
-  color: var(--mes-text-faint);
   font-size: 12.5px;
+  color: var(--tu-faint);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.tu-file-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
+/* 판정 — 불합격만 굵은 먹색, 합격은 옅은 글씨(색 없음) */
+.tu-pass { font-size: 12.5px; color: var(--tu-faint); }
+.tu-fail { font-size: 12.5px; font-weight: 700; color: var(--tu-ink); }
+
+/* 성적서 — 파일 이름 글자 버튼(누르면 미리보기) */
+.tu-file-link {
+  display: inline-block;
   max-width: 100%;
+  overflow: hidden;
   padding: 0;
-  border: none;
+  border: 0;
   background: none;
-  color: var(--mes-accent-dark);
+  font: inherit;
   font-size: 12.5px;
-  cursor: pointer;
-}
-
-.tu-file-chip span {
-  overflow: hidden;
+  color: var(--tu-sub);
+  text-align: left;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.tu-file-chip:hover {
-  text-decoration: underline;
-}
-
-/* ── 표 영역 ── */
-
-.tu-table-card {
-  flex: 1;
-  min-height: 0;
-  min-width: 0;
-}
-
-.tu-table-wrap {
-  flex: 1;
-  min-height: 0;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-}
-
-/* ── 등록/수정 모달 ── */
-
-.tu-preview-box {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  height: 38px;
-}
-
-.tu-dropzone-wrap {
-  margin-top: 4px;
-}
-
-.tu-dropzone-wrap label {
-  display: block;
-  font-size: 12px;
-  font-weight: 700;
-  color: var(--mes-text-sub);
-  margin-bottom: 6px;
-}
-
-.tu-dropzone {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  padding: 18px 12px;
-  border: 1.5px dashed var(--mes-border);
-  border-radius: var(--mes-radius);
-  background: #fafbfc;
-  color: var(--mes-text-faint);
-  font-size: 12px;
-  text-align: center;
-  cursor: pointer;
-  transition: border-color .15s, background .15s, color .15s;
-}
-
-.tu-dropzone:hover {
-  border-color: var(--mes-accent);
-  background: var(--mes-accent-soft);
-  color: var(--mes-accent-dark);
-}
-
-.tu-file-list {
-  list-style: none;
-  margin: 8px 0 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.tu-file-list li {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 8px;
-  border: 1px solid var(--mes-line);
-  border-radius: 6px;
-  background: #fff;
-  font-size: 12px;
-  color: #d9483f;
-}
-
-.tu-file-list li.tu-file-new {
-  background: var(--mes-accent-soft);
-  border-color: var(--mes-accent-border);
-}
-
-.tu-file-name {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--mes-text);
-}
-
-.tu-file-size {
-  flex-shrink: 0;
-  color: var(--mes-text-faint);
-  font-variant-numeric: tabular-nums;
-  font-size: 11px;
-}
-
-.tu-file-list li button {
-  flex-shrink: 0;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 20px;
-  height: 20px;
-  border: none;
-  background: transparent;
-  color: var(--mes-text-faint);
-  border-radius: 5px;
   cursor: pointer;
 }
+.tu-file-link:hover { color: var(--tu-ink); text-decoration: underline; text-underline-offset: 3px; }
+.tu-file-link:focus-visible { outline: 2px solid var(--mes-accent); outline-offset: 2px; }
 
-.tu-file-list li button:hover {
-  background: var(--mes-danger-soft);
-  color: var(--mes-danger);
-}
+/* ── 등록 · 수정 팝업 ── */
+.mes-modal.tu-modal { width: min(880px, calc(100vw - 32px)); max-width: 880px; }
+.tu-modal .fs-ro .tu-pass,
+.tu-modal .fs-ro .tu-fail { margin-left: 12px; font-size: 13.5px; }
 
-/* ── PDF 미리보기 모달 ── */
+.tu-file-row { display: flex; align-items: baseline; gap: 12px; min-width: 0; }
+.tu-file-name { min-width: 0; overflow: hidden; font-size: 13.5px; color: var(--tu-ink); text-overflow: ellipsis; white-space: nowrap; }
+.tu-file-size { flex-shrink: 0; font-size: 12px; color: var(--tu-faint); font-variant-numeric: tabular-nums; }
+.tu-file-row .tu-file-pick { margin-left: auto; flex-shrink: 0; }
 
-.tu-viewer-toolbar {
+/* ── 성적서 미리보기 ── */
+.tu-viewer-bar {
   display: flex;
-  justify-content: flex-end;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
   margin-bottom: 10px;
+  font-size: 13px;
+  color: var(--tu-faint);
 }
+.tu-viewer-iframe { width: 100%; height: 70vh; border: 1px solid #c7cdd4; border-radius: 4px; }
 
-.tu-viewer-iframe {
-  width: 100%;
-  height: 70vh;
-  border: 1px solid var(--mes-line);
-  border-radius: var(--mes-radius);
-}
-
-/* ── 인쇄 미리보기 ── */
-
+/* ── 인쇄 미리보기 — 종이 서식(검정 선 · 글씨만, 칸 바탕 없음) ── */
 .tu-print-toolbar {
   display: flex;
   align-items: center;
   justify-content: space-between;
   margin-bottom: 14px;
+  font-size: 13px;
+  color: #7d8793;
 }
 
 .tu-print-sheet {
+  padding: 36px 40px;
+  border: 1px solid #c7cdd4;
+  border-radius: 4px;
   background: #fff;
   color: #1a1a1a;
-  border: 1px solid var(--mes-line);
-  border-radius: var(--mes-radius);
-  padding: 36px 40px;
   font-family: 'Malgun Gothic', 'Noto Sans KR', sans-serif;
 }
 
-.tu-print-header {
-  text-align: center;
-  border-bottom: 3px double #1a1a1a;
-  padding-bottom: 14px;
-  margin-bottom: 18px;
-}
+.tu-print-header { margin-bottom: 18px; padding-bottom: 12px; border-bottom: 2px solid #1a1a1a; text-align: center; }
+.tu-print-header h1 { margin: 0; font-size: 22px; font-weight: 700; letter-spacing: 1px; }
 
-.tu-print-header h1 {
-  font-size: 22px;
-  font-weight: 700;
-  letter-spacing: 1px;
-  margin: 0 0 4px;
-}
+.tu-print-meta { display: flex; margin-bottom: 16px; border: 1px solid #6b7280; }
+.tu-print-meta > div { flex: 1; display: flex; flex-direction: column; gap: 2px; padding: 8px 14px; }
+.tu-print-meta > div:not(:last-child) { border-right: 1px solid #6b7280; }
+.tu-print-meta span { font-size: 10.5px; color: #4b5563; }
+.tu-print-meta strong { font-size: 12.5px; font-weight: 700; font-variant-numeric: tabular-nums; }
 
-.tu-print-subtitle {
-  margin: 0;
-  font-size: 11.5px;
-  letter-spacing: 2px;
-  color: #6b7280;
-  text-transform: uppercase;
-}
-
-.tu-print-meta {
-  display: flex;
-  gap: 0;
-  border: 1px solid #d1d5db;
-  border-radius: 4px;
-  margin-bottom: 16px;
-  overflow: hidden;
-}
-
-.tu-print-meta > div {
-  flex: 1;
-  padding: 8px 14px;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.tu-print-meta > div:not(:last-child) {
-  border-right: 1px solid #d1d5db;
-}
-
-.tu-print-meta span {
-  font-size: 10.5px;
-  color: #6b7280;
-  letter-spacing: 0.5px;
-}
-
-.tu-print-meta strong {
-  font-size: 12.5px;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-}
-
-.tu-print-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 11.5px;
-}
-
+.tu-print-table { width: 100%; border-collapse: collapse; font-size: 11.5px; }
 .tu-print-table th,
-.tu-print-table td {
-  border: 1px solid #9ca3af;
-  padding: 6px 8px;
-  text-align: left;
-  vertical-align: middle;
-}
+.tu-print-table td { padding: 6px 8px; border: 1px solid #6b7280; text-align: left; vertical-align: middle; }
+.tu-print-table th { border-bottom-width: 2px; font-weight: 700; text-align: center; }
+.tu-print-table tr { break-inside: avoid; }
+.tu-print-center { text-align: center !important; }
+.tu-print-num { text-align: right !important; font-variant-numeric: tabular-nums; }
+.tu-print-fail { font-weight: 700; }
+.tu-print-empty { padding: 24px 0 !important; color: #6b7280; text-align: center !important; }
 
-.tu-print-table th {
-  background: #f3f4f6;
-  font-weight: 700;
-  text-align: center;
-}
-
-.tu-print-table tr {
-  break-inside: avoid;
-}
-
-.tu-print-center {
-  text-align: center;
-}
-
-.tu-print-num {
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-}
-
-.tu-print-judgment {
-  font-weight: 700;
-}
-
-.tu-print-judgment.pass { color: #15803d; }
-.tu-print-judgment.fail { color: #b91c1c; }
-
-.tu-print-empty {
-  text-align: center;
-  color: #9ca3af;
-  padding: 24px 0 !important;
-}
-
-.tu-print-sign {
-  display: flex;
-  gap: 0;
-  margin-top: 28px;
-  border: 1px solid #9ca3af;
-  border-radius: 4px;
-  overflow: hidden;
-}
-
-.tu-print-sign > div {
-  flex: 1;
-  display: flex;
-  align-items: stretch;
-}
-
-.tu-print-sign > div:not(:last-child) {
-  border-right: 1px solid #9ca3af;
-}
-
+.tu-print-sign { display: flex; margin-top: 28px; border: 1px solid #6b7280; }
+.tu-print-sign > div { flex: 1; display: flex; align-items: stretch; }
+.tu-print-sign > div:not(:last-child) { border-right: 1px solid #6b7280; }
 .tu-print-sign span {
-  width: 52px;
-  flex-shrink: 0;
   display: flex;
+  flex-shrink: 0;
   align-items: center;
   justify-content: center;
-  background: #f3f4f6;
+  width: 52px;
+  border-right: 1px solid #6b7280;
   font-size: 12px;
   font-weight: 700;
-  border-right: 1px solid #9ca3af;
 }
-
-.tu-print-sign em {
-  flex: 1;
-  min-height: 48px;
-  font-style: normal;
-}
+.tu-print-sign em { flex: 1; min-height: 48px; font-style: normal; }
 
 @media print {
-  body * {
-    visibility: hidden;
-  }
+  body * { visibility: hidden; }
   .tu-print-sheet,
-  .tu-print-sheet * {
-    visibility: visible;
-  }
-  .tu-print-sheet {
-    position: absolute;
-    top: 0;
-    left: 0;
-    width: 100%;
-    border: none;
-    border-radius: 0;
-    padding: 0;
-  }
-  @page {
-    margin: 14mm;
-  }
+  .tu-print-sheet * { visibility: visible; }
+  .tu-print-sheet { position: absolute; top: 0; left: 0; width: 100%; padding: 0; border: none; border-radius: 0; }
+  @page { margin: 14mm; }
 }

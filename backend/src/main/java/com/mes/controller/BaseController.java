@@ -7,6 +7,7 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 
 import jakarta.servlet.http.HttpServletRequest;
 
@@ -31,11 +32,14 @@ import org.springframework.web.multipart.MultipartFile;
 
 import com.mes.common.response.ApiResponse;
 import com.mes.common.response.PageResponse;
+import com.mes.domain.base.AuthGroup;
 import com.mes.domain.base.AuthMenuItem;
+import com.mes.domain.base.Dept;
 import com.mes.domain.base.Downtime;
 import com.mes.domain.base.DowntimeReason;
 import com.mes.domain.base.DowntimeRequest;
 import com.mes.domain.base.Equipment;
+import com.mes.domain.base.EquipmentUnit;
 import com.mes.domain.base.LoginHist;
 import com.mes.domain.base.LoginRequest;
 import com.mes.domain.base.Pattern;
@@ -206,6 +210,38 @@ public class BaseController {
     @PostMapping("/equipment/delete")
     public ApiResponse<Void> deleteEquipments(@RequestBody List<Long> equipIds) {
         baseService.deleteEquipments(equipIds);
+        return ApiResponse.success();
+    }
+
+    // ===================== 하위 설비 (base_equipment_unit) =====================
+
+    @GetMapping("/equipment/{equipId}/unit")
+    public ApiResponse<List<EquipmentUnit>> getEquipmentUnits(@PathVariable Long equipId) {
+        return ApiResponse.success(baseService.getEquipmentUnits(equipId));
+    }
+
+    @PostMapping("/equipment/{equipId}/unit")
+    public ApiResponse<EquipmentUnit> createEquipmentUnit(@PathVariable Long equipId, @RequestBody EquipmentUnit unit) {
+        return ApiResponse.success(baseService.createEquipmentUnit(equipId, unit));
+    }
+
+    /** 기본 구성 넣기 — 하위 설비가 없는 호기에만. body: { quenchZones, temperZones, userName } */
+    @PostMapping("/equipment/{equipId}/unit/seed")
+    public ApiResponse<List<EquipmentUnit>> seedEquipmentUnits(@PathVariable Long equipId, @RequestBody Map<String, Object> body) {
+        int q = body.get("quenchZones") == null ? 5 : Integer.parseInt(String.valueOf(body.get("quenchZones")));
+        int t = body.get("temperZones") == null ? 5 : Integer.parseInt(String.valueOf(body.get("temperZones")));
+        String who = body.get("userName") == null ? "" : String.valueOf(body.get("userName"));
+        return ApiResponse.success(baseService.seedEquipmentUnits(equipId, q, t, who));
+    }
+
+    @PutMapping("/equipment/unit/{unitId}")
+    public ApiResponse<EquipmentUnit> updateEquipmentUnit(@PathVariable Long unitId, @RequestBody EquipmentUnit unit) {
+        return ApiResponse.success(baseService.updateEquipmentUnit(unitId, unit));
+    }
+
+    @DeleteMapping("/equipment/unit/{unitId}")
+    public ApiResponse<Void> deleteEquipmentUnit(@PathVariable Long unitId) {
+        baseService.deleteEquipmentUnit(unitId);
         return ApiResponse.success();
     }
 
@@ -405,6 +441,14 @@ public class BaseController {
         return ApiResponse.success();
     }
 
+    /** 엑셀 업로드 — 거래처 → 제품 → 패턴 순서로 등록(ID 없음)·수정(ID 있음)을 한 트랜잭션으로. 하나라도 실패하면 모두 되돌린다. */
+    @PostMapping("/pattern/bulk")
+    public ApiResponse<java.util.Map<String, Integer>> bulkSavePatterns(
+            @RequestBody com.mes.domain.base.PatternBulk bulk,
+            @RequestParam(required = false) String userName) {
+        return ApiResponse.success(baseService.bulkSavePatterns(bulk, userName));
+    }
+
     /** 패턴 변경 이력 (최신 순). */
     @GetMapping("/pattern/{patternId}/history")
     public ApiResponse<List<PatternHist>> getPatternHistory(@PathVariable Long patternId) {
@@ -440,6 +484,81 @@ public class BaseController {
     @PutMapping("/auth/{userId}")
     public ApiResponse<Void> saveAuthMenuItems(@PathVariable Long userId, @RequestBody List<AuthMenuItem> items) {
         baseService.saveAuthMenuItems(userId, items);
+        return ApiResponse.success();
+    }
+
+    // ===================== 부서 (base_dept) =====================
+
+    @GetMapping("/dept")
+    public ApiResponse<List<Dept>> getDeptList() {
+        return ApiResponse.success(baseService.getDeptList());
+    }
+
+    @PostMapping("/dept")
+    public ApiResponse<Dept> createDept(@RequestBody Dept dept) {
+        return ApiResponse.success(baseService.createDept(dept));
+    }
+
+    /** 이름을 바꾸면 그 부서의 사용자도 새 이름으로 바뀐다 */
+    @PutMapping("/dept/{deptId}")
+    public ApiResponse<Dept> updateDept(@PathVariable Long deptId, @RequestBody Dept dept) {
+        return ApiResponse.success(baseService.updateDept(deptId, dept));
+    }
+
+    /** 사용자가 있는 부서는 지울 수 없다 */
+    @DeleteMapping("/dept/{deptId}")
+    public ApiResponse<Void> deleteDept(@PathVariable Long deptId) {
+        baseService.deleteDept(deptId);
+        return ApiResponse.success();
+    }
+
+    // ===================== 권한 그룹 (base_auth_group) =====================
+    // 사용자 권한 = 소속 그룹의 메뉴 권한. 사용자는 한 그룹에만 속한다.
+
+    @GetMapping("/authGroup")
+    public ApiResponse<List<AuthGroup>> getAuthGroupList() {
+        return ApiResponse.success(baseService.getAuthGroupList());
+    }
+
+    @PostMapping("/authGroup")
+    public ApiResponse<AuthGroup> createAuthGroup(@RequestBody AuthGroup group) {
+        return ApiResponse.success(baseService.createAuthGroup(group));
+    }
+
+    @PutMapping("/authGroup/{groupId}")
+    public ApiResponse<AuthGroup> updateAuthGroup(@PathVariable Long groupId, @RequestBody AuthGroup group) {
+        return ApiResponse.success(baseService.updateAuthGroup(groupId, group));
+    }
+
+    /** 그룹 삭제 — 구성원은 '그룹 없음'(권한 없음)이 된다 */
+    @DeleteMapping("/authGroup/{groupId}")
+    public ApiResponse<Void> deleteAuthGroup(@PathVariable Long groupId) {
+        baseService.deleteAuthGroup(groupId);
+        return ApiResponse.success();
+    }
+
+    @GetMapping("/authGroup/{groupId}/menu")
+    public ApiResponse<List<AuthMenuItem>> getAuthGroupMenus(@PathVariable Long groupId) {
+        return ApiResponse.success(baseService.getAuthGroupMenus(groupId));
+    }
+
+    /** 그룹 메뉴 권한 전체 저장(전달한 행으로 통째로 교체) */
+    @PutMapping("/authGroup/{groupId}/menu")
+    public ApiResponse<Void> saveAuthGroupMenus(@PathVariable Long groupId, @RequestBody List<AuthMenuItem> items) {
+        baseService.saveAuthGroupMenus(groupId, items);
+        return ApiResponse.success();
+    }
+
+    /** 구성원 넣기 — 다른 그룹에 있던 사용자는 이 그룹으로 옮겨진다 */
+    @PutMapping("/authGroup/{groupId}/member")
+    public ApiResponse<Void> assignAuthGroupMembers(@PathVariable Long groupId, @RequestBody List<Long> userIds) {
+        baseService.assignAuthGroupMembers(groupId, userIds);
+        return ApiResponse.success();
+    }
+
+    @DeleteMapping("/authGroup/{groupId}/member/{userId}")
+    public ApiResponse<Void> removeAuthGroupMember(@PathVariable Long groupId, @PathVariable Long userId) {
+        baseService.removeAuthGroupMember(groupId, userId);
         return ApiResponse.success();
     }
 

@@ -1,0 +1,24 @@
+/* 4 · 5호기 설비 그림(BoardScene) — 램프 · 온도 경로는 1호기와 같고(mbf1Heat.css), 여기서는 look별 바탕 · 이름판 색만. day = 4호기, floor = 5호기 */
+
+.m1h-wrap.bd-day .m3-canvas { border-color: #d3d9de; background: #f2f3f4; }
+.m1h-wrap.bd-floor .m3-canvas { border-color: #c9cec8; background: #dfe2de; }
+
+/* 밝은 현장 — 흰 판 대신 설비와 같은 회청색 계열(바탕보다 한 단계 짙은 판), 숫자는 로 열 색 */
+.bd-day .m3-ctl { border-color: #aab4bd; background: #e3e8ec; }
+.bd-day .m3-ctl span { color: #56616c; }
+.bd-day .m3-ctl b { color: #a8361f; }
+.bd-day .m3-ctl small { color: #6f7a85; }
+.bd-day .m3-scale-num { border-color: #aab4bd; background: #e3e8ec; color: #1f2830; }
+/* 온도 경로 위 값 — 판 없이 바탕색에 녹이고 온도 색 밑줄만 */
+.bd-day .m1h-val { background: rgba(242, 243, 244, .88); }
+.bd-day .m1h-val span { color: #56616c; }
+
+/* 공장 바닥(5호기) — 온도판 · 온도 경로 값은 4호기와 같은 회청색 판 */
+.bd-floor .m3-ctl { border-color: #aab4bd; background: #e3e8ec; }
+.bd-floor .m3-ctl span { color: #56616c; }
+.bd-floor .m3-ctl b { color: #a8361f; }
+.bd-floor .m3-ctl small { color: #6f7a85; }
+.bd-floor .m3-scale-num { border-color: #aab4bd; background: #e3e8ec; color: #1f2830; }
+.bd-floor .m1h-val { background: rgba(223, 226, 222, .9); }
+.bd-floor .m1h-val span { color: #56616c; }
+.bd-floor .m1h-stage { color: #3f4850; }

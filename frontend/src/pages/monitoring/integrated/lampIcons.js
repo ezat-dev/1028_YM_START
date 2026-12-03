@@ -14,9 +14,10 @@ export function iconOf(l) {
   if (l.conv || l.label.includes('컨베이어')) return IconChevronsRight;
   const f = l.full;
   if (f.includes('SPRAY')) return IconSpray;
+  if (f.includes('히터')) return IconFlame;
   if (f.includes('열교환')) return IconTemperature;
   if (f.includes('유압')) return IconEngine;
-  if (f.includes('PUMP')) return IconDroplet;
+  if (f.includes('PUMP') || f.includes('펌프')) return IconDroplet;
   if (f.includes('BLOWER')) return IconWind;
   if (f.includes('SKIMMER')) return IconFilter;
   if (f.includes('승강기')) return IconElevator;

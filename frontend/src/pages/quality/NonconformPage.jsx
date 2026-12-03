@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import * as XLSX from 'xlsx';
-import { IconAlertOctagon, IconPlus, IconTrash, IconFileSpreadsheet, IconExternalLink } from '@tabler/icons-react';
+import { IconExternalLink } from '@tabler/icons-react';
 import SimpleTable from '../../components/ui/SimpleTable';
 import Modal from '../../components/ui/Modal';
 import Toast from '../../components/ui/Toast';
@@ -15,6 +15,7 @@ import { getList as getEquipmentList } from '../../api/base/equipmentApi';
 import { equipLabel } from './capability';
 import { AuditCell } from '../equipment/equipHistShared';
 import '../../styles/downtime.css';
+import '../../styles/formSheet.css';
 import './nonconform.css';
 
 /*
@@ -136,15 +137,13 @@ export default function NonconformPage() {
       <div className="dtm-header-card">
         <div className="dtm-header-top">
           <div className="mes-page-heading">
-            <div className="mes-page-icon"><IconAlertOctagon size={20} /></div>
             <div>
-              <h2 className="mes-page-title">부적합품관리</h2>
-              <p className="mes-page-desc">불량 발생 건과 처리를 관리합니다. CHECK SHEET에 불량을 적으면 여기에 '대기'로 자동 등록됩니다. 행을 더블클릭하면 처리 내용을 적습니다.</p>
+              <h2 className="mes-page-title" title="CHECK SHEET에 불량을 적으면 여기에 '대기'로 자동 등록됩니다. 행을 더블클릭하면 처리 내용을 적습니다.">부적합품관리</h2>
             </div>
           </div>
           <div className="dtm-header-right">
             <button type="button" className="mes-btn mes-btn-primary" disabled={!permission.canCreate} onClick={() => setForm({ editing: null })}>
-              <IconPlus size={15} /> 부적합 등록
+              부적합 등록
             </button>
           </div>
         </div>
@@ -170,8 +169,8 @@ export default function NonconformPage() {
             onKeyDown={(e) => { if (e.key === 'Enter') setQuery({ keyword: keyword.trim() }); }} />
           <button type="button" className="mes-btn mes-btn-secondary" onClick={() => setQuery({ keyword: keyword.trim() })}>조회</button>
           <div className="dtm-header-spacer" />
-          {permission.canDelete && <button type="button" className="mes-btn mes-btn-danger" onClick={handleDelete}><IconTrash size={15} /> 선택 삭제</button>}
-          <button type="button" className="mes-btn mes-btn-secondary" onClick={excel} disabled={!rows.length}><IconFileSpreadsheet size={15} /> 엑셀</button>
+          {permission.canDelete && <button type="button" className="mes-btn mes-btn-secondary" onClick={handleDelete}>선택 삭제</button>}
+          <button type="button" className="mes-btn mes-btn-secondary" onClick={excel} disabled={!rows.length}>엑셀</button>
         </div>
       </div>
 
@@ -265,63 +264,93 @@ function NcForm({ editing, equipments, defects, user, canSave, onClose, onSaved 
 
   return (
     <Modal title={editing ? `부적합 — ${editing.ncNo}` : '부적합 등록'} onClose={onClose} large className="nc-modal">
-      <form className="dtm-form" onSubmit={submit}>
+      <form className="fs-form nc-form" onSubmit={submit}>
         {fromSheet && (
           <div className="nc-sheet-note">
             CHECK SHEET({editing.occurDate} · No.{editing.sheetRowNo ?? '-'})에서 생긴 부적합입니다. 일자·품번·LOT·불량·수량은 CHECK SHEET에서 고칩니다.
             <Link to={`/production/checkSheet?equip=${editing.equipCode}&date=${editing.occurDate}`}>CHECK SHEET 열기 →</Link>
           </div>
         )}
-        <fieldset className="nc-box" disabled={lockContent}>
-          <legend>발생 내용</legend>
-          <div className="nc-grid-3">
-            <label className="mes-field"><span>발생일 *</span><input type="date" className="dtm-input" value={f.occurDate} onChange={set('occurDate')} /></label>
-            <label className="mes-field"><span>호기</span>
-              <select className="dtm-input" value={f.equipCode} onChange={set('equipCode')}>
-                <option value="">선택 안 함</option>
-                {equipments.map((eq) => <option key={eq.equipId} value={eq.equipCode}>{equipLabel(eq.equipCode, eq.equipName)} ({eq.equipCode})</option>)}
-              </select>
-            </label>
-            <label className="mes-field"><span>LOT(작지 No)</span><input className="dtm-input" value={f.lotNo} maxLength={30} onChange={set('lotNo')} /></label>
-          </div>
-          <div className="nc-grid-3">
-            <label className="mes-field"><span>품번</span><input className="dtm-input" value={f.partNo} maxLength={50} onChange={set('partNo')} /></label>
-            <label className="mes-field"><span>품명</span><input className="dtm-input" value={f.productName} maxLength={100} onChange={set('productName')} /></label>
-            <label className="mes-field"><span>불량 구분 *</span>
-              <select className="dtm-input" value={f.defectCode} onChange={set('defectCode')}>
-                <option value="">선택</option>
-                {defects.map((t) => <option key={t.defectCode} value={t.defectCode}>{t.defectCode} {t.defectName}</option>)}
-              </select>
-            </label>
-          </div>
-          <div className="nc-grid-3">
-            <label className="mes-field"><span>수량 *</span><input type="number" min="0" step="any" className="dtm-input" value={f.qty} onChange={set('qty')} /></label>
-            <label className="mes-field"><span>단위</span>
-              <select className="dtm-input" value={f.unit} onChange={set('unit')}>{UNITS.map((u) => <option key={u} value={u}>{u}</option>)}</select>
-            </label>
-          </div>
+        <fieldset className="nc-fs" disabled={lockContent}>
+          <div className="fs-section">발생 내용</div>
+          <table className="fs-sheet">
+            <colgroup><col className="fs-th" /><col /><col className="fs-th" /><col /></colgroup>
+            <tbody>
+              <tr>
+                <th><label htmlFor="nc-date">발생일<em>*</em></label></th>
+                <td><input id="nc-date" type="date" value={f.occurDate} onChange={set('occurDate')} /></td>
+                <th><label htmlFor="nc-equip">호기</label></th>
+                <td>
+                  <select id="nc-equip" value={f.equipCode} onChange={set('equipCode')}>
+                    <option value="">선택 안 함</option>
+                    {equipments.map((eq) => <option key={eq.equipId} value={eq.equipCode}>{equipLabel(eq.equipCode, eq.equipName)} ({eq.equipCode})</option>)}
+                  </select>
+                </td>
+              </tr>
+              <tr>
+                <th><label htmlFor="nc-lot">LOT(작지 No)</label></th>
+                <td><input id="nc-lot" value={f.lotNo} maxLength={30} onChange={set('lotNo')} /></td>
+                <th><label htmlFor="nc-part">품번</label></th>
+                <td><input id="nc-part" value={f.partNo} maxLength={50} onChange={set('partNo')} /></td>
+              </tr>
+              <tr>
+                <th><label htmlFor="nc-name">품명</label></th>
+                <td><input id="nc-name" value={f.productName} maxLength={100} onChange={set('productName')} /></td>
+                <th><label htmlFor="nc-defect">불량 구분<em>*</em></label></th>
+                <td>
+                  <select id="nc-defect" value={f.defectCode} onChange={set('defectCode')}>
+                    <option value="">선택</option>
+                    {defects.map((t) => <option key={t.defectCode} value={t.defectCode}>{t.defectCode} {t.defectName}</option>)}
+                  </select>
+                </td>
+              </tr>
+              <tr>
+                <th><label htmlFor="nc-qty">수량<em>*</em></label></th>
+                <td><input id="nc-qty" type="number" min="0" step="any" value={f.qty} onChange={set('qty')} /></td>
+                <th><label htmlFor="nc-unit">단위</label></th>
+                <td>
+                  <select id="nc-unit" value={f.unit} onChange={set('unit')}>{UNITS.map((u) => <option key={u} value={u}>{u}</option>)}</select>
+                </td>
+              </tr>
+            </tbody>
+          </table>
         </fieldset>
 
-        <fieldset className="nc-box" disabled={!canSave}>
-          <legend>처리</legend>
-          <div className="mes-field">
-            <span>상태</span>
-            <div className="nc-seg" role="radiogroup" aria-label="상태">
-              {STATUSES.map((s) => (
-                <button key={s} type="button" role="radio" aria-checked={f.status === s} className={`is-${tone(s)}${f.status === s ? ' is-on' : ''}`} onClick={() => setF((x) => ({ ...x, status: s }))}>{s}</button>
-              ))}
-            </div>
-          </div>
-          <div className="mes-field">
-            <span>처리 방법 {f.status === '완료' && <em className="nc-req">*</em>}</span>
-            <div className="nc-seg" role="radiogroup" aria-label="처리 방법">
-              {DISPOSITIONS.map((d) => (
-                <button key={d} type="button" role="radio" aria-checked={f.disposition === d} className={f.disposition === d ? 'is-on' : ''} onClick={() => setF((x) => ({ ...x, disposition: x.disposition === d ? '' : d }))}>{d}</button>
-              ))}
-            </div>
-          </div>
-          <label className="mes-field"><span>조치 내용</span><textarea className="dtm-input" rows={3} maxLength={500} value={f.actionNote} onChange={set('actionNote')} placeholder="원인, 조치, 재발 방지 등" /></label>
-          <label className="mes-field"><span>비고</span><input className="dtm-input" maxLength={300} value={f.remark} onChange={set('remark')} /></label>
+        <fieldset className="nc-fs" disabled={!canSave}>
+          <div className="fs-section">처리</div>
+          <table className="fs-sheet">
+            <colgroup><col className="fs-th" /><col /><col className="fs-th" /><col /></colgroup>
+            <tbody>
+              <tr>
+                <th>상태</th>
+                <td colSpan={3}>
+                  <div className="nc-seg" role="radiogroup" aria-label="상태">
+                    {STATUSES.map((s) => (
+                      <button key={s} type="button" role="radio" aria-checked={f.status === s} className={`is-${tone(s)}${f.status === s ? ' is-on' : ''}`} onClick={() => setF((x) => ({ ...x, status: s }))}>{s}</button>
+                    ))}
+                  </div>
+                </td>
+              </tr>
+              <tr>
+                <th>처리 방법{f.status === '완료' && <em>*</em>}</th>
+                <td colSpan={3}>
+                  <div className="nc-seg" role="radiogroup" aria-label="처리 방법">
+                    {DISPOSITIONS.map((d) => (
+                      <button key={d} type="button" role="radio" aria-checked={f.disposition === d} className={f.disposition === d ? 'is-on' : ''} onClick={() => setF((x) => ({ ...x, disposition: x.disposition === d ? '' : d }))}>{d}</button>
+                    ))}
+                  </div>
+                </td>
+              </tr>
+              <tr>
+                <th><label htmlFor="nc-action">조치 내용</label></th>
+                <td colSpan={3}><textarea id="nc-action" rows={3} maxLength={500} value={f.actionNote} onChange={set('actionNote')} placeholder="원인, 조치, 재발 방지 등" /></td>
+              </tr>
+              <tr>
+                <th><label htmlFor="nc-remark">비고</label></th>
+                <td colSpan={3}><input id="nc-remark" maxLength={300} value={f.remark} onChange={set('remark')} /></td>
+              </tr>
+            </tbody>
+          </table>
         </fieldset>
 
         {error && <div className="mes-error">{error}</div>}

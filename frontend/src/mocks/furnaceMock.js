@@ -7,7 +7,7 @@ export const FURNACES = [
   { code: 'MBF1', name: '연속열처리로 1호기', status: 'run' },
   { code: 'MBF2', name: '연속열처리로 2호기', status: 'run' },
   { code: 'MBF3', name: '연속열처리로 3호기', status: 'run' },
-  { code: 'MBF4', name: '연속열처리로 4호기', status: 'alarm', alarm: { zone: 'q3', message: '퀜칭로 3존 온도 상한 초과' } },
+  { code: 'MBF4', name: '연속열처리로 4호기', status: 'alarm', alarm: { zone: 'q3', message: '소입로 3존 온도 상한 초과' } },
   { code: 'MBF5', name: '연속열처리로 5호기', status: 'run' },
   { code: 'MBF6', name: '연속열처리로 6호기', status: 'idle', idleReason: '정기 점검' },
 ];

@@ -1,0 +1,23 @@
+/* 기준정보 > 비가동관리 — 목록 틀은 baseList.css, 팝업 서식은 formSheet.css.
+   downtime.css(다른 메뉴와 같이 씀) 위에 이 화면에서만 덮어쓴다 */
+
+/* 최근 변경 — 시각 · 사람(옅게) 한 줄(다른 화면과 같은 줄 높이). 넘치면 사람 쪽만 말줄임, 자세한 내용은 툴팁 */
+.dtr-page .dtr-audit {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+}
+.dtr-page .dtr-audit > span { font-size: 12.5px; color: var(--bl-sub); white-space: nowrap; }
+.dtr-page .dtr-audit > small { overflow: hidden; font-size: 12px; color: var(--bl-faint); text-overflow: ellipsis; white-space: nowrap; }
+
+/* 사용 여부 · 구분 — 글씨 색 없이(공용 downtime.css · baseList.css 색을 이 화면에서 덮어쓴다) */
+.dtr-page .dtr-use { font-size: 12.5px; color: var(--bl-ink); }
+.dtr-page .dtr-off { font-size: 12.5px; color: var(--bl-faint); }
+.dtr-page .bl-st { font-weight: 500; color: var(--bl-sub); }
+.dtr-page .bl-st.is-faint { color: var(--bl-faint); }
+.dtr-page .dtm-reason { color: var(--bl-ink); }
+
+/* 등록 · 수정 팝업 — 4칸 서식이 한 줄에 들어가는 폭 */
+.mes-modal.dtr-modal { width: min(820px, calc(100vw - 32px)); max-width: 820px; }

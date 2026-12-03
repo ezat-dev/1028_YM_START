@@ -1,0 +1,110 @@
+/*
+ * 모든 표 머리 통일(2026-12-01 요청) — 바탕 #e9edf1 · 아래 선 1px #b3bcc6 · 칸 여백 6px 10px.
+ * 표 종류가 여러 가지(일반 table · SimpleTable · Tabulator · 화면마다 직접 만든 격자 머리)라 여기서 한 번에 덮는다.
+ * 'html ' 을 앞에 붙여 각 화면 CSS(나중에 불러옴)보다 한 단계 강하게 — 화면별로 더 좁힌 규칙(패턴 존 칸 등)은 그대로 이긴다.
+ * 격자 머리(div)는 몸통 칸과 가로 위치가 맞아야 해서 위아래 여백만 6px로 둔다.
+ */
+:root {
+  --th-bg: #e9edf1;
+  --th-line: #b3bcc6;
+}
+
+/* ── 일반 table ── */
+html .mes-plain-table th,
+html .au-table thead th,
+html .pw-table th,
+html .pat-cond thead th,
+html .dts-table th,
+html .au-members th,
+html table thead th {
+  padding: 6px 10px;
+  background: var(--th-bg);
+  border-bottom: 1px solid var(--th-line);
+}
+
+/* ── SimpleTable ── */
+html .stbl-header-row {
+  background: var(--th-bg);
+  border-bottom: 1px solid var(--th-line);
+}
+html .stbl-head-cell,
+html .stbl-head-cell.sortable {
+  padding: 6px 10px;
+  background: var(--th-bg);
+}
+
+/* ── Tabulator ── */
+html .tabulator .tabulator-header,
+html .mes-table-wrap .tabulator .tabulator-header {
+  background: var(--th-bg);
+  border-bottom: 1px solid var(--th-line);
+}
+html .tabulator .tabulator-header .tabulator-col,
+html .mes-table-wrap .tabulator .tabulator-header .tabulator-col {
+  background: var(--th-bg);
+}
+html .tabulator .tabulator-header .tabulator-col .tabulator-col-content {
+  padding: 6px 10px;
+}
+
+/* ── 화면마다 직접 만든 격자 머리(div) — 바탕 · 아래 선 · 위아래 여백 ── */
+html .al-thead,
+html .ls-live-head,
+html .ls-done-cols,
+html .lt-row-head,
+html .au-thead,
+html .sl-head {
+  background: var(--th-bg);
+  border-bottom: 1px solid var(--th-line);
+}
+html .ls-live-head .ls-name,
+html .lt-row-head .lt-name,
+html .lt-row-head .lt-sub {
+  background: var(--th-bg);
+}
+
+/* ══ 표 색 통일(2026-12-01 요청 사양) ══
+   머리 글자 #1d2530 · 머리 선 #b3bcc6 · 몸통 줄 선 #d9dee3. 머리 바탕은 위의 #e9edf1 그대로. */
+:root {
+  --th-ink: #1d2530;
+  --td-line: #d9dee3;
+}
+
+/* 머리 글자색 — 표 종류마다 */
+html .mes-plain-table th,
+html .au-table thead th,
+html .pw-table th,
+html .dts-table th,
+html .au-members th,
+html table thead th,
+html .stbl-head-cell,
+html .stbl-head-cell span,
+html .tabulator .tabulator-header .tabulator-col,
+html .tabulator .tabulator-header .tabulator-col .tabulator-col-title,
+html .al-thead,
+html .al-thead > *,
+html .ls-live-head .ls-name,
+html .ls-done-cols,
+html .lt-row-head .lt-name,
+html .lt-row-head,
+html .au-th-menu,
+html .sl-head h3,
+html .equ-table th { color: var(--th-ink); }
+
+/* 머리 아래 선 · 머리 칸 사이 선 */
+html .stbl-header-row,
+html .tabulator .tabulator-header,
+html .mes-plain-table th,
+html table thead th { border-bottom-color: var(--th-line); }
+html .tabulator .tabulator-header .tabulator-col { border-right-color: var(--th-line); }
+
+/* 몸통 줄 선 */
+html .stbl-row,
+html .mes-plain-table td,
+html .tabulator-row,
+html .equ-table td,
+html .sl-row { border-bottom-color: var(--td-line); }
+/* 더 좁은 선택자로 색을 정한 표들 */
+html .mes-table-wrap .tabulator-row,
+html .al-row { border-bottom-color: var(--td-line); }
+html .al-thead span { color: var(--th-ink); }

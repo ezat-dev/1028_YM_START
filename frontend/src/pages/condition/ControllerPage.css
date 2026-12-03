@@ -132,7 +132,7 @@
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 16px;
-  margin-top: 4px;
+  margin-top: 12px;
 }
 
 @media (max-width: 640px) {

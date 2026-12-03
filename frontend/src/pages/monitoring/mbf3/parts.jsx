@@ -1,6 +1,23 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { LINE_V } from './layout3d';
+
+const SPIN_EASE = 1.6; // 회전 · 벨트가 켜지고 꺼질 때 목표 속도로 따라가는 빠르기(1/초) — 약 1~2초에 걸쳐 서서히
+
+/**
+ * 서서히 돌고 서서히 멈추는 회전 — 켜면 rate(rad/s)까지 올라가고, 끄면 관성으로 잦아든다.
+ * ref: 돌릴 물체, axis: 'x' | 'y' | 'z', reduce: 움직임 줄이기 설정이면 돌지 않음
+ */
+export function useSpin(ref, on, rate, axis = 'y', reduce = false) {
+  const v = useRef(0);
+  useFrame((_, d) => {
+    const target = on && !reduce ? rate : 0;
+    v.current += (target - v.current) * Math.min(1, d * SPIN_EASE);
+    if (ref.current && Math.abs(v.current) > 1e-3) ref.current.rotation[axis] += v.current * d;
+  });
+}
 
 /*
  * MBF3호기 3D 그림의 기본 부품 — 재질 · 상자 · 원통 · 보(두 점 사이) · 받침대 · 난간 · 모터 · 메시 벨트.
@@ -63,6 +80,33 @@ const PILE = [
   ['nut', -0.16, 0.03, 0.05, 0.4, 0],
   ['nut', 0.04, 0.2, 0.06, 0.2, 0.35],
 ];
+
+/**
+ * 뭉치 한 개를 형상 하나로 합친 것 — 흐르는 제품(수십~백여 덩어리)용. 부품마다 따로 그리면(뭉치당 14번) 현장 PC가 버거워서
+ * PILE_GEO(볼트 · 너트, 색 바뀜) + PILE_HOLE_GEO(너트 구멍, 어두움) 두 번으로 그린다
+ */
+const pileGeo = (pick) => {
+  const parts = [];
+  const g = new THREE.Matrix4();
+  const c = new THREE.Matrix4();
+  const e = new THREE.Euler();
+  const q = new THREE.Quaternion();
+  const one = new THREE.Vector3(1, 1, 1);
+  const add = (geo, pos, rot) => {
+    c.compose(new THREE.Vector3(...pos), q.setFromEuler(e.set(...rot)), one);
+    parts.push(geo.clone().applyMatrix4(new THREE.Matrix4().multiplyMatrices(g, c)));
+  };
+  PILE.forEach(([k, x, y, z, yaw, tilt]) => {
+    g.compose(new THREE.Vector3(x, y, z), q.setFromEuler(e.set(tilt, yaw, 0)), one);
+    if (k === 'bolt' && pick === 'metal') {
+      add(BOLT_G.shank, [0, 0, 0], [0, 0, Math.PI / 2]);
+      add(BOLT_G.head, [-0.17, 0, 0], [0, 0, Math.PI / 2]);
+    } else if (k === 'nut') add(pick === 'metal' ? BOLT_G.nut : BOLT_G.hole, [0, 0, 0], [0, 0, 0]);
+  });
+  return mergeGeometries(parts);
+};
+export const PILE_GEO = pileGeo('metal');
+export const PILE_HOLE_GEO = pileGeo('hole');
 
 /** 볼트 · 너트 뭉치(제품 한 덩어리) — 육각 머리 볼트 넷 + 너트 셋을 아무렇게나 쌓은 모양. m: 재질(색이 바뀌는 흐름 덩어리는 따로) */
 export function BoltPile({ p = [0, 0, 0], s = 1, m = MAT.steel, rot = 0 }) {
@@ -158,7 +202,7 @@ export function Railing({ x0, x1, y, z, h = 0.9 }) {
 export function Motor({ p, axis = 'x', len = 0.6, r = 0.2, m = MAT.teal, spin }) {
   const rot = axis === 'x' ? [0, 0, Math.PI / 2] : axis === 'z' ? [Math.PI / 2, 0, 0] : [0, 0, 0];
   const fan = useRef();
-  useFrame((_, d) => { if (spin && fan.current) fan.current.rotation.y += d * 9; });
+  useSpin(fan, spin, 9);
   return (
     <group position={p} rotation={rot}>
       <Cyl p={[0, 0, 0]} r={r} h={len} m={m} seg={24} />
@@ -200,7 +244,7 @@ function meshTexture() {
  * 메시 벨트 컨베이어 — a → b(Z는 가운데), 폭 w. 옆판 두 장 + 벨트 면(운전 중이면 무늬가 흐른다) + 양 끝 롤러.
  * side: 옆판 재질
  */
-export function Belt({ a, b, w = 1.2, on, side = MAT.steelDark, speed = 0.5, rails = true }) {
+export function Belt({ a, b, w = 1.2, on, side = MAT.steelDark, speed = LINE_V, rails = true }) {
   const [ax, ay, az = 0] = a;
   const [bx, by] = b;
   const len = Math.hypot(bx - ax, by - ay);
@@ -211,7 +255,12 @@ export function Belt({ a, b, w = 1.2, on, side = MAT.steelDark, speed = 0.5, rai
     return t;
   }, [len, w]);
   const mat = useMemo(() => new THREE.MeshStandardMaterial({ map: tex, metalness: 0.55, roughness: 0.5 }), [tex]);
-  useFrame((_, d) => { if (on && tex) tex.offset.x -= (d * speed) / 0.5; });
+  // 무늬 한 칸 = 0.5m라 offset을 speed/0.5칸씩 — 무늬가 제품과 같은 속도로 흐른다. 켜고 끌 때는 서서히
+  const vel = useRef(0);
+  useFrame((_, d) => {
+    vel.current += ((on ? speed : 0) - vel.current) * Math.min(1, d * SPIN_EASE);
+    if (tex && vel.current > 1e-4) tex.offset.x -= (d * vel.current) / 0.5;
+  });
   return (
     <group position={[(ax + bx) / 2, (ay + by) / 2, az]} rotation={[0, 0, ang]}>
       <mesh rotation={[-Math.PI / 2, 0, 0]} material={mat} receiveShadow>

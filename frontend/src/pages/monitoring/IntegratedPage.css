@@ -2,7 +2,14 @@
 
 .itg2-page {
   gap: 12px;
+  /* 글씨 배율 — 화면이 작을수록(가로 또는 세로) 아래 3칸 · 설비 그림 글씨를 함께 줄인다. 1920×1080 이상 = 1 */
+  --itg-k: 1;
 }
+@media (max-width: 1760px), (max-height: 1000px) { .itg2-page { --itg-k: .94; } }
+@media (max-width: 1600px), (max-height: 900px) { .itg2-page { --itg-k: .88; gap: 10px; } }
+@media (max-width: 1440px), (max-height: 820px) { .itg2-page { --itg-k: .84; } }
+@media (max-width: 1366px), (max-height: 768px) { .itg2-page { --itg-k: .8; gap: 8px; } }
+@media (max-width: 1180px), (max-height: 680px) { .itg2-page { --itg-k: .76; } }
 
 .itg2-header {
   flex-shrink: 0;
@@ -13,42 +20,43 @@
 
 .itg2-header .mes-page-title {
   margin: 0;
-  font-size: 18px;
+  font-size: calc(18px * var(--itg-k, 1));
 }
 
 .itg2-badge {
   padding: 0 7px;
   border: 1px dashed var(--mes-border-strong);
   border-radius: var(--mes-radius-sm);
-  font-size: 11px;
+  font-size: calc(11px * var(--itg-k, 1));
   line-height: 18px;
   font-weight: 600;
   color: var(--mes-text-faint);
 }
 
-/* 전체 가동 ON/OFF — 호기 전환 바로 왼쪽 */
+/* 전체 가동 ON/OFF — 호기 전환 바로 왼쪽. 현장 판넬 스위치처럼: 이름 | 상태(작은 표시등 네모 + ON/OFF) */
 .itg2-power {
   display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  height: 36px;
-  min-width: 74px;
+  align-items: stretch;
+  height: 32px;
   margin-left: auto;
-  padding: 0 12px;
-  justify-content: center;
+  padding: 0;
+  overflow: hidden;
   border: 1px solid var(--mes-border);
-  border-radius: var(--mes-radius);
+  border-radius: 4px;
   background: var(--mes-surface);
   font: inherit;
-  font-size: 13px;
-  font-weight: 800;
-  letter-spacing: .02em;
-  color: var(--mes-text-faint);
   cursor: pointer;
-  transition: background .2s, border-color .2s, color .2s;
 }
-.itg2-power:hover { border-color: var(--mes-border-strong); color: var(--mes-text-sub); }
-.itg2-power.is-on { border-color: #86d6a4; background: #e9f9ef; color: #15803d; box-shadow: 0 0 0 3px rgba(34, 197, 94, .12); }
+.itg2-power-label { display: inline-flex; align-items: center; padding: 0 10px; font-size: calc(12px * var(--itg-k, 1)); font-weight: 600; color: var(--mes-text-sub); }
+.itg2-power-state {
+  display: inline-flex; align-items: center; gap: 6px; min-width: 52px; padding: 0 10px;
+  border-left: 1px solid var(--mes-border); background: var(--mes-surface-sub);
+  font-size: calc(11.5px * var(--itg-k, 1)); font-weight: 700; letter-spacing: .04em; color: var(--mes-text-faint); font-variant-numeric: tabular-nums;
+}
+.itg2-power-state i { width: 7px; height: 7px; border-radius: 1px; background: #c3c9d1; }
+.itg2-power.is-on .itg2-power-state { color: var(--mes-text); }
+.itg2-power.is-on .itg2-power-state i { background: #2f8a50; }
+.itg2-power:hover { border-color: var(--mes-border-strong); }
 .itg2-power:focus-visible { outline: 2px solid var(--mes-accent); outline-offset: 1px; }
 
 /* 1~6호기 전환 — 헤더 우측 끝 */
@@ -72,7 +80,7 @@
   border-radius: var(--mes-radius-sm);
   background: transparent;
   font: inherit;
-  font-size: 13px;
+  font-size: calc(13px * var(--itg-k, 1));
   font-weight: 600;
   color: var(--mes-text-sub);
   cursor: pointer;
@@ -133,13 +141,13 @@
 }
 
 .itg2-row-label strong {
-  font-size: 18px;
+  font-size: calc(18px * var(--itg-k, 1));
   font-weight: 700;
   color: var(--mes-text);
 }
 
 .itg2-row-label span {
-  font-size: 12px;
+  font-size: calc(12px * var(--itg-k, 1));
   color: var(--mes-text-faint);
 }
 
@@ -163,7 +171,7 @@
 }
 
 .itg2-area span {
-  font-size: 12px;
+  font-size: calc(12px * var(--itg-k, 1));
   font-weight: 600;
   color: var(--mes-text-faint);
 }
@@ -187,23 +195,28 @@
 }
 
 /* ── 호기 하나: [설비 그림] 위 / [LOT | 온도(현재 + 3시간 그래프) | 최근 알람] 아래 ── */
-.itg3 { flex: 1; min-height: 0; display: grid; grid-template-rows: minmax(0, 1.4fr) minmax(0, .6fr); gap: 10px; }
+.itg3 { flex: 1; min-height: 0; display: grid; grid-template-rows: minmax(0, 1.4fr) minmax(0, .6fr); gap: calc(10px * var(--itg-k, 1)); }
 
 /* 설비 그림 : 아래 3구역 = 1.2 : 0.8 — 그림은 원래 비율 그대로 영역 가운데에, 램프가 테두리에 붙지 않게 안쪽 여백 넉넉히 */
-.itg3-drawing { min-width: 0; min-height: 0; display: flex; padding: 14px 18px 12px; border: 1px solid var(--mes-border); border-radius: var(--mes-radius-lg); background: var(--mes-surface); }
+.itg3-drawing { min-width: 0; min-height: 0; display: flex; padding: calc(14px * var(--itg-k, 1)) calc(18px * var(--itg-k, 1)) calc(12px * var(--itg-k, 1)); border: 1px solid var(--mes-border); border-radius: var(--mes-radius-lg); background: var(--mes-surface); }
 .itg3-drawing .mb-wrap { flex: 1; height: auto; }
 .itg3-drawing.is-empty { min-height: 0; }
-.itg3-loading { display: grid; place-items: center; flex: 1; font-size: 12.5px; color: var(--mes-text-faint); }
+.itg3-loading { display: grid; place-items: center; flex: 1; font-size: calc(12.5px * var(--itg-k, 1)); color: var(--mes-text-faint); }
 
-.itg3-bottom { min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.8fr) minmax(0, .9fr); gap: 10px; }
-.itg3-panel { min-width: 0; min-height: 0; display: flex; flex-direction: column; padding: 10px 12px; overflow: hidden; border: 1px solid var(--mes-border); border-radius: var(--mes-radius-lg); background: var(--mes-surface); }
+/* 세로가 낮은 화면 — 아래 3칸에 높이를 조금 더(그림은 가로로 길어 위아래 여백이 남는다) */
+@media (max-height: 900px) { .itg3 { grid-template-rows: minmax(0, 1.3fr) minmax(0, .7fr); } }
+@media (max-height: 760px) { .itg3 { grid-template-rows: minmax(0, 1.2fr) minmax(0, .8fr); } }
+
+/* 아래 3칸 = LOT : 온도 : 알람 = 1 : 1.5 : 1 */
+.itg3-bottom { min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr) minmax(0, 1fr); gap: calc(10px * var(--itg-k, 1)); }
+.itg3-panel { min-width: 0; min-height: 0; display: flex; flex-direction: column; padding: calc(10px * var(--itg-k, 1)) calc(12px * var(--itg-k, 1)); overflow: hidden; border: 1px solid var(--mes-border); border-radius: var(--mes-radius-lg); background: var(--mes-surface); }
 .itg3-panel.is-empty,
 .itg3-drawing.is-empty { display: grid; place-items: center; border-style: dashed; border-color: var(--mes-border-strong); background: var(--mes-surface-sub); }
 .itg3-panel.is-empty span,
-.itg3-drawing.is-empty span { font-size: 12.5px; font-weight: 600; color: var(--mes-text-faint); }
+.itg3-drawing.is-empty span { font-size: calc(12.5px * var(--itg-k, 1)); font-weight: 600; color: var(--mes-text-faint); }
 
-/* 좁은 화면 — 아래 3구역을 위아래로 쌓고 페이지가 스크롤 */
-@media (max-width: 1280px) {
+/* 태블릿 · 휴대폰 — 아래 3구역을 위아래로 쌓고 페이지가 스크롤(노트북 · 모니터는 글씨를 줄여 한 화면에) */
+@media (max-width: 1024px) {
   .itg3 { grid-template-rows: auto auto; }
   .itg3-drawing { min-height: 44vh; }
   .itg3-bottom { grid-template-columns: minmax(0, 1fr); grid-auto-rows: auto; }
@@ -255,53 +268,81 @@
   }
 }
 
+/* ── 아래 3칸 공통 — 현장 화면용 절제된 표: 흰 바탕 · 가는 선 · 먹색 글씨. 색은 의미 있을 때만(진행 중 알람 · 범위 이탈 · 그래프 선) ── */
+.itg3-panel { border-radius: 6px; }
+
 /* ── 최근 알람(모든 호기 공통 · AlarmRecent) ── */
 .mba { display: flex; flex-direction: column; height: 100%; min-height: 0; }
-.mba-head { flex-shrink: 0; display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
-.mba-head b { font-size: 13px; font-weight: 800; color: var(--mes-text); }
-.mba-active { padding: 1px 8px; border-radius: 999px; background: var(--mes-surface-sub); font-size: 11.5px; font-weight: 700; color: var(--mes-text-faint); }
-.mba-active.is-on { background: #fde8e8; color: #c62828; }
-.mba-more { display: inline-flex; align-items: center; gap: 2px; margin-left: auto; font-size: 11.5px; font-weight: 600; color: var(--mes-accent); text-decoration: none; }
-.mba-more:hover { text-decoration: underline; }
-.mba-list { flex: 1; min-height: 0; overflow-y: auto; }
-.mba-empty { padding: 24px 8px; font-size: 12.5px; text-align: center; color: var(--mes-text-faint); }
-.mba-row { display: grid; grid-template-columns: 8px auto minmax(0, 1fr) auto; align-items: center; gap: 8px; padding: 6px 4px; border-bottom: 1px solid #eef1f5; font-size: 12.5px; }
-.mba-dot { width: 7px; height: 7px; border-radius: 50%; background: #b6bec9; }
-.mba-time { font-size: 11.5px; color: var(--mes-text-faint); white-space: nowrap; font-variant-numeric: tabular-nums; }
-.mba-msg { overflow: hidden; font-weight: 600; color: var(--mes-text); text-overflow: ellipsis; white-space: nowrap; }
-.mba-state { font-size: 11.5px; color: var(--mes-text-faint); white-space: nowrap; }
-.mba-row.is-on { background: #fff5f5; }
-.mba-row.is-on .mba-dot { background: #ef4444; box-shadow: 0 0 0 3px rgba(239, 68, 68, .18); }
-.mba-row.is-on .mba-msg { color: #b91c1c; }
-.mba-row.is-on .mba-state { font-weight: 700; color: #c62828; }
+.mba-head { flex-shrink: 0; display: flex; align-items: baseline; gap: 10px; margin-bottom: 4px; padding-bottom: 6px; border-bottom: 1px solid var(--mes-border); }
+.mba-head b { font-size: calc(13px * var(--itg-k, 1)); font-weight: 700; color: var(--mes-text); }
+.mba-active { font-size: calc(11.5px * var(--itg-k, 1)); font-weight: 600; color: var(--mes-text-faint); font-variant-numeric: tabular-nums; }
+.mba-active.is-on { color: #b42318; }
+.mba-more { display: inline-flex; align-items: center; gap: 2px; margin-left: auto; font-size: calc(11.5px * var(--itg-k, 1)); font-weight: 500; color: var(--mes-text-faint); text-decoration: none; }
+.mba-more:hover { color: var(--mes-text); }
+.mba-list { flex: 1; min-height: 0; overflow: hidden; } /* 들어가는 줄만 그린다(useFitRows) — 스크롤 없음 */
+.mba-empty { padding: 24px 8px; font-size: calc(12.5px * var(--itg-k, 1)); text-align: center; color: var(--mes-text-faint); }
+.mba-row { display: grid; grid-template-columns: 6px auto minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: calc(5px * var(--itg-k, 1)) 2px; border-bottom: 1px solid #eef0f3; font-size: calc(12.5px * var(--itg-k, 1)); }
+.mba-dot { width: 6px; height: 6px; border-radius: 1px; background: #c3c9d1; }
+.mba-time { font-size: calc(11.5px * var(--itg-k, 1)); color: var(--mes-text-faint); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.mba-msg { overflow: hidden; font-weight: 500; color: var(--mes-text-sub); text-overflow: ellipsis; white-space: nowrap; }
+.mba-state { font-size: calc(11.5px * var(--itg-k, 1)); color: var(--mes-text-faint); white-space: nowrap; }
+.mba-row.is-on .mba-dot { background: #d92d20; }
+.mba-row.is-on .mba-msg { font-weight: 600; color: var(--mes-text); }
+.mba-row.is-on .mba-state { font-weight: 600; color: #b42318; }
 
-/* ── LOT(모든 호기 공통 · LotPanel) — 종합생산현황 카드의 LOT 장과 같은 구성 ── */
+/* ── LOT(모든 호기 공통 · LotPanel) ── */
 .mbl { display: flex; flex-direction: column; height: 100%; min-height: 0; }
-.mbl-head { flex-shrink: 0; display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
-.mbl-head > b { font-size: 13px; font-weight: 800; color: var(--mes-text); }
-.mbl-count { font-size: 11.5px; color: var(--mes-text-faint); white-space: nowrap; }
-.mbl-count b { margin-left: 2px; font-size: 13px; font-weight: 800; color: var(--mes-text); font-variant-numeric: tabular-nums; }
-.mbl-more { display: inline-flex; align-items: center; gap: 2px; margin-left: auto; font-size: 11.5px; font-weight: 600; color: var(--mes-accent); text-decoration: none; white-space: nowrap; }
-.mbl-more:hover { text-decoration: underline; }
+.mbl-head { flex-shrink: 0; display: flex; align-items: baseline; gap: 12px; margin-bottom: 8px; padding-bottom: 6px; border-bottom: 1px solid var(--mes-border); }
+.mbl-head > b { font-size: calc(13px * var(--itg-k, 1)); font-weight: 700; color: var(--mes-text); }
+.mbl-count { font-size: calc(11.5px * var(--itg-k, 1)); color: var(--mes-text-faint); white-space: nowrap; }
+.mbl-count b { margin-left: 3px; font-size: calc(12.5px * var(--itg-k, 1)); font-weight: 700; color: var(--mes-text); font-variant-numeric: tabular-nums; }
+.mbl-more { display: inline-flex; align-items: center; gap: 2px; margin-left: auto; font-size: calc(11.5px * var(--itg-k, 1)); font-weight: 500; color: var(--mes-text-faint); text-decoration: none; white-space: nowrap; }
+.mbl-more:hover { color: var(--mes-text); }
 
-.mbl-now { flex-shrink: 0; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 6px 10px; padding: 8px 12px; border: 1px solid #b9dcf3; border-radius: var(--mes-radius); background: #ebf6fd; }
-.mbl-tag { display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border-radius: 999px; background: #fff; font-size: 11.5px; font-weight: 700; color: #15803d; white-space: nowrap; }
-.mbl-tag i { width: 7px; height: 7px; border-radius: 50%; background: #22c55e; box-shadow: 0 0 0 3px rgba(34, 197, 94, .18); }
+/* 지금 진행 중인 LOT — 상자 없이 번호를 크게, 아래 한 줄 정보 */
+.mbl-now { flex-shrink: 0; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: baseline; gap: 4px 10px; padding: 2px 0 8px; border-bottom: 1px solid #eef0f3; }
+.mbl-tag { display: inline-flex; align-items: center; gap: 6px; font-size: calc(11.5px * var(--itg-k, 1)); font-weight: 600; color: var(--mes-text-sub); white-space: nowrap; }
+.mbl-tag i { width: 6px; height: 6px; border-radius: 1px; background: #2f8a50; }
 .mbl-tag.is-stopped { color: var(--mes-text-faint); }
-.mbl-no { font-size: 18px; font-weight: 800; color: var(--mes-text); letter-spacing: .01em; font-variant-numeric: tabular-nums; }
-.mbl-meta { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(4, minmax(0, auto)); justify-content: start; gap: 2px 16px; margin: 0; }
-.mbl-meta div { min-width: 0; }
-.mbl-meta dt { font-size: 10.5px; color: var(--mes-text-faint); }
-.mbl-meta dd { margin: 0; overflow: hidden; font-size: 12.5px; font-weight: 700; color: var(--mes-text); text-overflow: ellipsis; white-space: nowrap; }
-.mbl-now.is-empty { border-color: var(--mes-border); background: var(--mes-surface-sub); }
-.mbl-empty { font-size: 12.5px; color: var(--mes-text-faint); }
+.mbl-tag.is-stopped i { background: #c3c9d1; }
+.mbl-no { font-size: calc(18px * var(--itg-k, 1)); font-weight: 700; color: var(--mes-text); letter-spacing: .01em; font-variant-numeric: tabular-nums; }
+.mbl-meta { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(4, minmax(0, auto)); justify-content: start; gap: 0 18px; margin: 0; }
+.mbl-meta div { min-width: 0; display: flex; align-items: baseline; gap: 5px; }
+.mbl-meta dt { font-size: calc(11px * var(--itg-k, 1)); color: var(--mes-text-faint); white-space: nowrap; }
+.mbl-meta dd { margin: 0; overflow: hidden; font-size: calc(12px * var(--itg-k, 1)); font-weight: 600; color: var(--mes-text-sub); text-overflow: ellipsis; white-space: nowrap; }
+.mbl-now.is-empty { display: flex; align-items: center; }
+.mbl-empty { font-size: calc(12.5px * var(--itg-k, 1)); color: var(--mes-text-faint); }
 
 .mbl-list-head,
-.mbl-list li { display: grid; grid-template-columns: 40px minmax(84px, 1.1fr) minmax(0, .9fr) minmax(0, .9fr) minmax(0, 1fr); align-items: center; gap: 8px; padding: 0 4px; }
-.mbl-list-head { flex-shrink: 0; margin-top: 10px; padding-bottom: 5px; border-bottom: 1px solid var(--mes-border); font-size: 11px; font-weight: 600; color: var(--mes-text-faint); }
-.mbl-list { flex: 1; min-height: 0; margin: 0; padding: 0; overflow-y: auto; list-style: none; }
-.mbl-list li { padding-top: 4px; padding-bottom: 4px; border-bottom: 1px solid #eef1f5; font-size: 12px; color: var(--mes-text-sub); }
+.mbl-list li { display: grid; grid-template-columns: 40px minmax(84px, 1.1fr) minmax(0, .9fr) minmax(0, .9fr) minmax(0, 1fr); align-items: center; gap: 8px; padding: 0 2px; }
+.mbl-list-head { flex-shrink: 0; margin-top: 8px; padding-bottom: 4px; border-bottom: 1px solid var(--mes-border); font-size: calc(11px * var(--itg-k, 1)); font-weight: 500; color: var(--mes-text-faint); }
+.mbl-list { flex: 1; min-height: 0; margin: 0; padding: 0; overflow: hidden; list-style: none; } /* 들어가는 줄만(useFitRows) */
+.mbl-list li { padding-top: calc(4px * var(--itg-k, 1)); padding-bottom: calc(4px * var(--itg-k, 1)); border-bottom: 1px solid #eef0f3; font-size: calc(12px * var(--itg-k, 1)); color: var(--mes-text-sub); }
 .mbl-list li > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.mbl-time { font-size: 11.5px; color: var(--mes-text-faint); font-variant-numeric: tabular-nums; }
-.mbl-lot { font-weight: 700; color: var(--mes-text); font-variant-numeric: tabular-nums; }
+.mbl-time { font-size: calc(11.5px * var(--itg-k, 1)); color: var(--mes-text-faint); font-variant-numeric: tabular-nums; }
+.mbl-lot { font-weight: 600; color: var(--mes-text); font-variant-numeric: tabular-nums; }
 .mbl-list li.mbl-none { display: block; padding: 24px 8px; border: 0; text-align: center; color: var(--mes-text-faint); }
+
+/* ── 머리 한 줄 통일(기준정보 · LOT 트래킹과 같은 톤) — 아이콘 없음 · 알약 없음 · 색 점 없음 ── */
+.itg2-page .itg2-header { gap: 12px; }
+.itg2-page .itg2-header .mes-page-title { font-size: calc(18px * var(--itg-k, 1)); font-weight: 700; letter-spacing: -0.01em; color: #1d2733; white-space: nowrap; }
+.itg2-page .itg2-note { padding-left: 12px; border-left: 1px solid #c7cdd4; font-size: 12px; color: #7d8793; white-space: nowrap; cursor: help; }
+/* 호기 전환 — 글자 탭(고른 것만 2px 먹색 밑줄), 바탕 · 그림자 · 상태 점 없음(상태는 마우스를 올리면 툴팁) */
+.itg2-page .itg2-switch { padding: 0; gap: 2px; border: 0; border-radius: 0; background: none; }
+.itg2-page .itg2-switch-btn { min-width: 0; height: 32px; padding: 0 10px; border-bottom: 2px solid transparent; border-radius: 0; font-weight: 500; color: #7d8793; box-shadow: none; }
+.itg2-page .itg2-switch-btn:hover { color: #1d2733; }
+.itg2-page .itg2-switch-btn.is-active { background: none; border-bottom-color: #1d2733; color: #1d2733; font-weight: 600; box-shadow: none; }
+/* 전체 가동 스위치 — 표시등은 색 대신 먹색 */
+.itg2-page .itg2-power-state { background: #fff; font-weight: 600; }
+.itg2-page .itg2-power.is-on .itg2-power-state i { background: #1d2733; }
+
+/* 큰 모니터(세로 900px 넘음) — 그림 칸을 1.4 : 0.6으로 키우면 가로로 긴 라인이 가로에 먼저 꽉 차
+   위아래가 비고 라인이 작게 떠 보였다. 보통 모니터와 같은 가로:세로(약 3.2 : 1)가 되게 그림 칸을 줄이고
+   남는 높이는 아래 LOT · 온도 · 알람 칸에 준다. */
+@media (min-height: 901px) { .itg3 { grid-template-rows: minmax(0, 1.24fr) minmax(0, .76fr); } }
+
+/* 하단 칸(LOT · 온도 · 최근 알람) — 다른 화면 표와 같은 틀: 진한 테두리 한 겹 + 아주 옅은 입체감(styles/tableGrid.css 값) */
+.itg3-panel { border-color: #c7cdd4; box-shadow: 0 1px 2px rgba(20, 28, 38, .06), 0 2px 6px rgba(20, 28, 38, .04); }
+/* 모서리 — 하단 칸 · 위 설비 그림 칸 모두 2px(단추와 같은 각진 느낌) */
+.itg3-panel,
+.itg3-drawing { border-radius: 2px; }

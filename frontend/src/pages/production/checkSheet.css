@@ -801,3 +801,26 @@
 .cs-chg-b.is-gone { color: var(--cs-ng); text-decoration-color: rgba(198, 59, 49, .5); }
 .cs-chg-a { font-weight: 700; color: var(--mes-text); }
 .cs-chg-arrow { color: var(--mes-text-faint); }
+
+/* ── 2026-12-01 비가동 팝업을 패턴관리 서식 쪽으로 — 회색 항목칸 + 테두리 표, 고른 코드는 먹색 ── */
+.cs-down-modal .cs-down-form h5 { font-weight: 600; }
+.cs-down-modal .cs-code-groups { gap: 0; border: 1px solid #cfd5dd; border-bottom: 0; }
+.cs-down-modal .cs-code-group { gap: 0; align-items: stretch; border-bottom: 1px solid #cfd5dd; }
+.cs-down-modal .cs-code-group > span { display: flex; align-items: center; padding: 6px 10px; border-right: 1px solid #cfd5dd; background: #f1f3f6; font-size: 13px; font-weight: 600; }
+.cs-down-modal .cs-code-group > div { padding: 4px 6px; }
+.cs-down-modal .cs-code-group button { height: 30px; border-color: #d8dde4; border-radius: 0; }
+.cs-down-modal .cs-code-group button b { font-weight: 600; color: var(--mes-text); }
+.cs-down-modal .cs-code-group button:hover { border-color: #4d5966; }
+.cs-down-modal .cs-code-group button.is-on { border-color: #4d5966; background: #f1f3f6; box-shadow: inset 0 0 0 1px #4d5966; }
+.cs-down-modal .cs-time-label { font-weight: 600; }
+
+/* ── 2026-12-02: 고른 행 배경 = 연한 회색(연두 X), 하단 코드표 코드(AF · AG …) = 연회색 글씨 ── */
+.cs-grid tbody tr.is-hl td { background: #f1f3f5; }
+.cs-grid tbody tr.is-hl td.cs-item { background: #e7eaee; }
+.cs-grid tbody tr.is-hl td.cs-no { box-shadow: none; }
+.cs-part.is-on { border-color: #b3bcc6; background: #f1f3f5; box-shadow: none; }
+.cs-part.is-on .cs-part-top em { background: none; color: #4d5966; }
+.cs-part-cell:not(.is-locked):hover { background: #f5f6f8 !important; }
+.cs-down-group li em,
+.cs-defect-legend li em { font-weight: 500; color: #9aa3ad; }
+.cs-dates-date em { padding: 0; border-radius: 0; background: none; color: #7d8793; font-weight: 400; }

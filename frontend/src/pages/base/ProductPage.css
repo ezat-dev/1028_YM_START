@@ -1,81 +1,9 @@
-/* 기준정보 > 제품관리 — 레이아웃은 거래처관리와 같은 구성(헤더 카드 + 표 카드) */
+/* 기준정보 > 제품관리 — 목록 틀은 styles/baseList.css(bl-*), 팝업 서식은 styles/formSheet.css(fs-*).
+ * 여기에는 제품관리만 쓰는 표 칸 글씨 · 팝업의 단가 · 경도 · 사진 칸만 둔다. */
 
-.prd-page .mes-field textarea {
-  padding: 8px 10px;
-  border: 1px solid var(--mes-border-strong);
-  border-radius: var(--mes-radius);
-  outline: none;
-  background: var(--mes-surface);
-  resize: vertical;
-  font-family: inherit;
-  font-size: inherit;
-  transition: border-color .15s, box-shadow .15s;
-}
+.prd-vendor-filter { min-width: 150px; }
 
-.prd-page .mes-field textarea:focus {
-  border-color: var(--mes-accent);
-  box-shadow: 0 0 0 3px var(--mes-accent-soft);
-}
-
-/* ── 상단 헤더 카드 ── */
-
-.prd-header-card {
-  background: var(--mes-surface);
-  border: 1px solid var(--mes-border);
-  border-radius: var(--mes-radius-lg);
-  padding: 18px 20px;
-  margin-bottom: 16px;
-}
-
-.prd-header-top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  flex-wrap: wrap;
-}
-
-.prd-header-sep {
-  height: 1px;
-  background: var(--mes-line);
-  margin: 16px 0 14px;
-}
-
-.prd-header-controls {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
-.prd-vendor-filter {
-  max-width: 200px;
-}
-
-.prd-keyword {
-  width: 200px;
-}
-
-.prd-header-spacer {
-  flex: 1;
-}
-
-.prd-count {
-  margin-left: 4px;
-  font-size: 13px;
-  color: var(--mes-text-sub);
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
-}
-
-/* ── 표 영역 ── */
-
-.prd-table-card {
-  flex: 1;
-  min-height: 0;
-  min-width: 0;
-}
-
+/* ── 표 ── */
 .prd-table-wrap {
   flex: 1;
   min-height: 0;
@@ -124,13 +52,22 @@
   white-space: nowrap;
 }
 
+.prd-price small {
+  display: inline-block;
+  width: 34px;
+  margin-left: 3px;
+  font-size: 11.5px;
+  color: var(--mes-text-faint);
+  text-align: left;
+}
+
 /* 경도 기준: 표면 / 심부 두 줄 */
 .prd-hard-cell {
   display: flex;
   flex-direction: column;
   min-width: 0;
-  font-size: 12px;
-  line-height: 1.45;
+  font-size: 13px;
+  line-height: 1.5;
   color: var(--mes-text);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -138,14 +75,29 @@
 
 .prd-hard-cell em {
   display: inline-block;
-  width: 26px;
+  width: 30px;
+  font-size: 12px;
   font-style: normal;
   color: var(--mes-text-faint);
 }
 
+/* 사용 여부 — 색 없이: 사용 = 먹색, 미사용 = 옅은 회색 */
+.prd-use-on,
 .prd-badge-off {
-  background: #eff1f4;
-  color: var(--mes-text-sub);
+  font-size: 12.5px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.prd-hard-cell i { font-style: normal; }
+.prd-use-on { color: var(--mes-text); }
+.prd-badge-off { color: var(--mes-text-faint); }
+
+/* 썸네일 + 여러 장일 때 옆에 +n */
+.prd-thumb-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
 }
 
 /* 목록 썸네일 — 정사각 36px, 여러 장이면 오른쪽 아래에 +n */
@@ -156,24 +108,23 @@
   width: 36px;
   height: 36px;
   padding: 0;
-  border: 1px solid var(--mes-border);
-  border-radius: var(--mes-radius-sm);
-  background: var(--mes-surface-sub);
+  border: 1px solid #e8ebef;
+  border-radius: 4px;
+  background: #fff;
   overflow: hidden;
   cursor: zoom-in;
-  transition: border-color .12s, box-shadow .12s;
+  transition: border-color .12s;
 }
 
 .prd-thumb img {
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  object-fit: contain; /* 사진 바탕색이 칸을 채우지 않게 — 흰 칸 안에 사진만 */
   display: block;
 }
 
 button.prd-thumb:hover {
-  border-color: var(--mes-accent);
-  box-shadow: 0 0 0 2px var(--mes-accent-soft);
+  border-color: var(--mes-text-sub);
 }
 
 button.prd-thumb:focus-visible {
@@ -181,365 +132,67 @@ button.prd-thumb:focus-visible {
   outline-offset: 2px;
 }
 
-.prd-thumb-empty {
-  color: #c3c8cf;
-  cursor: default;
-  border-style: dashed;
-}
+
 
 .prd-thumb-count {
-  position: absolute;
-  right: 1px;
-  bottom: 1px;
-  padding: 0 3px;
-  border-radius: 3px;
-  background: rgba(20, 24, 30, 0.72);
-  color: #fff;
-  font-size: 10px;
+  font-size: 11.5px;
   font-weight: 600;
-  line-height: 14px;
+  color: var(--mes-text-faint);
   font-variant-numeric: tabular-nums;
 }
 
-/* ── 등록/수정 모달 ── */
+/* ── 등록 · 수정 팝업 ── */
+.mes-modal.prd-modal { width: min(980px, calc(100vw - 32px)); max-width: 980px; }
 
-.prd-modal {
-  max-width: 820px;
-}
+/* 단가 — 금액칸 + kg당/개당 드롭다운 */
+.prd-price-row { display: grid; grid-template-columns: minmax(0, 1fr) 92px; gap: 6px; }
 
-.prd-form-section {
-  display: flex;
-  align-items: baseline;
-  gap: 10px;
-  margin: 4px 0 10px;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--mes-text);
-}
+/* 경도 — 하한 ~ 상한 단위 */
+.prd-hard { display: grid; grid-template-columns: minmax(0, 1fr) 14px minmax(0, 1fr) 84px; align-items: center; gap: 6px; }
+.prd-hard > span { text-align: center; color: var(--fs-faint); }
+.prd-hard input { text-align: right; font-variant-numeric: tabular-nums; }
 
-.prd-form-section ~ .prd-form-section {
-  margin-top: 6px;
-  padding-top: 14px;
-  border-top: 1px solid var(--mes-line);
-}
-
-.prd-form-section-hint {
-  font-size: 12px;
-  font-weight: 400;
-  color: var(--mes-text-faint);
-}
-
-.prd-grid-3 {
-  grid-template-columns: repeat(3, 1fr);
-}
-
-.prd-span-2 {
-  grid-column: span 2;
-}
-
-/* 숫자 입력 + 오른쪽 단위(kg, g, 원) */
-.prd-unit-input {
-  position: relative;
-  display: flex;
-  flex: 1;
-}
-
-.prd-unit-input input {
-  width: 100%;
-  padding-right: 36px !important;
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-}
-
-.prd-unit-input span {
-  position: absolute;
-  right: 10px;
-  top: 50%;
-  transform: translateY(-50%);
-  font-size: 12px;
-  color: var(--mes-text-faint);
-  pointer-events: none;
-}
-
-/* 장입 수량 — 입력칸이 아닌 계산 결과라 배경을 다르게 */
-.prd-computed {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  height: 36px;
-  padding: 0 10px;
-  border-radius: var(--mes-radius);
-  background: var(--mes-surface-sub);
-  font-size: 13px;
-  color: var(--mes-text-sub);
-  font-variant-numeric: tabular-nums;
-}
-
-.prd-computed strong {
-  font-weight: 600;
-  color: var(--mes-text);
-}
-
-.prd-computed .prd-empty {
-  font-size: 12px;
-}
-
-.prd-price-row {
-  display: flex;
-  gap: 8px;
-}
-
-/* kg당 / 개당 */
-.prd-segment {
-  display: inline-flex;
-  flex-shrink: 0;
-  height: 36px;
-  padding: 2px;
-  border-radius: var(--mes-radius);
-  background: #eef0f3;
-}
-
-.prd-segment button {
-  min-width: 64px;
-  padding: 0 12px;
-  border: none;
-  border-radius: 4px;
-  background: transparent;
-  color: var(--mes-text-sub);
-  font-size: 13px;
-  cursor: pointer;
-  transition: background-color .12s, color .12s;
-}
-
-.prd-segment button.is-on {
-  background: var(--mes-surface);
-  color: var(--mes-text);
-  font-weight: 600;
-  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.12);
-}
-
-.prd-segment button:focus-visible {
-  outline: 2px solid var(--mes-accent);
-  outline-offset: 1px;
-}
-
-/* 경도 기준: [라벨] [하한] ~ [상한] [단위] */
-.prd-hard-grid {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin-bottom: 14px;
-}
-
-.prd-hard-row {
-  display: grid;
-  grid-template-columns: 120px 1fr 16px 1fr 88px;
-  align-items: center;
-  gap: 8px;
-}
-
-.prd-hard-label {
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--mes-text-sub);
-}
-
-.prd-hard-tilde {
-  text-align: center;
-  color: var(--mes-text-faint);
-}
-
-.prd-hard-row input,
-.prd-hard-row select {
-  height: 36px;
-  padding: 0 10px;
-  border: 1px solid var(--mes-border-strong);
-  border-radius: var(--mes-radius);
-  background: var(--mes-surface);
-  outline: none;
-  font-variant-numeric: tabular-nums;
-  transition: border-color .15s, box-shadow .15s;
-}
-
-.prd-hard-row input {
-  text-align: right;
-}
-
-.prd-hard-row input:focus,
-.prd-hard-row select:focus {
-  border-color: var(--mes-accent);
-  box-shadow: 0 0 0 3px var(--mes-accent-soft);
-}
-
-/* 이미지 칸 5개 */
-.prd-slots {
-  display: grid;
-  grid-template-columns: repeat(5, 1fr);
-  gap: 10px;
-  margin-bottom: 14px;
-}
-
-.prd-slot {
-  position: relative;
-  aspect-ratio: 1;
-  border-radius: var(--mes-radius);
-  background: var(--mes-surface-sub);
-  overflow: hidden;
-}
-
-.prd-slot-empty {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  width: 100%;
-  height: 100%;
-  border: 1px dashed var(--mes-border-strong);
-  border-radius: var(--mes-radius);
-  background: transparent;
-  color: var(--mes-text-faint);
-  font-size: 12px;
-  cursor: pointer;
-  transition: border-color .12s, color .12s, background-color .12s;
-}
-
-.prd-slot-empty:hover,
-.prd-slot.is-dragover .prd-slot-empty {
-  border-color: var(--mes-accent);
-  color: var(--mes-accent);
-  background: var(--mes-accent-soft);
-}
-
-.prd-slot.is-dragover.is-filled {
-  outline: 2px solid var(--mes-accent);
-  outline-offset: 2px;
-}
-
-.prd-slot.is-filled {
-  border: 1px solid var(--mes-border);
-}
-
-.prd-slot-preview {
+/* 사진 — 작은 사진 줄 + 글자 버튼(점선 칸 · 아이콘 없음) */
+.prd-photos { padding-top: 8px !important; padding-bottom: 8px !important; }
+.prd-photos.is-dragover { box-shadow: inset 0 0 0 1px var(--mes-accent); }
+.prd-photo-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 16px; }
+.prd-photo { display: flex; flex-direction: column; gap: 4px; margin: 0; }
+.prd-photo-img {
   display: block;
-  width: 100%;
-  height: 100%;
+  width: 80px;
+  height: 80px;
   padding: 0;
-  border: none;
-  background: transparent;
+  overflow: hidden;
+  border: 1px solid var(--fs-rule);
+  border-radius: 4px;
+  background: #fff;
   cursor: zoom-in;
 }
+.prd-photo-img img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.prd-photo-img:hover { border-color: var(--fs-sub); }
+.prd-photo-img:focus-visible { outline: 2px solid var(--mes-accent); outline-offset: 2px; }
+.prd-photo.is-dragover .prd-photo-img { border-color: var(--mes-accent); }
+.prd-photo figcaption { display: flex; gap: 8px; font-size: 12px; white-space: nowrap; }
+.prd-photo figcaption b { font-weight: 700; color: var(--fs-ink); }
+.prd-photo-del:hover { color: var(--fs-ink); }
+.prd-photo-new { font-size: 11px; font-weight: 600; color: var(--fs-sub); white-space: nowrap; }
+.prd-photo-add { align-self: center; margin-bottom: 18px; font-size: 13px; }
+.prd-photo-row:not(:has(.prd-photo)) .prd-photo-add { margin-bottom: 0; }
 
-.prd-slot-preview img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  display: block;
+@media (max-height: 820px) {
+  .prd-photo-img { width: 64px; height: 64px; }
 }
 
-.prd-slot-main,
-.prd-slot-new {
+/* 목록 이미지 칸 — 사진은 칸 한가운데, '+n'은 사진 오른쪽 위에 겹쳐 가운데 맞춤을 밀지 않게(2026-12-01) */
+.prd-thumb-cell { position: relative; display: inline-flex; justify-content: center; gap: 0; }
+.prd-thumb-cell .prd-thumb-count {
   position: absolute;
-  z-index: 1;
-  top: 6px;
-  padding: 0 6px;
-  border-radius: 3px;
+  left: 100%;
+  top: 50%;
+  transform: translateY(-50%);
+  margin-left: 1px;
+  white-space: nowrap;
   font-size: 11px;
-  font-weight: 600;
-  line-height: 18px;
-  pointer-events: none;
-}
-
-.prd-slot-main {
-  left: 6px;
-  background: var(--mes-accent);
-  color: #fff;
-}
-
-.prd-slot-new {
-  right: 6px;
-  background: rgba(20, 24, 30, 0.7);
-  color: #fff;
-}
-
-/* 마우스를 올리거나 키보드로 들어왔을 때만 아래쪽에 작업 버튼 */
-.prd-slot-actions {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  display: flex;
-  justify-content: center;
-  gap: 4px;
-  padding: 18px 6px 6px;
-  background: linear-gradient(to top, rgba(15, 18, 24, 0.7), transparent);
-  opacity: 0;
-  transition: opacity .12s;
-}
-
-.prd-slot:hover .prd-slot-actions,
-.prd-slot:focus-within .prd-slot-actions {
-  opacity: 1;
-}
-
-.prd-slot-actions button {
-  display: grid;
-  place-items: center;
-  width: 26px;
-  height: 26px;
-  padding: 0;
-  border: none;
-  border-radius: 4px;
-  background: rgba(255, 255, 255, 0.92);
-  color: var(--mes-text);
-  cursor: pointer;
-}
-
-.prd-slot-actions button:hover {
-  background: #fff;
-  color: var(--mes-accent);
-}
-
-.prd-slot-actions button.is-danger:hover {
-  color: var(--mes-danger);
-}
-
-.prd-slot-actions button:focus-visible,
-.prd-slot-empty:focus-visible,
-.prd-slot-preview:focus-visible {
-  outline: 2px solid var(--mes-accent);
-  outline-offset: 1px;
-}
-
-/* 터치 화면에는 hover가 없으니 버튼을 항상 보여준다 */
-@media (hover: none) {
-  .prd-slot-actions {
-    opacity: 1;
-  }
-}
-
-@media (max-width: 640px) {
-  .prd-grid-3 {
-    grid-template-columns: 1fr;
-  }
-
-  .prd-span-2 {
-    grid-column: auto;
-  }
-
-  .prd-slots {
-    grid-template-columns: repeat(3, 1fr);
-  }
-
-  .prd-hard-row {
-    grid-template-columns: 1fr 16px 1fr 80px;
-  }
-
-  .prd-hard-label {
-    grid-column: 1 / -1;
-  }
-
-  .prd-keyword {
-    width: 100%;
-  }
+  letter-spacing: -0.2px;
+  font-weight: 400;
 }

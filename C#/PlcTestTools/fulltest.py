@@ -17,6 +17,7 @@ USER = kv.get("user id", kv.get("uid", kv.get("user")))
 results = []
 
 def check(name, ok, detail=""):
+    ok = bool(ok)
     results.append((ok, name, detail))
     print(("PASS " if ok else "FAIL ") + name + (f"  — {detail}" if detail else ""), flush=True)
 
@@ -87,7 +88,8 @@ if step in ("mixed", "all"):
         time.sleep(3)
     check("폴링 그룹 — LS시뮬 태그 수", gl and gl["folderTagCount"] >= 5013, str(gl))
     check("폴링 그룹 — 미쓰시뮬 태그 수", gm and gm["folderTagCount"] >= 2511, str(gm))
-    check("폴링 그룹 — 실기 LS(default) 그대로", gd and gd["folderTagCount"] == 1052 and gd["chunkFail"] == 0, str(gd))
+    if gd is None: print("SKIP 폴링 그룹 — 실기 LS(default) 비활성이라 건너뜀")
+    else: check("폴링 그룹 — 실기 LS(default) 그대로", gd["folderTagCount"] == 1052 and gd["chunkFail"] == 0, str(gd))
 
     print("== 2. 디바이스 영역 / 같은 주소 문자열을 LS·미쓰비시가 각자 규칙대로 읽는지")
     for area, w, v in [("D", 100, 0x0400), ("D", 101, 0x8000), ("M", 10, 0x0401), ("P", 2, 0x8002), ("K", 1, 0x0008),
@@ -127,6 +129,7 @@ if step in ("load", "all"):
     print("== 4. 부하 — 폴링 주기 / 요청 수")
     time.sleep(4)
     gl, st = group("LOGTEST"); gm, _ = group("MCTEST"); gd, _ = group("default")
+    if gd is None: gd = {"chunkTotal": "비활성", "chunkFail": 0}   # 실기 LS가 꺼져 있으면 시뮬 두 대만 본다
     hist = [h["ms"] for h in st["live"]["durationHistory"]][-10:]
     total = sum(g["folderTagCount"] for g in st["live"]["groups"])
     print(f"   전체 태그 {total}개, PLC별 요청: LS시뮬 {gl['chunkTotal']}, 미쓰시뮬 {gm['chunkTotal']}, 실기LS {gd['chunkTotal']}")
@@ -140,8 +143,10 @@ if step in ("load", "all"):
           f"null {sum(t['value'] is None for t in ls_load + mc_load)}")
 
     print("== 5. 부하 — 폴링 중 URL 동시 요청 (20개 동시 × 300건)")
+    targets = [("LOGTEST", lambda i: f"D{1000 + i % 3000}"), ("MCTEST", lambda i: f"D{1000 + i % 2000}")]
+    if group("default")[0] is not None: targets.append(("default", lambda i: "D15000"))   # 실기 LS가 꺼져 있으면 뺀다
     def one(i):
-        pid, a = [("LOGTEST", f"D{1000 + i % 3000}"), ("MCTEST", f"D{1000 + i % 2000}"), ("default", "D15000")][i % 3]
+        pid, af = targets[i % len(targets)]; a = af(i)
         t0 = time.time()
         try:
             r = get("/api/foldertag/read/by-address?" + q(plcId=pid, address=a))
@@ -152,7 +157,7 @@ if step in ("load", "all"):
         res = list(ex.map(one, range(300)))
     lat = sorted(r[0] for r in res)
     fails = [r for r in res if not r[1]]
-    check("동시 요청 — 실패 0", not fails, f"실패 {len(fails)}건")
+    check("동시 요청 — 실패 0", not fails, f"실패 {len(fails)}건 " + str({p: sum(1 for f in fails if f[2] == p) for p in {f[2] for f in fails}}))
     check("동시 요청 — 95% 응답 < 500ms", lat[int(len(lat) * 0.95)] < 500,
           f"중간값 {statistics.median(lat):.0f}ms, 95% {lat[int(len(lat)*0.95)]:.0f}ms, 최대 {lat[-1]:.0f}ms")
     _, st = group("default")
@@ -169,7 +174,8 @@ if step in ("comm", "all"):
     gl, st = group("LOGTEST"); gd, _ = group("default")
     fv = folder_values()
     check("미쓰비시 끊긴 동안 LS 시뮬 값 갱신 계속", fv["LOAD LS D1000"]["value"] == 31337, str(fv["LOAD LS D1000"]["value"]))
-    check("미쓰비시 끊긴 동안 실기 LS 청크 실패 0", gd["chunkFail"] == 0, str(gd))
+    if gd is None: print("SKIP 미쓰비시 끊긴 동안 실기 LS — default 비활성이라 건너뜀")
+    else: check("미쓰비시 끊긴 동안 실기 LS 청크 실패 0", gd["chunkFail"] == 0, str(gd))
     hist = [h["ms"] for h in st["live"]["durationHistory"]][-5:]
     check("미쓰비시 끊긴 동안 한 주기 < 5000ms", max(hist) < 5000, f"{hist} ms")
     newp = subprocess.Popen([sys.executable, "-I", os.path.join(SP, "sim", "mcsim.py"), "25000"],

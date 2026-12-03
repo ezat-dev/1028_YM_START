@@ -4,10 +4,13 @@ import java.time.LocalDateTime;
 import java.util.List;
 
 import com.mes.domain.base.Auth;
+import com.mes.domain.base.AuthGroup;
+import com.mes.domain.base.Dept;
 import com.mes.domain.base.AuthMenuItem;
 import com.mes.domain.base.Downtime;
 import com.mes.domain.base.DowntimeReason;
 import com.mes.domain.base.Equipment;
+import com.mes.domain.base.EquipmentUnit;
 import com.mes.domain.base.LoginHist;
 import com.mes.domain.base.Pattern;
 import com.mes.domain.base.PatternHist;
@@ -85,6 +88,9 @@ public interface BaseDao {
 
     List<Pattern> selectPatternList(Long vendorId, Long productId, String useYn, String keyword);
 
+    /** base_pattern에 호기(equip_code) 칸이 없으면 추가 — 서버 시작 때 한 번 */
+    void ensurePatternEquipColumn();
+
     Pattern selectPatternById(Long patternId);
 
     Pattern selectPatternByCode(String patternCode);
@@ -111,6 +117,44 @@ public interface BaseDao {
 
     void insertAuthList(Long userId, List<AuthMenuItem> items);
 
+    // 부서 (base_dept)
+    List<Dept> selectDeptList();
+
+    Dept selectDeptById(Long deptId);
+
+    Dept selectDeptByName(String deptName);
+
+    void insertDept(Dept dept);
+
+    void updateDept(Dept dept);
+
+    void renameDeptUsers(String oldName, String newName);
+
+    void deleteDept(Long deptId);
+
+    // 권한 그룹 (base_auth_group · base_auth_group_menu)
+    List<AuthGroup> selectAuthGroupList();
+
+    AuthGroup selectAuthGroupById(Long groupId);
+
+    AuthGroup selectAuthGroupByName(String groupName);
+
+    void insertAuthGroup(AuthGroup group);
+
+    void updateAuthGroup(AuthGroup group);
+
+    void deleteAuthGroup(Long groupId);
+
+    List<Auth> selectAuthGroupMenus(Long groupId);
+
+    void deleteAuthGroupMenus(Long groupId);
+
+    void insertAuthGroupMenus(Long groupId, List<AuthMenuItem> items);
+
+    void assignAuthGroupMembers(Long groupId, List<Long> userIds);
+
+    void removeAuthGroupMember(Long groupId, Long userId);
+
     List<LoginHist> selectLoginHistList(int offset, int size, String keyword);
 
     long selectLoginHistCount(String keyword);
@@ -129,6 +173,21 @@ public interface BaseDao {
     void updateEquipment(Equipment equipment);
 
     void deleteEquipment(Long equipId);
+
+    // 하위 설비 (base_equipment_unit)
+    List<EquipmentUnit> selectUnitsByEquip(Long equipId);
+
+    EquipmentUnit selectUnitById(Long unitId);
+
+    EquipmentUnit selectUnitByName(Long equipId, String unitName);
+
+    int selectUnitMaxSort(Long equipId);
+
+    void insertUnit(EquipmentUnit unit);
+
+    void updateUnit(EquipmentUnit unit);
+
+    void deleteUnit(Long unitId);
 
     // 비가동 사유 기준정보
     List<DowntimeReason> selectDowntimeReasonList(String reasonType, String useYn);

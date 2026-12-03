@@ -1,19 +1,18 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import {
-  IconGauge, IconRefresh, IconLock, IconTarget, IconClockHour4, IconPlayerPause, IconAlertTriangleFilled, IconTool,
-} from '@tabler/icons-react';
 import Highcharts from 'highcharts/esm/highcharts';
 import HighchartsReact from 'highcharts-react-official';
 import { usePermission } from '../../hooks/usePermission';
 import { FURNACES, STATUS_LABEL } from '../../mocks/furnaceMock';
 import { createUtilMock } from '../../mocks/utilRateMock';
 import { getUtilDays } from '../../api/equipment/utilRateApi';
-import { EQUIP_COLORS, STATE_COLORS, STATE_LABEL, LINE_BLUE } from '../../constants/equipColors';
+import { STATE_LABEL } from '../../constants/equipColors';
+import '../../styles/baseList.css';
 import './UtilRatePage.css';
 
 /*
  * 설비관리 > 설비가동률분석 — 설비 6대의 가동/계획정지/고장정지/대기 시간으로 가동률을 본다.
- *  - 요약 5칸, 설비별 가동 현황표(가동률·시간 구성 막대·7일 추이), 비가동 사유 TOP, 오늘 가동 타임라인, 가동률 추이
+ *  - 요약 5칸(한 줄), 설비별 가동 현황표(가동률·시간 구성 막대), 비가동 사유 TOP, 오늘 가동 타임라인, 가동률 추이
+ *  - 화면 톤: 기준정보와 같은 틀. 글씨는 먹색 · 회색만, 색은 막대 · 선(그래프 표시)에만
  *  - 가동률 = 가동 시간 ÷ 지난 시간(오늘은 지금까지)
  * 지금은 목업(USE_MOCK) — DB API가 준비되면 false로 바꾸면 된다(형식은 mocks/utilRateMock.js 주석).
  */
@@ -23,6 +22,18 @@ const TARGET = 0.85;      // 가동률 목표
 const HISTORY_DAYS = 60;  // 한 번에 받아 두는 기간(현재·직전 기간·추이 모두 이 안에서 계산)
 const LOCAL_TZ = Intl.DateTimeFormat().resolvedOptions().timeZone;
 const STATES = ['run', 'plan', 'fail', 'wait'];
+
+// 이 화면의 상태 색 — 검정 · 남색 계열 한 가족(2026-12-02, '알록달록하지 않게 검은색 남색 계열로').
+// 색 대신 진하기로 구분: 고장정지 = 거의 검정, 가동 = 짙은 남색, 계획정지 = 중간 남색, 대기 = 옅은 남회색.
+// 쌓인 막대에서 붙는 칸(가동 · 대기 · 계획 · 고장)끼리 진하기가 크게 달라 이웃 칸이 섞이지 않는다.
+const STATE_COLORS = { run: '#1f3b63', plan: '#6f88aa', fail: '#0d131c', wait: '#b9c6d6' };
+const TARGET_LINE = '#4d5966'; // 목표선 — 글씨와 같은 먹색 계열
+// 추이 그래프 설비 선 — 검정 · 남색 3단계 × 실선/점선(설비 순서대로 고정, 걸러도 바뀌지 않음) + 선 끝 설비 이름
+const EQUIP_COLORS = ['#0d1726', '#2c4f80', '#7891b3', '#0d1726', '#2c4f80', '#7891b3'];
+const EQUIP_DASH = ['Solid', 'Solid', 'Solid', 'ShortDash', 'ShortDash', 'ShortDash'];
+const equipIdx = (code) => Math.max(0, FURNACES.findIndex((f) => f.code === code)) % EQUIP_COLORS.length;
+const equipGray = (code) => EQUIP_COLORS[equipIdx(code)];
+const equipDash = (code) => EQUIP_DASH[equipIdx(code)];
 
 const RANGES = [
   { key: 'today', label: '오늘', days: 1, prevLabel: '어제' },
@@ -92,52 +103,42 @@ export default function UtilRatePage() {
 
   if (!permission.loading && !permission.canRead) {
     return (
-      <div className="mes-page">
-        <div className="mes-card ut-empty"><IconLock size={20} /><span>이 화면을 볼 권한이 없습니다.</span></div>
+      <div className="mes-page bl-page ut-page">
+        <div className="ut-empty">이 화면을 볼 권한이 없습니다.</div>
       </div>
     );
   }
 
   return (
-    <div className="mes-page ut-page">
-      <div className="ut-header">
-        <div className="ut-title">
-          <div className="mes-page-icon"><IconGauge size={20} /></div>
-          <div>
-            <h2 className="mes-page-title">설비가동률분석</h2>
-            <span className="ut-sub">연속열처리로 {FURNACES.length}대 · 목표 가동률 {TARGET * 100}%{USE_MOCK && <em className="ut-mock">화면 예시 · MOCK</em>}</span>
+    <div className="mes-page bl-page ut-page mes-page-fill">
+      {/* 제목 한 줄 — 제목 | 요약 숫자 | 기간 · 갱신 */}
+      <header className="bl-top ut-top">
+        <h2 className="mes-page-title">설비가동률분석</h2>
+        {view ? <KpiRow view={view} range={range} /> : <span className="bl-count">{FURNACES.length}대 · 목표 {TARGET * 100}%</span>}
+        <div className="bl-actions">
+          <div className="ut-seg" role="tablist" aria-label="조회 기간">
+            {RANGES.map((r) => (
+              <button key={r.key} type="button" role="tab" aria-selected={rangeKey === r.key} className={rangeKey === r.key ? 'is-on' : ''} onClick={() => setRangeKey(r.key)}>
+                {r.label}
+              </button>
+            ))}
           </div>
+          <span className="ut-updated" title={USE_MOCK ? 'DB 연동 전 예시 데이터입니다' : undefined}>
+            {error ? '조회 실패' : USE_MOCK ? '예시 데이터 · 갱신' : '갱신'} <b>{loadedAt ? hms(loadedAt) : '-'}</b>
+          </span>
+          <button type="button" className="mes-btn mes-btn-secondary" onClick={load} disabled={loading}>{loading ? '불러오는 중…' : '새로고침'}</button>
         </div>
-        <div className="ut-seg" role="tablist" aria-label="조회 기간">
-          {RANGES.map((r) => (
-            <button key={r.key} type="button" role="tab" aria-selected={rangeKey === r.key} className={rangeKey === r.key ? 'is-on' : ''} onClick={() => setRangeKey(r.key)}>
-              {r.label}
-            </button>
-          ))}
-        </div>
-        <div className="ut-head-right">
-          <span className={`ut-updated${error ? ' is-error' : ''}`}>{error ? '조회 실패' : '갱신'} <b>{loadedAt ? hms(loadedAt) : '-'}</b></span>
-          <button type="button" className={`mes-btn mes-btn-secondary ut-icon-btn${loading ? ' is-spinning' : ''}`} onClick={load} title="새로고침" aria-label="새로고침">
-            <IconRefresh size={15} />
-          </button>
-        </div>
-      </div>
+      </header>
 
       {!view ? (
-        <div className="mes-card ut-empty">{error ? '가동 데이터를 불러오지 못했습니다.' : '가동률을 불러오는 중…'}</div>
+        <div className="ut-sheet ut-empty">{error ? '가동 데이터를 불러오지 못했습니다.' : '가동률을 불러오는 중…'}</div>
       ) : (
-        <>
-          <KpiRow view={view} range={range} />
-
-          <div className="ut-row">
-            <Scoreboard view={view} range={range} />
-            <CauseCard view={view} range={range} />
-          </div>
-
+        <div className="ut-grid">
+          <Scoreboard view={view} range={range} />
+          <CauseCard view={view} range={range} />
           <Timeline view={view} />
-
           <TrendChart view={view} />
-        </>
+        </div>
       )}
     </div>
   );
@@ -158,13 +159,7 @@ function buildView(rows, range) {
   const equips = FURNACES.map((f) => {
     const cur = sumRows(inCur.filter((r) => r.code === f.code));
     const prev = sumRows(inPrev.filter((r) => r.code === f.code));
-    const spark = [];
-    for (let i = 6; i >= 0; i -= 1) {
-      const d = ymd(daysAgo(i));
-      const r = rows.find((x) => x.code === f.code && x.date === d);
-      spark.push(r && r.span > 0 ? r.run / r.span : null);
-    }
-    return { ...f, color: EQUIP_COLORS[f.code], cur, prev, spark };
+    return { ...f, color: equipGray(f.code), cur, prev };
   });
 
   const fleet = sumRows(inCur);
@@ -187,7 +182,7 @@ function buildView(rows, range) {
   for (let i = trendDays - 1; i >= 0; i -= 1) trendDates.push(daysAgo(i));
   const trend = FURNACES.map((f) => ({
     code: f.code,
-    color: EQUIP_COLORS[f.code],
+    color: equipGray(f.code),
     data: trendDates.map((d) => {
       const r = rows.find((x) => x.code === f.code && x.date === ymd(d));
       return [d.getTime(), r && r.span > 0 ? Math.round((r.run / r.span) * 1000) / 10 : null];
@@ -211,111 +206,80 @@ function buildView(rows, range) {
   };
 }
 
+/** 직전 기간 대비 — 색 없이 +/− 숫자 */
 function Delta({ cur, prev }) {
   if (cur == null || prev == null) return <span className="ut-delta">비교 없음</span>;
   const d = (cur - prev) * 100;
   if (Math.abs(d) < 0.05) return <span className="ut-delta">변동 없음</span>;
-  return <span className={`ut-delta ${d > 0 ? 'is-up' : 'is-down'}`}>{d > 0 ? '▲' : '▼'} {Math.abs(d).toFixed(1)}%p</span>;
+  return <span className="ut-delta">{d > 0 ? '+' : '−'}{Math.abs(d).toFixed(1)}%p</span>;
 }
 
+/** 요약 — 제목 줄 안의 숫자(상자 없음). 자세한 내용은 툴팁 */
 function KpiRow({ view, range }) {
   const f = view.fleet;
-  const achieved = view.equips.filter((e) => e.cur.rate != null && e.cur.rate >= TARGET).length;
-  const t = tone(f.rate);
+  const below = view.equips.filter((e) => e.cur.rate == null || e.cur.rate < TARGET);
+  const achieved = view.equips.length - below.length;
   return (
-    <div className="ut-kpis">
-      <div className={`mes-card ut-kpi is-main is-${t}`}>
-        <span className="ut-kpi-label">평균 가동률</span>
-        <span className="ut-kpi-value">{pct(f.rate)}<small>%</small></span>
-        <span className="ut-kpi-sub"><Delta cur={f.rate} prev={view.fleetPrev.rate} /> {range.prevLabel} 대비</span>
-        <span className="ut-kpi-meter" aria-hidden="true">
-          <i style={{ width: `${(f.rate ?? 0) * 100}%`, background: LINE_BLUE }} />
-          <b style={{ left: `${TARGET * 100}%` }} />
-        </span>
+    <dl className="bl-count ut-kpi">
+      <div title={`${range.prevLabel} 대비`}>
+        <dt>평균 가동률</dt>
+        <dd><b>{pct(f.rate)}</b>%<Delta cur={f.rate} prev={view.fleetPrev.rate} /></dd>
       </div>
-      <div className="mes-card ut-kpi">
-        <span className="ut-kpi-label"><IconTarget size={13} />목표 달성 설비</span>
-        <span className="ut-kpi-value">{achieved}<small>/ {view.equips.length}대</small></span>
-        <span className="ut-kpi-dots" aria-label={`목표 ${TARGET * 100}% 이상 ${achieved}대`}>
-          {view.equips.map((e) => (
-            <i key={e.code} className={e.cur.rate != null && e.cur.rate >= TARGET ? 'is-on' : ''} title={`${e.code} ${pct(e.cur.rate)}%`}>{e.code.slice(-1)}</i>
-          ))}
-        </span>
+      <div title={below.length ? `목표 ${TARGET * 100}% 미달: ${below.map((e) => e.code).join(' · ')}` : '전 설비 목표 달성'}>
+        <dt>목표 달성</dt>
+        <dd><b>{achieved}</b>/{view.equips.length}대</dd>
       </div>
-      <div className="mes-card ut-kpi">
-        <span className="ut-kpi-label"><IconClockHour4 size={13} />가동 시간</span>
-        <span className="ut-kpi-value">{(f.run / 60).toFixed(1)}<small>h</small></span>
-        <span className="ut-kpi-sub">가능 {(f.span / 60).toFixed(1)}h 중</span>
+      <div title={`가능 ${(f.span / 60).toFixed(1)}h 중`}>
+        <dt>가동</dt>
+        <dd><b>{(f.run / 60).toFixed(1)}</b>h</dd>
       </div>
-      <div className="mes-card ut-kpi">
-        <span className="ut-kpi-label"><IconPlayerPause size={13} />비가동 시간</span>
-        <span className="ut-kpi-value">{(f.down / 60).toFixed(1)}<small>h</small></span>
-        <span className="ut-kpi-split">
-          {['plan', 'fail', 'wait'].map((k) => (
-            <span key={k}><i style={{ background: STATE_COLORS[k] }} />{STATE_LABEL[k].replace('정지', '')} {fmtH(f[k])}</span>
-          ))}
-        </span>
+      <div title={`계획 ${fmtH(f.plan)} · 고장 ${fmtH(f.fail)} · 대기 ${fmtH(f.wait)}`}>
+        <dt>비가동</dt>
+        <dd><b>{(f.down / 60).toFixed(1)}</b>h</dd>
       </div>
-      <div className={`mes-card ut-kpi${f.failCount ? ' is-alert' : ''}`}>
-        <span className="ut-kpi-label"><IconAlertTriangleFilled size={13} />고장 정지</span>
-        <span className="ut-kpi-value">{f.failCount}<small>건</small></span>
-        <span className="ut-kpi-sub">합계 {fmtH(f.fail)} · 건당 평균 {f.failCount ? fmtH(f.fail / f.failCount) : '-'}</span>
+      <div title={`합계 ${fmtH(f.fail)} · 건당 평균 ${f.failCount ? fmtH(f.fail / f.failCount) : '-'}`}>
+        <dt>고장 정지</dt>
+        <dd><b>{f.failCount}</b>건</dd>
       </div>
-    </div>
+    </dl>
   );
 }
 
-/** 작은 7일 추이 — SVG 꺾은선(목표선 포함) */
-function Spark({ values, color }) {
-  const W = 96;
-  const H = 30;
-  const lo = 0.6;
-  const pts = values.map((v, i) => (v == null ? null : [(i / (values.length - 1)) * W, H - ((Math.max(lo, v) - lo) / (1 - lo)) * H]));
-  const path = pts.filter(Boolean).map((p, i) => `${i ? 'L' : 'M'}${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(' ');
-  const last = [...pts].reverse().find(Boolean);
-  const ty = H - ((TARGET - lo) / (1 - lo)) * H;
+/** 상태 범례 — 작은 네모 + 글자 */
+function Legend() {
   return (
-    <svg className="ut-spark" viewBox={`-3 -3 ${W + 6} ${H + 6}`} aria-hidden="true">
-      <line x1="0" x2={W} y1={ty} y2={ty} stroke="#cfd4da" strokeDasharray="2 3" strokeWidth="1" />
-      <path d={path} fill="none" stroke={color} strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
-      {last && <circle cx={last[0]} cy={last[1]} r="2.8" fill={color} stroke="#fff" strokeWidth="1.5" />}
-    </svg>
+    <div className="ut-legend">
+      {STATES.map((k) => <span key={k}><i style={{ background: STATE_COLORS[k] }} />{STATE_LABEL[k]}</span>)}
+    </div>
   );
 }
 
 /** 설비별 가동 현황 — 한 줄에 가동률, 시간 구성 막대(목표 눈금), 시간 내역, 7일 추이 */
 function Scoreboard({ view, range }) {
   return (
-    <section className="mes-card ut-card ut-board">
+    <section className="ut-sheet ut-card ut-board">
       <header className="ut-card-head">
         <div>
           <h3>설비별 가동 현황</h3>
-          <p>{range.label} · 막대 = 시간 구성(가동/계획정지/고장정지/대기) · 눈금 = 목표 {TARGET * 100}%</p>
+          <p>{range.label} · 세로 눈금 = 목표 {TARGET * 100}%</p>
         </div>
-        <div className="ut-legend">
-          {STATES.map((k) => <span key={k}><i style={{ background: STATE_COLORS[k] }} />{STATE_LABEL[k]}</span>)}
-        </div>
+        <Legend />
       </header>
 
       <div className="ut-board-head" aria-hidden="true">
-        <span>설비</span><span>가동률</span><span>시간 구성</span><span>최근 7일</span>
+        <span>설비</span><span>가동률</span><span>시간 구성</span>
       </div>
       <ul className="ut-board-list">
         {view.equips.map((e) => {
           const c = e.cur;
           const t = tone(c.rate);
           return (
-            <li key={e.code} className="ut-board-row" style={{ '--c': e.color }}>
+            <li key={e.code} className="ut-board-row">
               <div className="ut-eq">
-                <i className="ut-eq-dot" aria-hidden="true" />
-                <div>
-                  <strong>{e.code}</strong>
-                  <span className={`ut-state is-${e.status}`}>
-                    {e.status === 'alarm' && <IconAlertTriangleFilled size={10} />}
-                    {e.status === 'idle' && <IconTool size={10} />}
-                    {e.status === 'idle' ? (e.idleReason ?? STATUS_LABEL.idle) : STATUS_LABEL[e.status]}
-                  </span>
-                </div>
+                <strong>{e.code}</strong>
+                <span className={`ut-state is-${e.status}`}>
+                  {e.status === 'idle' ? (e.idleReason ?? STATUS_LABEL.idle) : STATUS_LABEL[e.status]}
+                </span>
               </div>
 
               <div className="ut-rate">
@@ -337,8 +301,6 @@ function Scoreboard({ view, range }) {
                   {c.wait > 0 && <span>대기 <b>{fmtH(c.wait)}</b></span>}
                 </div>
               </div>
-
-              <Spark values={e.spark} color={e.color} />
             </li>
           );
         })}
@@ -353,7 +315,7 @@ function CauseCard({ view, range }) {
   const max = top[0]?.min ?? 1;
   const total = view.causes.reduce((a, c) => a + c.min, 0);
   return (
-    <section className="mes-card ut-card ut-causes">
+    <section className="ut-sheet ut-card ut-causes">
       <header className="ut-card-head">
         <div>
           <h3>비가동 사유 TOP</h3>
@@ -390,15 +352,13 @@ function Timeline({ view }) {
   const now = Date.now();
   const nowPct = ((now - day0) / (24 * 3600000)) * 100;
   return (
-    <section className="mes-card ut-card ut-timeline">
+    <section className="ut-sheet ut-card ut-timeline">
       <header className="ut-card-head">
         <div>
           <h3>오늘 가동 타임라인</h3>
-          <p>0시 ~ 지금 · 정지 구간에 마우스를 올리면 사유와 시간이 나옵니다</p>
+          <p>0시 ~ 지금</p>
         </div>
-        <div className="ut-legend">
-          {STATES.map((k) => <span key={k}><i style={{ background: STATE_COLORS[k] }} />{STATE_LABEL[k]}</span>)}
-        </div>
+        <Legend />
       </header>
       <div className="ut-tl">
         <div className="ut-tl-axis" aria-hidden="true">
@@ -412,7 +372,7 @@ function Timeline({ view }) {
           const runPct = r ? (r.span / (24 * 60)) * 100 : 0;
           return (
             <div key={f.code} className="ut-tl-row">
-              <span className="ut-tl-code" style={{ '--c': EQUIP_COLORS[f.code] }}><i />{f.code}</span>
+              <span className="ut-tl-code">{f.code}</span>
               <div className="ut-tl-track">
                 <i className="ut-tl-run" style={{ width: `${runPct}%`, background: STATE_COLORS.run }} />
                 {r?.stops.map((st) => (
@@ -434,7 +394,7 @@ function Timeline({ view }) {
   );
 }
 
-/** 가동률 추이 — 전력량 화면과 같은 Highcharts 곡선(목표선, 전체 평균은 굵은 점선) */
+/** 가동률 추이 — 꺾은선(곡선은 값을 부풀려 보여 직선으로), 목표선, 전체 평균은 굵은 점선 */
 function TrendChart({ view }) {
   const [hidden, setHidden] = useState(() => new Set());
   const visibleKey = FURNACES.filter((f) => !hidden.has(f.code)).map((f) => f.code).join(',');
@@ -444,7 +404,7 @@ function TrendChart({ view }) {
     const vals = view.trend.flatMap((s) => s.data.map((d) => d[1])).filter((v) => v != null);
     const lo = Math.max(0, Math.floor((Math.min(TARGET * 100, ...vals) - 5) / 5) * 5);
     return {
-      chart: { type: 'spline', animation: false, backgroundColor: 'transparent', spacing: [16, 8, 6, 0], style: { fontFamily: 'inherit' } },
+      chart: { type: 'line', animation: false, backgroundColor: 'transparent', spacing: [16, 44, 6, 0], style: { fontFamily: 'inherit' } },
       time: { timezone: LOCAL_TZ },
       title: { text: null },
       credits: { enabled: false },
@@ -455,7 +415,7 @@ function TrendChart({ view }) {
         lineWidth: 0,
         tickLength: 0,
         tickInterval: view.trendDays > 10 ? 3 * 864e5 : 864e5,
-        crosshair: { color: '#c3cbd6', width: 1 },
+        crosshair: { color: '#c7cdd4', width: 1 },
         labels: { format: '{value:%m/%d}', y: 20, style: { fontSize: '11px', color: '#8a929c' } },
       },
       yAxis: {
@@ -463,11 +423,10 @@ function TrendChart({ view }) {
         max: 100,
         title: { text: null },
         gridLineColor: '#eef0f3',
-        gridLineDashStyle: 'Dash',
         labels: { align: 'left', x: 0, y: -4, format: '{value}%', style: { fontSize: '10.5px', color: '#9aa3ad' } },
         plotLines: [{
-          value: TARGET * 100, color: '#7cc3a0', width: 1.5, dashStyle: 'ShortDash', zIndex: 3,
-          label: { text: `목표 ${TARGET * 100}%`, align: 'right', x: -4, y: -6, style: { fontSize: '11px', fontWeight: '700', color: '#2e8a5f' } },
+          value: TARGET * 100, color: TARGET_LINE, width: 1, dashStyle: 'ShortDash', zIndex: 3,
+          label: { text: `목표 ${TARGET * 100}%`, align: 'right', x: -4, y: -6, style: { fontSize: '11px', fontWeight: '600', color: '#4d5966' } },
         }],
       },
       tooltip: {
@@ -475,17 +434,17 @@ function TrendChart({ view }) {
         useHTML: true,
         outside: true,
         backgroundColor: 'rgba(255, 255, 255, 0.98)',
-        borderColor: '#e1e4e8',
-        borderRadius: 10,
-        shadow: { color: 'rgba(16, 24, 40, 0.12)', offsetX: 0, offsetY: 6, width: 14 },
-        padding: 12,
+        borderColor: '#d5dae0',
+        borderRadius: 2,
+        shadow: false,
+        padding: 10,
         formatter() {
           const d = new Date(this.x);
           const rowsHtml = [...this.points].filter((p) => p.y != null).sort((a, b) => b.y - a.y).map((p) => (
             '<div style="display:flex;align-items:center;gap:8px;line-height:21px">'
-            + `<span style="width:3px;height:14px;border-radius:2px;background:${p.color}"></span>`
-            + `<span style="color:#57606a;font-weight:600">${p.series.name}</span>`
-            + `<span style="margin-left:auto;padding-left:20px;font-weight:700;color:${p.y < TARGET * 100 ? '#cf3b32' : '#1b1f24'}">${p.y.toFixed(1)}%</span></div>`
+            + `<span style="width:12px;height:2px;background:${p.color}"></span>`
+            + `<span style="color:#4d5966;font-weight:600">${p.series.name}</span>`
+            + `<span style="margin-left:auto;padding-left:20px;font-weight:700;color:#1d2733">${p.y.toFixed(1)}%</span></div>`
           )).join('');
           return `<div style="font-size:12px;font-variant-numeric:tabular-nums;min-width:160px"><div style="font-size:11.5px;font-weight:600;color:#8a929c;margin-bottom:6px">${d.getMonth() + 1}월 ${d.getDate()}일</div>${rowsHtml}</div>`;
         },
@@ -493,15 +452,30 @@ function TrendChart({ view }) {
       plotOptions: {
         series: {
           animation: false,
-          lineWidth: 2.25,
+          lineWidth: 1.5,
           connectNulls: true,
-          marker: { enabled: view.trendDays <= 10, radius: 3, symbol: 'circle', lineWidth: 2, lineColor: '#fff' },
-          states: { hover: { lineWidth: 3 }, inactive: { opacity: 0.22 } },
+          marker: { enabled: view.trendDays <= 10, radius: 2.5, symbol: 'circle', lineWidth: 1.5, lineColor: '#fff' },
+          states: { hover: { lineWidth: 2.25 }, inactive: { opacity: 0.2 } },
+          // 회색 선끼리 구분되도록 선 끝(마지막 값)에 설비 이름을 바로 붙인다 — 겹치면 하나만 보인다
+          dataLabels: {
+            enabled: true,
+            allowOverlap: false,
+            crop: false,
+            overflow: 'allow',
+            align: 'left',
+            verticalAlign: 'middle',
+            x: 4,
+            padding: 0,
+            style: { fontSize: '10.5px', fontWeight: '500', color: '#4d5966', textOutline: '2px #fff' },
+            filter: { property: 'x', operator: '===', value: view.fleetTrend[view.fleetTrend.length - 1]?.[0] },
+            format: '{series.name}',
+          },
         },
       },
       series: [
-        ...view.trend.filter((s) => codes.includes(s.code)).map((s) => ({ id: s.code, name: s.code, color: s.color, data: s.data })),
-        { id: 'fleet', name: '전체 평균', color: '#4a5563', dashStyle: 'Dash', lineWidth: 2, data: view.fleetTrend, zIndex: 5, marker: { enabled: false } },
+        ...view.trend.filter((s) => codes.includes(s.code)).map((s) => ({ id: s.code, name: s.code, color: s.color, dashStyle: equipDash(s.code), data: s.data, zIndex: 3 })),
+        // 전체 평균 — 설비 선과 헷갈리지 않게 뒤에 깔리는 굵고 옅은 남회색 띠
+        { id: 'fleet', name: '전체 평균', color: '#cfd8e3', lineWidth: 6, data: view.fleetTrend, zIndex: 1, marker: { enabled: false }, dataLabels: { enabled: false }, states: { hover: { lineWidth: 6 }, inactive: { opacity: 1 } } },
       ],
     };
   }, [view, visibleKey]);
@@ -514,22 +488,22 @@ function TrendChart({ view }) {
   });
 
   return (
-    <section className="mes-card ut-card ut-trend">
+    <section className="ut-sheet ut-card ut-trend">
       <header className="ut-card-head">
         <div>
           <h3>가동률 추이</h3>
-          <p>최근 {view.trendDays}일 · 일별 가동률 · 점선 = 전체 평균</p>
+          <p>최근 {view.trendDays}일 · 점선 = 전체 평균</p>
         </div>
-        <div className="ut-chips" role="group" aria-label="설비 표시">
+        <div className="ut-toggles" role="group" aria-label="설비 표시 — 누르면 숨김/표시">
           {view.equips.map((e) => {
             const off = hidden.has(e.code);
             return (
-              <button key={e.code} type="button" className={`ut-chip${off ? ' is-off' : ''}`} aria-pressed={!off} onClick={() => toggle(e.code)}>
-                <i style={{ background: e.color }} />{e.code}
+              <button key={e.code} type="button" className={`ut-toggle${off ? ' is-off' : ''}`} aria-pressed={!off} onClick={() => toggle(e.code)} title={off ? `${e.code} 표시` : `${e.code} 숨김`}>
+                <i className={equipDash(e.code) === 'Solid' ? undefined : 'is-short'} style={{ '--c': e.color }} />{e.code}
               </button>
             );
           })}
-          <span className="ut-chip is-static"><i className="is-dash" />전체 평균</span>
+          <span className="ut-toggle is-static"><i className="is-band" />전체 평균</span>
         </div>
       </header>
       <div className="ut-trend-chart" role="img" aria-label="설비별 일별 가동률 추이 선 그래프">

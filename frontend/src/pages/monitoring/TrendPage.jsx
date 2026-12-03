@@ -1,14 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { vh } from '../../utils/uiScale';
 import Highcharts from 'highcharts/esm/highcharts';
 import HighchartsReact from 'highcharts-react-official';
 import 'highcharts/esm/modules/exporting';
 import 'highcharts/esm/modules/offline-exporting';
 import 'highcharts/esm/modules/export-data';
 import html2canvas from 'html2canvas';
-import {
-  IconChartLine, IconPlus, IconCamera, IconFileSpreadsheet, IconRefresh,
-  IconCalendar, IconSearch, IconChevronDown, IconChevronUp, IconBuildingFactory2, IconSettings, IconFlask,
-} from '@tabler/icons-react';
+import { IconSearch } from '@tabler/icons-react';
 import Toast from '../../components/ui/Toast';
 import Modal from '../../components/ui/Modal';
 import DataTable from '../../components/ui/DataTable';
@@ -21,7 +19,51 @@ import {
   applyValueCorrection, buildTagColorMap, tagColor, getSnapshotValue, parseTs,
 } from '../../utils/trendScale';
 import { DEMO_TAGS, DEMO_RAMP_LEAD, makeDemoRows, makeDemoMemos } from '../../mocks/trendMock';
+import '../../styles/formSheet.css';
 import './TrendPage.css';
+
+// 태그 색 — 원래 팔레트는 어두운 차트용 형광 톤이라 흰 바탕에선 들뜨고 흐리다.
+// 색상(hue)은 그대로 두고 채도 · 밝기만 눌러 차분한 잉크 톤으로 바꾼다(태그별 색 구분은 유지).
+const muteCache = new Map();
+function muteColor(hex) {
+  if (!hex || hex[0] !== '#' || hex.length !== 7) return hex;
+  if (muteCache.has(hex)) return muteCache.get(hex);
+  const r = parseInt(hex.slice(1, 3), 16) / 255;
+  const g = parseInt(hex.slice(3, 5), 16) / 255;
+  const b = parseInt(hex.slice(5, 7), 16) / 255;
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  let h = 0;
+  let sat = 0;
+  const l0 = (max + min) / 2;
+  const d = max - min;
+  if (d) {
+    sat = l0 > 0.5 ? d / (2 - max - min) : d / (max + min);
+    if (max === r) h = (g - b) / d + (g < b ? 6 : 0);
+    else if (max === g) h = (b - r) / d + 2;
+    else h = (r - g) / d + 4;
+    h /= 6;
+  }
+  // 노랑~연두(밝게 보이는 색)는 조금 더 어둡게
+  const yellowish = h > 0.1 && h < 0.24;
+  const s2 = Math.min(sat, 0.58);
+  const l2 = Math.min(Math.max(l0, 0.34), yellowish ? 0.38 : 0.46);
+  const q = l2 < 0.5 ? l2 * (1 + s2) : l2 + s2 - l2 * s2;
+  const p = 2 * l2 - q;
+  const ch = (t) => {
+    let x = t;
+    if (x < 0) x += 1;
+    if (x > 1) x -= 1;
+    if (x < 1 / 6) return p + (q - p) * 6 * x;
+    if (x < 1 / 2) return q;
+    if (x < 2 / 3) return p + (q - p) * (2 / 3 - x) * 6;
+    return p;
+  };
+  const out = '#' + [ch(h + 1 / 3), ch(h), ch(h - 1 / 3)].map((v) => Math.round(v * 255).toString(16).padStart(2, '0')).join('');
+  muteCache.set(hex, out);
+  return out;
+}
+const lineColorOf = (t, map, all) => muteColor(tagColor(t, map, all));
 
 const EMPTY_SETTINGS_FORM = {
   tagName: '', address: '', plcId: '', colName: '', trendName: '', equipId: '', scale: '', enabled: 1,
@@ -321,7 +363,7 @@ export default function TrendPage() {
     const vals = chartRows
       .map((row) => applyValueCorrection(parseFloat(getSnapshotValue(row, t)), t))
       .filter((v) => !isNaN(v));
-    const color = tagColor(t, tagColorMap, tags);
+    const color = lineColorOf(t, tagColorMap, tags);
     const name = t.trendName || t.tagName || t.colName;
     const cp = !isFlowTag(t) && isCpTag(t);
     const dec = cp ? 3 : (isFlowTag(t) ? 2 : 1);
@@ -334,7 +376,7 @@ export default function TrendPage() {
   // ── 메인 차트 옵션 ──
   const chartOptions = useMemo(() => {
     const series = selList.map((t) => {
-      const color = tagColor(t, tagColorMap, tags);
+      const color = lineColorOf(t, tagColorMap, tags);
       const flow = isFlowTag(t);
       const cp = !flow && isCpTag(t);
       const sp = isSpTag(t);
@@ -347,12 +389,12 @@ export default function TrendPage() {
       });
       return {
         name: t.trendName || t.tagName || t.colName,
-        data, color, lineWidth: 2, type: 'spline',
+        data, color, lineWidth: 1.5, type: 'line',
         yAxis: flow && /c3h8/.test((t.trendName || t.tagName || t.colName || '').toLowerCase()) ? 2 : ((flow || cp) ? 1 : 0),
         custom: { isCp: cp, isFlow: flow },
         dashStyle: sp ? 'Dash' : 'Solid',
-        marker: { enabled: data.length < 80, radius: 3 },
-        states: { hover: { lineWidth: 3 } },
+        marker: { enabled: data.length < 40, radius: 2, symbol: 'circle' },
+        states: { hover: { lineWidth: 2 } },
       };
     });
 
@@ -379,20 +421,18 @@ export default function TrendPage() {
         const flip = Boolean(span) && ts + labelW > lastTs;
         // 메모 색 — 기본 보라, 이상(tone: 'alert', 예: 통신 재연결)은 연빨강
         const alert = m.tone === 'alert';
-        const lineColor = alert ? '#f19a9a' : '#805AD5';
-        const labelBg = alert ? 'rgba(229, 115, 115, .62)' : 'rgba(128,90,213,.55)';
+        const lineColor = alert ? '#b4544f' : '#7d8793';
         const box = flip ? [ts - labelW, ts] : [ts, ts + labelW];
         let row = 0;
         while (span && (rowsUsed[row] ?? []).some(([a, b]) => box[0] < b && box[1] > a)) row += 1;
         (rowsUsed[row] = rowsUsed[row] ?? []).push(box);
         return {
           id: `memo-${m.tcCnt}`,
-          value: ts, color: lineColor, width: 1.5, dashStyle: 'ShortDash', zIndex: 5,
+          value: ts, color: lineColor, width: 1, dashStyle: 'ShortDash', zIndex: 5,
           label: {
             useHTML: true,
-            // span+<br/>로 두 줄을 쪼개면 인라인 요소 특성상 배경이 줄마다 따로 그려진다 —
-            // div(블록)로 감싸야 배경 하나가 제목+내용 전체를 통째로 덮는다.
-            text: `<div style="background:${labelBg};color:#fff;padding:3px 7px;border-radius:5px;font-size:11px;font-weight:600;white-space:nowrap;line-height:1.4">${esc(m.tcName || '')}${m.tcDesc ? `<div style="font-weight:400;font-size:10px;opacity:.92">${esc(m.tcDesc)}</div>` : ''}</div>`,
+            // 글씨만(배경 상자 없음) — 선과 겹쳐도 읽히게 흰 테두리 그림자만 아주 얇게
+            text: `<div style="color:#1d2733;font-size:11px;font-weight:500;white-space:nowrap;line-height:1.4;text-shadow:0 0 2px #fff,0 0 2px #fff,0 0 2px #fff">${esc(m.tcName || '')}${m.tcDesc ? `<div style="font-weight:400;font-size:10.5px;color:#5b6672">${esc(m.tcDesc)}</div>` : ''}</div>`,
             // 플롯 맨 위에 붙지 않게 조금 내린다
             rotation: 0, align: flip ? 'right' : 'left', textAlign: flip ? 'right' : 'left', x: flip ? -4 : 4, y: 34 + row * 40,
           },
@@ -402,42 +442,43 @@ export default function TrendPage() {
 
     return {
       chart: {
-        type: 'spline', animation: false, zoomType: 'x',
-        // 배경은 카드(.trend-chart-card)가 칠한다 — 차트·플롯 영역을 투명하게 둬서 카드와 색 경계가 생기지 않게
-        backgroundColor: 'transparent', plotBackgroundColor: 'rgba(255, 255, 255, 0.015)',
+        type: 'line', animation: false, zoomType: 'x',
+        backgroundColor: '#ffffff', plotBackgroundColor: null, spacing: [18, 12, 8, 8],
         panning: { enabled: true, type: 'x' }, panKey: 'shift',
         style: { fontFamily: "'Segoe UI','Malgun Gothic',sans-serif" },
       },
       title: { text: null },
       time: { timezone: LOCAL_TZ },
       xAxis: {
-        type: 'datetime', lineColor: '#2d3d5a', tickColor: '#2d3d5a', gridLineColor: '#1a2840',
-        labels: { format: '{value:%m/%d %H:%M}', style: { fontSize: '11px', color: '#8899bb' } },
-        crosshair: { color: 'rgba(96,165,250,.4)' },
+        type: 'datetime', lineColor: '#b3bcc6', tickColor: '#b3bcc6', tickLength: 4, gridLineWidth: 0,
+        labels: { format: '{value:%m/%d %H:%M}', style: { fontSize: '11px', color: '#5b6672' } },
+        crosshair: { color: '#9aa3ad', width: 1 },
         plotLines,
       },
       yAxis: [
-        { min: 0, max: 1000, tickInterval: 50, endOnTick: false, maxPadding: 0, title: { text: null }, gridLineColor: '#1a2840', labels: { format: '{value}', style: { fontSize: '10px', color: '#8899bb' } } },
-        { min: 0, max: 2.0, tickInterval: 0.1, endOnTick: false, maxPadding: 0, opposite: true, title: { text: null }, gridLineColor: 'transparent', labels: { format: '{value:.2f}', style: { fontSize: '10px', color: '#4ADE80' } } },
-        { min: 0, max: 10, tickInterval: 1, endOnTick: false, maxPadding: 0, opposite: true, title: { text: null }, gridLineColor: 'transparent', labels: { format: '{value:.1f}', style: { fontSize: '10px', color: '#22D3EE' } } },
+        { min: 0, max: 1000, tickInterval: 100, endOnTick: false, maxPadding: 0, title: { text: '온도', align: 'high', rotation: 0, offset: 0, y: -10, x: -4, textAlign: 'right', style: { fontSize: '10.5px', color: '#7d8793', fontWeight: '400' } }, gridLineColor: '#eceef1', labels: { format: '{value}', style: { fontSize: '10.5px', color: '#7d8793' } } },
+        { min: 0, max: 2.0, tickInterval: 0.2, endOnTick: false, maxPadding: 0, opposite: true, title: { text: 'CP', align: 'high', rotation: 0, offset: 0, y: -10, x: 4, textAlign: 'left', style: { fontSize: '10.5px', color: '#7d8793', fontWeight: '400' } }, gridLineColor: 'transparent', labels: { format: '{value:.1f}', style: { fontSize: '10.5px', color: '#7d8793' } } },
+        { min: 0, max: 10, tickInterval: 1, endOnTick: false, maxPadding: 0, opposite: true, title: { text: 'C3H8', align: 'high', rotation: 0, offset: 0, y: -10, x: 4, textAlign: 'left', style: { fontSize: '10.5px', color: '#7d8793', fontWeight: '400' } }, gridLineColor: 'transparent', labels: { format: '{value:.0f}', style: { fontSize: '10.5px', color: '#7d8793' } } },
       ],
       tooltip: {
-        shared: true, backgroundColor: '#0d1628', borderColor: '#2d3d5a', borderRadius: 8,
-        style: { color: '#d0ddf0' },
+        shared: true, useHTML: true, backgroundColor: '#ffffff', borderColor: '#c7cdd4', borderRadius: 2, borderWidth: 1, padding: 8,
+        shadow: { offsetX: 0, offsetY: 1, opacity: 0.06, width: 4 },
+        style: { color: '#1d2733', fontSize: '12px' },
         formatter() {
           const d = new Date(this.x);
           const p2 = (n) => String(n).padStart(2, '0');
           const when = `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())} ${p2(d.getHours())}:${p2(d.getMinutes())}:${p2(d.getSeconds())}`;
-          let s = `<span style="font-size:10px;color:#8899bb">${when}</span><br/>`;
+          let s = `<div style="font-size:11px;color:#7d8793;margin-bottom:4px;font-variant-numeric:tabular-nums">${when}</div>`;
           this.points.forEach((p) => {
             const dec = p.series.userOptions.custom?.isCp ? 3 : (p.series.userOptions.custom?.isFlow ? 2 : 1);
-            s += `<span style="color:${p.series.color}">●</span> ${p.series.name}: <b>${p.y.toFixed(dec)}</b><br/>`;
+            const dash = p.series.options.dashStyle && p.series.options.dashStyle !== 'Solid' ? 'dashed' : 'solid';
+            s += `<div style="display:flex;align-items:center;gap:6px;line-height:1.65"><span style="width:12px;border-top:2px ${dash} ${p.series.color}"></span><span style="flex:1">${esc(p.series.name)}</span><span style="margin-left:14px;font-variant-numeric:tabular-nums;font-weight:500">${p.y.toFixed(dec)}</span></div>`;
           });
           return s;
         },
       },
-      legend: { enabled: true, backgroundColor: 'transparent', itemStyle: { fontSize: '12px', fontWeight: '600', color: '#c0cde0' }, itemHoverStyle: { color: '#ffffff' } },
-      plotOptions: { spline: { turboThreshold: 10000 } },
+      legend: { enabled: true, backgroundColor: 'transparent', symbolWidth: 16, itemDistance: 18, itemStyle: { fontSize: '12px', fontWeight: '400', color: '#4d5966' }, itemHoverStyle: { color: '#1d2733' }, itemHiddenStyle: { color: '#b3bcc6' } },
+      plotOptions: { series: { turboThreshold: 10000 } },
       // 우측 상단 메뉴 버튼은 숨긴다 — 툴바에 이미 PNG/XLS 버튼이 따로 있어 중복이다.
       // exporting 자체는 켜둬야 downloadXLS() 등 export-data 모듈 API를 그대로 쓸 수 있다.
       exporting: { enabled: true, fallbackToExportServer: false, buttons: { contextButton: { enabled: false } } },
@@ -481,7 +522,7 @@ export default function TrendPage() {
       const rows = selList.map((t) => {
         const vals = inRange.map((row) => applyValueCorrection(parseFloat(getSnapshotValue(row, t)), t)).filter((v) => !isNaN(v));
         if (!vals.length) return null;
-        return { name: t.trendName || t.tagName || t.colName, color: tagColor(t, tagColorMap, tags), avg: (vals.reduce((a, b) => a + b, 0) / vals.length).toFixed(2) };
+        return { name: t.trendName || t.tagName || t.colName, color: lineColorOf(t, tagColorMap, tags), avg: (vals.reduce((a, b) => a + b, 0) / vals.length).toFixed(2) };
       }).filter(Boolean);
       setAvgResult(rows.length ? { x0: x0px, x1: x1px, count: inRange.length, rows } : null);
     };
@@ -536,7 +577,7 @@ export default function TrendPage() {
   // ── PNG / CSV·XLS 내보내기 ──
   const savePng = () => {
     if (!chartBoxRef.current) return;
-    html2canvas(chartBoxRef.current, { backgroundColor: '#131b2c', scale: 2, useCORS: true, logging: false }).then((canvas) => {
+    html2canvas(chartBoxRef.current, { backgroundColor: '#ffffff', scale: 2, useCORS: true, logging: false }).then((canvas) => {
       const a = document.createElement('a');
       const now = new Date();
       a.href = canvas.toDataURL('image/png');
@@ -685,24 +726,17 @@ export default function TrendPage() {
 
   return (
     <div className="mes-page trend-page">
+      {/* 머리 한 줄 — 제목 | 조회 기간 · 예시 데이터(글씨만) | 오른쪽 실시간 표시. 아이콘 · 알약 없음 */}
+      <header className="trend-top">
+        <h2 className="mes-page-title">TREND</h2>
+        <span className="trend-top-info">
+          <span>{periodLabel}</span>
+          {demo && <span className="trend-top-note" title="1~6호기 예시 값으로 그린 차트입니다(저장되지 않음)">예시 데이터</span>}
+        </span>
+        {!isCustom && <span className="trend-top-live">실시간</span>}
+      </header>
+
       <div className="trend-toolbar-card">
-        <div className="trend-toolbar-row trend-title-row">
-          <div className="trend-title-group">
-            <IconChartLine size={16} />
-            <h2 className="trend-title">TREND</h2>
-            <span className="trend-title-desc">설비 온도/유량 트렌드 — {periodLabel}</span>
-            {demo && <span className="trend-demo-badge">예시 데이터</span>}
-          </div>
-          {!isCustom && (
-            <div className="trend-live-badge">
-              <span className="dot" />
-              LIVE
-            </div>
-          )}
-        </div>
-
-        <div className="trend-toolbar-sep" />
-
         <div className="trend-toolbar-row">
           <div className="trend-segmented">
             {Object.keys(PERIOD_LABEL).map((p) => (
@@ -715,12 +749,11 @@ export default function TrendPage() {
           <div className="trend-divider" />
 
           <div className="trend-range-group">
-            <IconCalendar size={15} />
             <input type="datetime-local" className="trend-input" value={fromTime} onChange={(e) => setFromTime(e.target.value)} />
             <span>~</span>
             <input type="datetime-local" className="trend-input" value={toTime} onChange={(e) => setToTime(e.target.value)} />
             <button className="trend-btn" onClick={applyCustomRange}>적용</button>
-            <button className="trend-btn-icon" title="새로고침" onClick={fetchData}><IconRefresh size={15} /></button>
+            <button type="button" className="trend-btn" onClick={fetchData}>새로고침</button>
             <button
               type="button"
               className={`trend-btn trend-demo-btn${demo ? ' is-on' : ''}`}
@@ -728,31 +761,30 @@ export default function TrendPage() {
               title={demo ? '실제 데이터로 돌아갑니다' : '1~6호기 예시 값으로 차트를 그려 봅니다(저장되지 않음)'}
               onClick={toggleDemo}
             >
-              <IconFlask size={14} /> {demo ? '예시 데이터 끄기' : '예시 데이터 보기'}
+              {demo ? '예시 데이터 끄기' : '예시 데이터 보기'}
             </button>
-          </div>
-
-          <div className="trend-actions">
-            <button className="trend-btn" onClick={() => setKpiOpen((v) => !v)}>
-              {kpiOpen ? <IconChevronUp size={14} /> : <IconChevronDown size={14} />} 현재 값
-            </button>
-            <button className="trend-btn" onClick={openSettings} disabled={demo} title={demo ? '예시 데이터 보기 중에는 설정할 수 없습니다' : undefined}><IconSettings size={15} /> 트렌드 설정</button>
-            <button className="trend-btn" onClick={openMemoModal} disabled={demo} title={demo ? '예시 데이터 보기 중에는 메모를 남길 수 없습니다' : undefined}><IconPlus size={15} /> 메모</button>
-            <button className="trend-btn" onClick={savePng}><IconCamera size={15} /> PNG</button>
-            <button className="trend-btn" onClick={saveXls}><IconFileSpreadsheet size={15} /> XLS</button>
           </div>
         </div>
 
         <div className="trend-toolbar-sep" />
 
         <div className="trend-toolbar-row trend-equip-row">
-          <span className="trend-row-label"><IconBuildingFactory2 size={13} /> 설비</span>
+          <span className="trend-row-label">설비</span>
           <div className="trend-tabs">
             {EQUIP_TABS.map((eq) => (
               <button key={eq} className={`trend-tab${curEquip === eq ? ' active' : ''}`} onClick={() => setEquip(eq)}>
                 {eq === 'ALL' ? '전체' : eq}
               </button>
             ))}
+          </div>
+          <div className="trend-actions">
+            <button className="trend-btn" onClick={() => setKpiOpen((v) => !v)}>
+              {kpiOpen ? '현재 값 접기' : '현재 값'}
+            </button>
+            <button className="trend-btn" onClick={openSettings} disabled={demo} title={demo ? '예시 데이터 보기 중에는 설정할 수 없습니다' : undefined}>트렌드 설정</button>
+            <button className="trend-btn" onClick={openMemoModal} disabled={demo} title={demo ? '예시 데이터 보기 중에는 메모를 남길 수 없습니다' : undefined}>메모</button>
+            <button className="trend-btn" onClick={savePng}>PNG</button>
+            <button className="trend-btn" onClick={saveXls}>XLS</button>
           </div>
         </div>
       </div>
@@ -763,13 +795,13 @@ export default function TrendPage() {
           <div className="trend-kpi-grid">
             {kpiData.length === 0 && <div className="trend-chart-empty" style={{ padding: '10px 0', gridColumn: '1 / -1' }}>선택된 태그가 없습니다.</div>}
             {kpiData.map((k) => (
-              <div key={k.key} className="trend-kpi-item" style={{ borderTopColor: k.color }}>
-                <div className="trend-kpi-name" title={k.name}>{k.name}</div>
-                {k.na ? <div className="trend-kpi-na">N/A</div> : (
+              <div key={k.key} className="trend-kpi-item">
+                <div className="trend-kpi-name" title={k.name}><span className="trend-tag-line" style={{ borderTopColor: k.color }} aria-hidden="true" />{k.name}</div>
+                {k.na ? <div className="trend-kpi-na">값 없음</div> : (
                   <>
-                    <div className="trend-kpi-last" style={{ color: k.color }}>{k.last}</div>
+                    <div className="trend-kpi-last">{k.last}</div>
                     <div className="trend-kpi-meta">
-                      <span>avg <b>{k.avg}</b></span><span>↓{k.min}</span><span>↑{k.max}</span>
+                      <span><i>평균</i>{k.avg}</span><span><i>최저</i>{k.min}</span><span><i>최고</i>{k.max}</span>
                     </div>
                   </>
                 )}
@@ -801,7 +833,6 @@ export default function TrendPage() {
           {tagPanelTab === 'tags' ? (
             <>
               <div className="trend-search-box">
-                <IconSearch size={14} />
                 <input placeholder="태그 검색" value={tagSearch} onChange={(e) => setTagSearch(e.target.value)} />
               </div>
               <div className="trend-tag-bulk">
@@ -812,10 +843,11 @@ export default function TrendPage() {
                 {filteredTagList.length === 0 && <div className="trend-tag-empty">태그 없음</div>}
                 {filteredTagList.map((t) => {
                   const sel = !!selectedCols[t.colName];
-                  const color = tagColor(t, tagColorMap, tags);
+                  const color = lineColorOf(t, tagColorMap, tags);
                   return (
                     <div key={t.colName} className={`trend-tag-item${sel ? ' selected' : ''}`} onClick={() => toggleTag(t.colName)}>
-                      <div className="trend-tag-dot" style={{ background: color }} />
+                      {/* 차트 선과 같은 모양 — 짧은 선(설정값 SP 태그는 점선) */}
+                      <span className={`trend-tag-line${isSpTag(t) ? ' is-dash' : ''}`} style={{ borderTopColor: color }} aria-hidden="true" />
                       <div style={{ minWidth: 0, flex: 1 }}>
                         <div className="trend-tag-name">{t.trendName || t.tagName}</div>
                         <div className="trend-tag-sub">{t.colName || t.tagName}</div>
@@ -835,7 +867,7 @@ export default function TrendPage() {
                   <div key={m.tcCnt} className={`trend-memo-item${vis ? ' visible' : ' hidden'}`} onClick={() => toggleMemo(m.tcCnt)}>
                     <div className="trend-memo-item-top">
                       <span className="trend-memo-item-title">{m.tcName}</span>
-                      <span className="trend-memo-item-x" onClick={(e) => { e.stopPropagation(); removeMemo(m.tcCnt); }}>✕</span>
+                      <button type="button" className="trend-memo-item-x" onClick={(e) => { e.stopPropagation(); removeMemo(m.tcCnt); }}>삭제</button>
                     </div>
                     {m.tcDesc && <div className="trend-memo-item-desc">{m.tcDesc}</div>}
                   </div>
@@ -860,22 +892,22 @@ export default function TrendPage() {
               {avgResult && !avgResult.dragging && (
                 <div style={{
                   position: 'absolute', left: avgResult.x1 + 8, top: 40, zIndex: 10,
-                  background: '#0d1628', border: '1px solid #2d3d5a', borderRadius: 8, padding: '10px 12px', minWidth: 180,
-                  boxShadow: 'var(--mes-shadow-lg)',
+                  background: '#fff', border: '1px solid #c7cdd4', borderRadius: 2, padding: '8px 10px', minWidth: 190,
+                  boxShadow: '0 1px 2px rgba(20,28,38,.06), 0 2px 6px rgba(20,28,38,.05)',
                 }}>
-                  <div style={{ fontWeight: 700, marginBottom: 6, fontSize: 12, color: '#d0ddf0' }}>Alt-드래그 평균 ({avgResult.count}pts)</div>
+                  <div style={{ fontWeight: 500, marginBottom: 6, fontSize: 12, color: '#1d2733' }}>구간 평균 <span style={{ fontWeight: 400, color: '#7d8793' }}>{avgResult.count}개 값</span></div>
                   {avgResult.rows.map((r) => (
                     <div key={r.name} style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 3 }}>
-                      <div style={{ width: 8, height: 8, borderRadius: '50%', background: r.color, flexShrink: 0 }} />
-                      <span style={{ flex: 1, fontSize: 11, color: '#c0cde0', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{r.name}</span>
-                      <span style={{ fontWeight: 700, fontFamily: 'monospace', fontSize: 11, color: '#d0ddf0' }}>{r.avg}</span>
+                      <div style={{ width: 12, borderTop: `2px solid ${r.color}`, flexShrink: 0 }} />
+                      <span style={{ flex: 1, fontSize: 11.5, color: '#4d5966', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{r.name}</span>
+                      <span style={{ fontWeight: 500, fontVariantNumeric: 'tabular-nums', fontSize: 11.5, color: '#1d2733' }}>{r.avg}</span>
                     </div>
                   ))}
-                  <div style={{ fontSize: 10, color: '#6b7ba0', marginTop: 6, borderTop: '1px solid #2d3d5a', paddingTop: 4, cursor: 'pointer' }} onClick={() => setAvgResult(null)}>닫기</div>
+                  <div style={{ fontSize: 11, color: '#7d8793', marginTop: 6, borderTop: '1px solid #e1e4e8', paddingTop: 5, cursor: 'pointer' }} onClick={() => setAvgResult(null)}>닫기</div>
                 </div>
               )}
               {avgResult?.dragging && (
-                <div style={{ position: 'absolute', left: Math.min(avgResult.x0, avgResult.x1), top: 0, width: Math.abs(avgResult.x1 - avgResult.x0), height: '100%', background: 'rgba(49,130,206,.1)', border: '1px solid rgba(49,130,206,.4)', pointerEvents: 'none' }} />
+                <div style={{ position: 'absolute', left: Math.min(avgResult.x0, avgResult.x1), top: 0, width: Math.abs(avgResult.x1 - avgResult.x0), height: '100%', background: 'rgba(52,59,69,.06)', borderLeft: '1px solid #7d8793', borderRight: '1px solid #7d8793', pointerEvents: 'none' }} />
               )}
             </div>
           )}
@@ -914,54 +946,49 @@ export default function TrendPage() {
               <input placeholder="태그명·설비·주소 검색" value={settingsKeyword} onChange={(e) => setSettingsKeyword(e.target.value)} />
             </div>
             <span className="mes-page-desc">{settingsLoading ? '불러오는 중...' : `총 ${filteredSettingsTags.length}개`}</span>
-            <button className="mes-btn mes-btn-primary" onClick={openSettingsCreate}>
-              <IconPlus size={15} /> 태그 등록
-            </button>
+            <button className="mes-btn mes-btn-primary" onClick={openSettingsCreate}>태그 등록</button>
           </div>
-          <DataTable data={filteredSettingsTags} columns={settingsColumns} height="58vh" />
+          <DataTable data={filteredSettingsTags} columns={settingsColumns} height={vh(58)} />
         </Modal>
       )}
 
       {settingsFormOpen && (
-        <Modal title={settingsEditing ? '태그 수정' : '태그 등록'} onClose={() => setSettingsFormOpen(false)}>
-          <form onSubmit={handleSettingsSubmit}>
-            <div className="mes-form-grid">
-              <div className="mes-field">
-                <label>태그 이름 *</label>
-                <input value={settingsForm.tagName} onChange={(e) => setSettingsForm({ ...settingsForm, tagName: e.target.value })} />
-              </div>
-              <div className="mes-field">
-                <label>트렌드 표시명</label>
-                <input value={settingsForm.trendName} onChange={(e) => setSettingsForm({ ...settingsForm, trendName: e.target.value })} placeholder="예) 침탄_PV_1" />
-              </div>
-              <div className="mes-field">
-                <label>PLC 주소 *</label>
-                <input value={settingsForm.address} onChange={(e) => setSettingsForm({ ...settingsForm, address: e.target.value })} placeholder="예) D0" />
-              </div>
-              <div className="mes-field">
-                <label>PLC ID *</label>
-                <input value={settingsForm.plcId} onChange={(e) => setSettingsForm({ ...settingsForm, plcId: e.target.value })} />
-              </div>
-              <div className="mes-field">
-                <label>설비</label>
-                <input value={settingsForm.equipId} onChange={(e) => setSettingsForm({ ...settingsForm, equipId: e.target.value })} placeholder="예) MBF1" />
-              </div>
-              <div className="mes-field">
-                <label>컬럼명 (비워두면 자동 생성)</label>
-                <input value={settingsForm.colName} onChange={(e) => setSettingsForm({ ...settingsForm, colName: e.target.value })} />
-              </div>
-              <div className="mes-field">
-                <label>보정식</label>
-                <input value={settingsForm.scale} onChange={(e) => setSettingsForm({ ...settingsForm, scale: e.target.value })} placeholder="+50 / -100 / *0.01 / /2" />
-              </div>
-              <div className="mes-field">
-                <label>사용 여부</label>
-                <select value={settingsForm.enabled} onChange={(e) => setSettingsForm({ ...settingsForm, enabled: Number(e.target.value) })}>
-                  <option value={1}>사용</option>
-                  <option value={0}>중지</option>
-                </select>
-              </div>
-            </div>
+        <Modal title={settingsEditing ? '태그 수정' : '태그 등록'} onClose={() => setSettingsFormOpen(false)} large>
+          <form onSubmit={handleSettingsSubmit} className="fs-form">
+            <table className="fs-sheet">
+              <colgroup><col className="fs-th" /><col /><col className="fs-th" /><col /></colgroup>
+              <tbody>
+                <tr>
+                  <th><label htmlFor="tr-tag-name">태그 이름<em>*</em></label></th>
+                  <td><input id="tr-tag-name" value={settingsForm.tagName} onChange={(e) => setSettingsForm({ ...settingsForm, tagName: e.target.value })} /></td>
+                  <th><label htmlFor="tr-tag-trend">트렌드 표시명</label></th>
+                  <td><input id="tr-tag-trend" value={settingsForm.trendName} onChange={(e) => setSettingsForm({ ...settingsForm, trendName: e.target.value })} placeholder="예) 침탄_PV_1" /></td>
+                </tr>
+                <tr>
+                  <th><label htmlFor="tr-tag-addr">PLC 주소<em>*</em></label></th>
+                  <td><input id="tr-tag-addr" value={settingsForm.address} onChange={(e) => setSettingsForm({ ...settingsForm, address: e.target.value })} placeholder="예) D0" /></td>
+                  <th><label htmlFor="tr-tag-plc">PLC ID<em>*</em></label></th>
+                  <td><input id="tr-tag-plc" value={settingsForm.plcId} onChange={(e) => setSettingsForm({ ...settingsForm, plcId: e.target.value })} /></td>
+                </tr>
+                <tr>
+                  <th><label htmlFor="tr-tag-equip">설비</label></th>
+                  <td><input id="tr-tag-equip" value={settingsForm.equipId} onChange={(e) => setSettingsForm({ ...settingsForm, equipId: e.target.value })} placeholder="예) MBF1" /></td>
+                  <th><label htmlFor="tr-tag-col">컬럼명</label></th>
+                  <td><input id="tr-tag-col" value={settingsForm.colName} onChange={(e) => setSettingsForm({ ...settingsForm, colName: e.target.value })} placeholder="비우면 자동 생성" /></td>
+                </tr>
+                <tr>
+                  <th><label htmlFor="tr-tag-scale">보정식</label></th>
+                  <td><input id="tr-tag-scale" value={settingsForm.scale} onChange={(e) => setSettingsForm({ ...settingsForm, scale: e.target.value })} placeholder="+50 / -100 / *0.01 / /2" /></td>
+                  <th><label htmlFor="tr-tag-use">사용 여부</label></th>
+                  <td>
+                    <select id="tr-tag-use" value={settingsForm.enabled} onChange={(e) => setSettingsForm({ ...settingsForm, enabled: Number(e.target.value) })}>
+                      <option value={1}>사용</option>
+                      <option value={0}>중지</option>
+                    </select>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
             {settingsFormError && <div className="mes-error" style={{ marginTop: 4 }}>{settingsFormError}</div>}
             <div className="mes-modal-footer">
               <button type="button" className="mes-btn mes-btn-secondary" onClick={() => setSettingsFormOpen(false)}>취소</button>

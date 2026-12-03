@@ -62,5 +62,6 @@ public interface HardnessDao {
 
     void deleteValue(Long setId, int idx);
 
-    List<Map<String, Object>> selectCapabilityRows(Long specId, LocalDateTime from, LocalDateTime to);
+    /** 여러 규격(같은 제품의 호기별 규격)의 완료 측정값 — 규격 하나면 목록에 하나만 */
+    List<Map<String, Object>> selectCapabilityRows(List<Long> specIds, LocalDateTime from, LocalDateTime to);
 }

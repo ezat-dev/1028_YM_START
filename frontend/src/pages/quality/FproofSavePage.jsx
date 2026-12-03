@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { IconShieldCheck, IconSettings, IconRestore } from '@tabler/icons-react';
+import { IconSettings, IconRestore } from '@tabler/icons-react';
 import Modal from '../../components/ui/Modal';
 import Toast from '../../components/ui/Toast';
 import { useToast } from '../../hooks/useToast';
@@ -34,7 +34,7 @@ function TagItem({ tag, side, isNew, trigger, readOnly, busy, anim, onClick }) {
         <div className="fp-item-row">
           <span className="fp-item-name">{tag.tagName}</span>
           <span className="fp-item-addr">{tag.address}</span>
-          <span className={`fp-lv lv-${tag.level}`}>{LEVEL_TEXT[tag.level] ?? 'INFO'}</span>
+          {tag.level >= 2 && <span className={`fp-lv lv-${tag.level}`}>{LEVEL_TEXT[tag.level]}</span>}
           {isStart && <span className="fp-chip is-start">START</span>}
           {isEnd && <span className="fp-chip is-end">END</span>}
         </div>
@@ -322,12 +322,8 @@ export default function FproofSavePage() {
       <div className="fp-header-card">
         <div className="fp-header-top">
           <div className="mes-page-heading">
-            <div className="mes-page-icon">
-              <IconShieldCheck size={20} />
-            </div>
             <div>
-              <h2 className="mes-page-title">F/PROOF SAVE</h2>
-              <p className="mes-page-desc">설비별 F/PROOF 대상 알람 태그를 지정합니다.</p>
+              <h2 className="mes-page-title" title="설비별 F/PROOF 대상 알람 태그를 지정합니다.">F/PROOF SAVE</h2>
             </div>
           </div>
           <div className="fp-header-controls">

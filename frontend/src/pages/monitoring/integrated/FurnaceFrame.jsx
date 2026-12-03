@@ -1,5 +1,6 @@
 import AlarmRecent from './AlarmRecent';
 import LotPanel from './LotPanel';
+import { useCompactView } from './compactView';
 
 /*
  * 통합모니터링 호기 화면의 공통 틀 — [설비 그림] 위(가로 꽉) / 아래 3구역 [LOT | 온도(현재 + 3시간 그래프) | 최근 알람].
@@ -11,6 +12,7 @@ function Empty({ label, className = '' }) {
 }
 
 export default function FurnaceFrame({ furnace, drawing, temps }) {
+  const compact = useCompactView(); // 모바일 설비 화면 — 최근 알람은 빼고(알람 탭에서 본다) 그림 · LOT · 온도만
   return (
     <section className="itg3" aria-label={`${furnace.code} ${furnace.name}`}>
       {drawing
@@ -19,7 +21,7 @@ export default function FurnaceFrame({ furnace, drawing, temps }) {
       <div className="itg3-bottom">
         <div className="itg3-panel"><LotPanel furnace={furnace} /></div>
         {temps ? <div className="itg3-panel">{temps}</div> : <Empty label="온도 · 최근 3시간 그래프" />}
-        <div className="itg3-panel"><AlarmRecent code={furnace.code} /></div>
+        {!compact && <div className="itg3-panel"><AlarmRecent code={furnace.code} /></div>}
       </div>
     </section>
   );

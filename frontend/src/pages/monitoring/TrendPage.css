@@ -671,3 +671,221 @@
   opacity: .45;
   cursor: not-allowed;
 }
+
+/* ── 머리 한 줄 통일(기준정보 · LOT 트래킹과 같은 톤) — 아이콘 · 설명 문장 · 색 알약 없음 ── */
+.trend-top { flex-shrink: 0; display: flex; align-items: center; gap: 16px; min-height: 34px; padding: 0 2px 10px; }
+.trend-top .mes-page-title { margin: 0; font-size: 18px; font-weight: 700; letter-spacing: -0.01em; color: #1d2733; white-space: nowrap; }
+.trend-top-info { display: flex; align-items: baseline; gap: 12px; min-width: 0; padding-left: 16px; border-left: 1px solid #c7cdd4; font-size: 13px; color: #4d5966; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.trend-top-note { font-size: 12px; color: #7d8793; cursor: help; }
+.trend-top-live { margin-left: auto; font-size: 12px; font-weight: 500; color: #4d5966; white-space: nowrap; }
+/* 예시 데이터 켜짐 — 보라 대신 먹색 테두리 */
+.trend-page .trend-demo-btn.is-on { border-color: #1d2733; background: #fff; color: #1d2733; }
+
+/* 2026-12-01 — 기간 버튼(1시간~7일): 둥근 알약 대신 각진 붙은 칸, 고른 칸은 짙은 회색 */
+.trend-segmented { gap: 0; padding: 0; background: #fff; border: 1px solid #c7cdd4; border-radius: 2px; overflow: hidden; }
+.trend-seg-btn { padding: 6px 12px; border-radius: 0 !important; font-weight: 500; }
+.trend-seg-btn + .trend-seg-btn { border-left: 1px solid #e1e4e8; }
+.trend-seg-btn:hover { background: #f5f7f9; }
+.trend-seg-btn.active { background: #343b45; color: #fff; }
+.trend-seg-btn.active + .trend-seg-btn { border-left-color: #343b45; }
+
+/* 태그 목록 색 표시 — 동그라미 대신 차트 선 모양의 짧은 선 */
+.trend-tag-line { flex-shrink: 0; width: 16px; height: 0; border-top: 2.5px solid currentColor; }
+.trend-tag-line.is-dash { border-top-style: dashed; }
+
+/* ══ 2026-12-02 단정하게 — 흰 작업면 · 가는 선 · 글씨 (LOT 트래킹 · 기준정보와 같은 톤) ══
+   둥근 알약 · 파란 채움 · 색 띠 · 보라 메모 상자 · 어두운 차트 판을 걷어낸다.
+   패널은 다른 화면과 같은 테두리 #c7cdd4 + 아주 옅은 바닥 그림자, 모서리 2px. */
+.trend-page {
+  --tr-ink: #1d2733;
+  --tr-sub: #4d5966;
+  --tr-faint: #7d8793;
+  --tr-frame: #c7cdd4;
+  --tr-rule: #e1e4e8;
+  --tr-hair: #eceef1;
+  --tr-lift: 0 1px 2px rgba(20, 28, 38, .06), 0 2px 6px rgba(20, 28, 38, .04);
+}
+
+/* 패널 공통 */
+.trend-page .trend-toolbar-card,
+.trend-page .trend-kpi-card,
+.trend-page .trend-tag-panel,
+.trend-page .trend-chart-card {
+  border: 1px solid var(--tr-frame);
+  border-radius: 2px;
+  box-shadow: var(--tr-lift);
+  background: #fff;
+}
+.trend-page .trend-toolbar-card { padding: 10px 12px 0; margin-bottom: 10px; }
+.trend-page .trend-toolbar-sep { margin: 10px -12px 0; background: var(--tr-rule); }
+
+/* 버튼 · 입력 — 각지고 가볍게 */
+.trend-page .trend-btn {
+  height: 30px;
+  padding: 0 12px;
+  border: 1px solid var(--tr-frame);
+  border-radius: 2px;
+  background: #fff;
+  color: var(--tr-ink);
+  font-weight: 400;
+}
+.trend-page .trend-btn:hover { background: #f5f7f9; border-color: #9aa3ad; }
+.trend-page .trend-btn:active { transform: none; }
+.trend-page .trend-input {
+  height: 30px;
+  padding: 0 8px;
+  border: 1px solid var(--tr-frame);
+  border-radius: 3px;
+  color: var(--tr-ink);
+  font-variant-numeric: tabular-nums;
+}
+.trend-page .trend-input:focus { border-color: var(--tr-sub); box-shadow: none; }
+.trend-page .trend-range-group { gap: 6px; color: var(--tr-faint); }
+.trend-page .trend-divider { min-height: 22px; align-self: center; background: var(--tr-rule); }
+.trend-page .trend-segmented { height: 30px; border-color: var(--tr-frame); }
+.trend-page .trend-seg-btn { height: 100%; padding: 0 12px; font-size: 12.5px; font-weight: 400; color: var(--tr-sub); }
+.trend-page .trend-seg-btn.active { font-weight: 500; color: #fff; }
+
+/* 설비 줄 — 알약 대신 밑줄 탭, 고른 칸만 먹색 밑줄 */
+.trend-page .trend-equip-row { gap: 12px; align-items: stretch; }
+.trend-page .trend-row-label { align-self: center; font-size: 12px; font-weight: 400; color: var(--tr-faint); }
+.trend-page .trend-tabs { gap: 0; }
+.trend-page .trend-tab {
+  height: 36px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 0 !important;
+  background: none;
+  box-shadow: inset 0 -2px 0 transparent;
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--tr-sub);
+}
+.trend-page .trend-tab:hover { background: none; color: var(--tr-ink); box-shadow: inset 0 -2px 0 var(--tr-rule); }
+.trend-page .trend-tab.active { background: none; color: var(--tr-ink); font-weight: 500; box-shadow: inset 0 -2px 0 #343b45; }
+
+/* 현재 값 — 색 띠 카드 대신 가는 칸막이 표 */
+.trend-page .trend-kpi-card { padding: 0; }
+.trend-page .trend-kpi-header {
+  margin: 0;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--tr-rule);
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--tr-sub);
+}
+.trend-page .trend-kpi-grid { gap: 0; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); }
+.trend-page .trend-kpi-item {
+  padding: 8px 12px 9px;
+  border: 0;
+  border-right: 1px solid var(--tr-hair);
+  border-bottom: 1px solid var(--tr-hair);
+  border-radius: 0;
+  background: #fff;
+}
+.trend-page .trend-kpi-name { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; font-size: 11.5px; font-weight: 400; color: var(--tr-sub); }
+.trend-page .trend-kpi-last { font-family: inherit; font-size: 17px; font-weight: 500; color: var(--tr-ink); font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
+.trend-page .trend-kpi-meta { gap: 8px; margin-top: 2px; font-size: 11px; color: var(--tr-faint); font-variant-numeric: tabular-nums; }
+.trend-page .trend-kpi-na { font-size: 13px; font-weight: 400; color: var(--tr-faint); }
+
+/* 왼쪽 패널 — 표시 태그 / 메모: 밑줄 탭, 개수는 글자로 */
+.trend-page .trend-tag-panel { padding: 0; overflow: hidden; }
+.trend-page .trend-panel-tabs { gap: 0; margin: 0; padding: 0 4px; border-radius: 0; background: none; border-bottom: 1px solid var(--tr-rule); }
+.trend-page .trend-panel-tab {
+  height: 36px;
+  padding: 0 4px;
+  border-radius: 0 !important;
+  background: none;
+  box-shadow: inset 0 -2px 0 transparent;
+  font-size: 12.5px;
+  font-weight: 400;
+  color: var(--tr-faint);
+}
+.trend-page .trend-panel-tab:hover { color: var(--tr-ink); }
+.trend-page .trend-panel-tab.active,
+.trend-page .trend-panel-tab.memo.active { background: none; color: var(--tr-ink); font-weight: 500; box-shadow: inset 0 -2px 0 #343b45; }
+.trend-page .trend-tag-count,
+.trend-page .trend-panel-tab .trend-tag-count,
+.trend-page .trend-panel-tab .trend-tag-count.memo {
+  padding: 0;
+  border-radius: 0;
+  background: none;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--tr-faint);
+  font-variant-numeric: tabular-nums;
+}
+
+.trend-page .trend-search-box { margin: 10px 10px 8px; }
+.trend-page .trend-search-box input { height: 30px; padding: 0 8px; border: 1px solid var(--tr-frame); border-radius: 3px; background: #fff; font-size: 12.5px; }
+.trend-page .trend-search-box input:focus { border-color: var(--tr-sub); box-shadow: none; }
+.trend-page .trend-tag-bulk { gap: 6px; margin: 0 10px 10px; }
+.trend-page .trend-tag-bulk button { height: 28px; padding: 0; border: 1px solid var(--tr-frame); border-radius: 2px; background: #fff; font-size: 12px; font-weight: 400; color: var(--tr-sub); }
+.trend-page .trend-tag-bulk button:hover { background: #f5f7f9; color: var(--tr-ink); }
+
+/* 태그 목록 — 칸 배경 · 왼쪽 파란 막대 없이 가는 줄. 고른 태그 = 옅은 회색 + 먹색 글씨,
+   안 고른 태그 = 흐린 글씨 · 흐린 색 선 */
+.trend-page .trend-tag-list { gap: 0; border-top: 1px solid var(--tr-rule); }
+.trend-page .trend-tag-item {
+  gap: 9px;
+  padding: 7px 12px;
+  border: 0;
+  border-bottom: 1px solid var(--tr-hair);
+  border-radius: 0;
+  background: #fff;
+}
+.trend-page .trend-tag-item:hover { background: #f5f7f9; }
+.trend-page .trend-tag-item.selected { background: #eef1f4; border-left: 0; }
+.trend-page .trend-tag-item.selected:hover { background: #e7ebef; }
+.trend-page .trend-tag-name { font-size: 12.5px; font-weight: 400; color: var(--tr-sub); }
+.trend-page .trend-tag-item.selected .trend-tag-name { font-weight: 500; color: var(--tr-ink); }
+.trend-page .trend-tag-sub { font-size: 11px; color: var(--tr-faint); }
+.trend-page .trend-tag-value { font-family: inherit; font-size: 12.5px; font-weight: 400; color: var(--tr-faint); font-variant-numeric: tabular-nums; }
+.trend-page .trend-tag-item.selected .trend-tag-value { font-weight: 500; color: var(--tr-ink); }
+.trend-page .trend-tag-line { width: 14px; border-top-width: 2px; }
+.trend-page .trend-tag-item:not(.selected) .trend-tag-line { opacity: .35; }
+.trend-page .trend-tag-empty { color: var(--tr-faint); }
+
+/* 메모 목록 — 보라 칸 대신 가는 줄, 숨긴 메모는 흐리게 */
+.trend-page .trend-memo-item {
+  padding: 8px 12px;
+  border: 0;
+  border-bottom: 1px solid var(--tr-hair);
+  border-radius: 0;
+  background: #fff;
+}
+.trend-page .trend-memo-item:hover { background: #f5f7f9; }
+.trend-page .trend-memo-item.visible { background: #fff; }
+.trend-page .trend-memo-item.visible:hover { background: #f5f7f9; }
+.trend-page .trend-memo-item.hidden { opacity: 1; }
+.trend-page .trend-memo-item.hidden .trend-memo-item-title,
+.trend-page .trend-memo-item.hidden .trend-memo-item-desc { color: var(--tr-faint); }
+.trend-page .trend-memo-item-title { font-size: 12.5px; font-weight: 500; color: var(--tr-ink); }
+.trend-page .trend-memo-item-desc { font-size: 11.5px; color: var(--tr-sub); }
+.trend-page .trend-memo-item-x {
+  height: 22px;
+  padding: 0 6px;
+  border: 1px solid transparent;
+  border-radius: 2px;
+  background: none;
+  font: inherit;
+  font-size: 11.5px;
+  color: var(--tr-faint);
+  opacity: 1;
+  cursor: pointer;
+}
+.trend-page .trend-memo-item-x:hover { border-color: var(--tr-frame); color: var(--tr-ink); }
+
+/* 차트 판 — 흰 바탕 */
+.trend-page .trend-body-grid { gap: 10px; }
+.trend-page .trend-chart-card { padding: 6px 8px 4px; }
+.trend-page .trend-chart-card .highcharts-container { border-radius: 0; }
+.trend-page .trend-chart-empty { color: var(--tr-faint); font-size: 13px; }
+.trend-page .trend-chart-error { color: var(--tr-sub); }
+.trend-page .trend-equip-row .trend-actions { align-self: center; padding: 3px 0; }
+.trend-page .trend-equip-row { flex-wrap: nowrap; }
+.trend-page .trend-tabs { flex-wrap: nowrap; min-width: 0; overflow: hidden; }
+/* 현재 값 아래 평균 · 최저 · 최고 — 세 칸 고정(이름 위 · 값 아래), 줄바꿈 들쭉날쭉 없게 */
+.trend-page .trend-kpi-meta { display: grid; grid-template-columns: repeat(3, auto); justify-content: start; column-gap: 12px; }
+.trend-page .trend-kpi-meta span { display: flex; flex-direction: column; white-space: nowrap; color: var(--tr-sub); }
+.trend-page .trend-kpi-meta i { font-style: normal; font-size: 10.5px; color: var(--tr-faint); }

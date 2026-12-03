@@ -51,5 +51,6 @@ public interface HardnessService {
     HardnessValue receiveReading(BigDecimal value, String unit, String deviceId);
 
     // 공정능력
-    HardnessCapability getCapability(Long specId, LocalDateTime from, LocalDateTime to);
+    /** byProduct = true면 호기를 나누지 않고 같은 제품(품번 · 검사 항목 · 단위)의 모든 호기 측정을 함께 본다 */
+    HardnessCapability getCapability(Long specId, LocalDateTime from, LocalDateTime to, boolean byProduct);
 }

@@ -208,7 +208,7 @@
     <select id="selectProducts" parameterType="string" resultType="map">
         SELECT p.product_id AS productId, p.part_no AS partNo, p.product_name AS productName, p.spec AS specText,
                p.material AS material, v.vendor_name AS vendor, p.charge_weight_kg AS chargeWeightKg,
-               (SELECT COUNT(*) FROM base_hardness_spec h WHERE h.product_id = p.product_id AND h.equip_code = #{equipCode} AND h.use_yn = 'Y') AS specCount,
+               (SELECT COUNT(*) FROM base_hardness_spec h WHERE h.product_id = p.product_id AND h.use_yn = 'Y') AS specCount,
                (SELECT COUNT(*) FROM base_pattern t WHERE t.product_id = p.product_id AND t.use_yn = 'Y') AS patternCount
         FROM base_product p
         LEFT JOIN base_vendor v ON v.vendor_id = p.vendor_id

@@ -1,9 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import * as XLSX from 'xlsx';
-import {
-  IconHammer, IconPlus, IconTrash, IconFileSpreadsheet, IconEdit, IconListDetails, IconCircleCheck, IconInfoCircle,
-} from '@tabler/icons-react';
 import SimpleTable from '../../components/ui/SimpleTable';
 import Modal from '../../components/ui/Modal';
 import Toast from '../../components/ui/Toast';
@@ -16,8 +13,9 @@ import {
   daysAgo, nextDay, toLocalInput, fmtDt, inputDt, who, won, fmtDur, QUICK,
   FormAudit, AttachEditor, AttachList, ClipCount, applyAttachChanges,
 } from './equipHistShared';
-import '../../styles/downtime.css';
-import '../../styles/equipHist.css';
+import '../../styles/baseList.css';
+import '../../styles/formSheet.css';
+import './equipRecords.css';
 
 /*
  * 설비관리 > 수리이력관리 — 고장 발생 → 원인·조치 → 수리 → 복구·시운전 → 비용까지 한 건으로 남긴다.
@@ -33,13 +31,14 @@ export const REPAIR_STATUSES = [
   { value: '보류', tone: 'st-hold' },
   { value: '재수리필요', tone: 'st-redo' },
 ];
-const ST_TONE = Object.fromEntries(REPAIR_STATUSES.map((s) => [s.value, s.tone]));
+// 상태는 글자만 — 손이 더 가야 하는 것(보류 · 재수리필요)은 굵게, 접수는 옅게
+const ST_WEIGHT = { 보류: ' is-strong', 재수리필요: ' is-strong', 접수: ' is-faint' };
 
 // 고장 유형 — 열처리 설비에서 자주 나는 것 + 분류
 const FAIL_SUGGEST = ['히터 단선', '열전대 이상', '과온 알람', '컨베이어 모터 고장', '인버터 이상', 'PLC 통신 오류', '전기', '기계', '온도', '통신', '기타'];
 
 function Status({ value }) {
-  return <span className={`eqh-status is-${ST_TONE[value] ?? 'st-recv'}`}><i />{value}</span>;
+  return <span className={`eqr-st${ST_WEIGHT[value] ?? ''}`}>{value}</span>;
 }
 
 export default function RepairHistPage() {
@@ -155,118 +154,96 @@ export default function RepairHistPage() {
 
   const columns = useMemo(() => [
     { key: 'no', title: 'No', width: 46, align: 'center', render: (r, idx) => idx + 1 },
-    { key: 'repairNo', title: '수리번호', width: 124, align: 'center', sortValue: (r) => r.repairNo, render: (r) => <span className="eqh-no">{r.repairNo}</span> },
-    { key: 'failDt', title: '고장 발생일시', width: 128, align: 'center', sortValue: (r) => r.failDt, render: (r) => <span className="dtm-num">{fmtDt(r.failDt)}</span> },
-    { key: 'equipName', title: '설비명', width: 150, sortValue: (r) => r.equipName, render: (r) => <span className="eqh-ellipsis" title={r.equipName}>{r.equipName}</span> },
-    { key: 'failType', title: '고장 유형', width: 118, sortValue: (r) => r.failType, render: (r) => <span className="eqh-ellipsis" title={r.failType}><b>{r.failType}</b></span> },
+    { key: 'repairNo', title: '수리번호', width: 124, align: 'center', sortValue: (r) => r.repairNo, render: (r) => <span className="eqr-no">{r.repairNo}</span> },
+    { key: 'failDt', title: '고장 발생일시', width: 128, align: 'center', sortValue: (r) => r.failDt, render: (r) => <span className="eqr-num">{fmtDt(r.failDt)}</span> },
+    { key: 'equipName', title: '설비명', width: 150, sortValue: (r) => r.equipName, render: (r) => <span className="eqr-ell" title={r.equipName}>{r.equipName}</span> },
+    { key: 'failType', title: '고장 유형', width: 118, sortValue: (r) => r.failType, render: (r) => <span className="eqr-ell eqr-strong" title={r.failType}>{r.failType}</span> },
     {
-      key: 'symptom', title: '고장 내용', width: 210,
+      key: 'symptom', title: '고장 내용', width: 230,
       render: (r) => (
-        <span className="eqh-title-cell">
-          <span className="eqh-ellipsis eqh-sub" title={r.symptom}>{r.symptom || '-'}</span>
+        <span className="eqr-title">
+          <span className="eqr-ell eqr-sub" title={r.symptom}>{r.symptom || '-'}</span>
           <ClipCount n={r.attachCount} />
         </span>
       ),
     },
-    { key: 'repairerName', title: '수리 담당자', width: 92, align: 'center', sortValue: (r) => r.repairerName, render: (r) => r.repairerName || <span className="dtm-empty">-</span> },
+    { key: 'repairerName', title: '수리 담당자', width: 92, align: 'center', sortValue: (r) => r.repairerName, render: (r) => r.repairerName || <span className="eqr-faint">-</span> },
     {
-      key: 'repairKind', title: '수리 구분', width: 104, sortValue: (r) => r.repairKind,
+      key: 'repairKind', title: '수리 구분', width: 120, sortValue: (r) => r.repairKind,
       render: (r) => (
-        <span className={`eqh-kind${r.repairKind === '외주' ? ' is-out' : ''}`}>
-          <span>{r.repairKind}</span>
-          {r.repairKind === '외주' && r.vendorName && <small title={r.vendorName}>{r.vendorName}</small>}
+        <span className="eqr-kind eqr-ell" title={r.repairKind === '외주' && r.vendorName ? `외주 · ${r.vendorName}` : undefined}>
+          {r.repairKind}
+          {r.repairKind === '외주' && r.vendorName && <small>{r.vendorName}</small>}
         </span>
       ),
     },
-    { key: 'status', title: '수리 상태', width: 100, sortValue: (r) => r.status, render: (r) => <Status value={r.status} /> },
+    { key: 'status', title: '수리 상태', width: 96, sortValue: (r) => r.status, render: (r) => <Status value={r.status} /> },
     {
       key: 'recoverDt', title: '복구일시', width: 128, align: 'center', sortValue: (r) => r.recoverDt ?? '9999',
-      render: (r) => (r.recoverDt ? <span className="dtm-num" title={r.downMin != null ? `고장~복구 ${fmtDur(r.downMin)}` : undefined}>{fmtDt(r.recoverDt)}</span> : <span className="dtm-empty">-</span>),
+      render: (r) => (r.recoverDt ? <span className="eqr-num" title={r.downMin != null ? `고장~복구 ${fmtDur(r.downMin)}` : undefined}>{fmtDt(r.recoverDt)}</span> : <span className="eqr-faint">-</span>),
     },
-    { key: 'totalCost', title: '수리 비용', width: 104, align: 'right', sortValue: (r) => r.totalCost, render: (r) => (r.totalCost ? <span className="eqh-cost">{won(r.totalCost)}</span> : <span className="dtm-empty">-</span>) },
-    {
-      key: 'detail', title: '상세', width: 64, align: 'center', fixed: true,
-      render: (r) => <button type="button" className="eqh-detail-btn" onClick={() => setDetailId(r.repairId)} aria-label={`${r.repairNo} 상세`}><IconListDetails size={15} /></button>,
-    },
+    { key: 'totalCost', title: '수리 비용', width: 104, align: 'right', sortValue: (r) => r.totalCost, render: (r) => (r.totalCost ? <span className="eqr-num">{won(r.totalCost)}</span> : <span className="eqr-faint">-</span>) },
   ], []);
 
   return (
-    <div className="mes-page dtm-page eqh-page mes-page-fill">
-      <div className="dtm-header-card">
-        <div className="dtm-header-top">
-          <div className="mes-page-heading">
-            <div className="mes-page-icon"><IconHammer size={20} /></div>
-            <div>
-              <h2 className="mes-page-title">수리이력관리</h2>
-              <p className="mes-page-desc">고장 발생부터 원인·조치·복구·비용까지 기록합니다. 완료된 수리는 설비이력관리에 &lsquo;수리&rsquo; 이력으로 자동 등록됩니다. 행을 더블클릭하면 상세를 봅니다.</p>
-            </div>
-          </div>
-          <div className="dtm-header-right">
-            <button type="button" className="mes-btn mes-btn-primary" disabled={!permission.canCreate} title={!permission.canCreate ? '등록 권한이 없습니다' : undefined} onClick={() => setForm({ editing: null })}>
-              <IconPlus size={15} /> 수리 등록
-            </button>
-          </div>
-        </div>
-
-        <div className="dtm-header-sep" />
-
-        <div className="dtm-header-controls">
-          <div className="dtm-quick" role="group" aria-label="기간 빠른 선택">
-            {QUICK.map((q) => (
-              <button key={q.key} type="button" className={activeQuick === q.key ? 'is-on' : ''} onClick={() => applyQuick(q)}>{q.label}</button>
-            ))}
-          </div>
-          <div className="dtm-dates">
-            <input type="date" className="mes-field-inline" value={fromSel} max={toSel} onChange={(e) => setFromSel(e.target.value)} aria-label="시작일" />
-            <span aria-hidden="true">~</span>
-            <input type="date" className="mes-field-inline" value={toSel} min={fromSel} onChange={(e) => setToSel(e.target.value)} aria-label="종료일" />
-          </div>
-          <select className="mes-field-inline" value={equipSel} onChange={(e) => setEquipSel(e.target.value)} aria-label="설비">
-            <option value="">전체 설비</option>
-            {equipments.map((e) => <option key={e.equipId} value={e.equipId}>{e.equipName}</option>)}
-          </select>
-          <select className="mes-field-inline" value={kindSel} onChange={(e) => setKindSel(e.target.value)} aria-label="수리 구분">
-            <option value="">자체 + 외주</option>
-            <option value="자체">자체</option>
-            <option value="외주">외주</option>
-          </select>
-          <input
-            className="mes-field-inline dtm-keyword"
-            placeholder="번호·고장·알람·담당자·업체"
-            value={keywordSel}
-            onChange={(e) => setKeywordSel(e.target.value)}
-            onKeyDown={(e) => { if (e.key === 'Enter') handleSearch(); }}
-          />
-          <button type="button" className="mes-btn mes-btn-secondary" onClick={() => handleSearch()}>조회</button>
-          <div className="dtm-header-spacer" />
-          {permission.canDelete && (
-            <button type="button" className="mes-btn mes-btn-danger" onClick={handleDeleteSelected}>
-              <IconTrash size={15} /> 선택 삭제
-            </button>
+    <div className="mes-page bl-page eqr mes-page-fill">
+      <header className="bl-top">
+        <h2 className="mes-page-title">수리이력관리</h2>
+        <div className="bl-count">
+          <span><b>{rows.length}</b>건</span>
+          {!query.status && REPAIR_STATUSES.some((s) => summary.byStatus[s.value]) && (
+            <span>{REPAIR_STATUSES.filter((s) => summary.byStatus[s.value]).map((s) => `${s.value} ${summary.byStatus[s.value]}`).join(' · ')}</span>
           )}
-          <button type="button" className="mes-btn mes-btn-secondary" onClick={handleExportExcel} disabled={rows.length === 0}>
-            <IconFileSpreadsheet size={15} /> 엑셀
-          </button>
+          <span>총 수리비 <b>{won(summary.cost)}</b></span>
+          <span>평균 고장~복구 <b>{fmtDur(summary.avgDown)}</b></span>
         </div>
+      </header>
 
-        {/* 상태 칩(누르면 그 상태만) + 비용·복구시간 요약 */}
-        <div className="eqh-chips" role="group" aria-label="수리 상태">
-          <button type="button" className={`eqh-chip${!query.status ? ' is-on' : ''}`} onClick={() => handleSearch({ status: '' })}>
-            전체 <b>{query.status ? '' : rows.length}</b>
-          </button>
-          {REPAIR_STATUSES.map((s) => (
-            <button key={s.value} type="button" className={`eqh-chip is-${s.tone}${query.status === s.value ? ' is-on' : ''}`} onClick={() => handleSearch({ status: query.status === s.value ? '' : s.value })}>
-              <i />{s.value} {!query.status && <b>{summary.byStatus[s.value]}</b>}
-            </button>
+      <div className="bl-bar">
+        <div className="eqr-quick" role="group" aria-label="기간 빠른 선택">
+          {QUICK.map((q) => (
+            <button key={q.key} type="button" className={activeQuick === q.key ? 'is-on' : ''} onClick={() => applyQuick(q)}>{q.label}</button>
           ))}
-          <span className="eqh-chips-sep" aria-hidden="true" />
-          <span className="eqh-chips-stat">총 수리비<b>{won(summary.cost)}</b></span>
-          <span className="eqh-chips-stat">평균 고장~복구<b>{fmtDur(summary.avgDown)}</b></span>
+        </div>
+        <div className="eqr-dates">
+          <input type="date" className="mes-field-inline" value={fromSel} max={toSel} onChange={(e) => setFromSel(e.target.value)} aria-label="시작일" />
+          <span aria-hidden="true">~</span>
+          <input type="date" className="mes-field-inline" value={toSel} min={fromSel} onChange={(e) => setToSel(e.target.value)} aria-label="종료일" />
+        </div>
+        <select className="mes-field-inline" value={equipSel} onChange={(e) => setEquipSel(e.target.value)} aria-label="설비">
+          <option value="">전체 설비</option>
+          {equipments.map((e) => <option key={e.equipId} value={e.equipId}>{e.equipName}</option>)}
+        </select>
+        <select className="mes-field-inline" value={query.status} onChange={(e) => handleSearch({ status: e.target.value })} aria-label="수리 상태">
+          <option value="">전체 상태</option>
+          {REPAIR_STATUSES.map((s) => <option key={s.value} value={s.value}>{s.value}</option>)}
+        </select>
+        <select className="mes-field-inline" value={kindSel} onChange={(e) => setKindSel(e.target.value)} aria-label="수리 구분">
+          <option value="">자체 + 외주</option>
+          <option value="자체">자체</option>
+          <option value="외주">외주</option>
+        </select>
+        <input
+          className="mes-field-inline eqr-search"
+          placeholder="번호·고장·알람·담당자·업체"
+          value={keywordSel}
+          onChange={(e) => setKeywordSel(e.target.value)}
+          onKeyDown={(e) => { if (e.key === 'Enter') handleSearch(); }}
+        />
+        <button type="button" className="mes-btn mes-btn-secondary" onClick={() => handleSearch()}>조회</button>
+        <div className="bl-actions bl-bar-actions">
+          <button type="button" className="mes-btn mes-btn-secondary" onClick={handleExportExcel} disabled={rows.length === 0}>엑셀</button>
+          {permission.canDelete && (
+            <button type="button" className="mes-btn mes-btn-secondary" onClick={handleDeleteSelected}>선택 삭제</button>
+          )}
+          <button type="button" className="mes-btn mes-btn-primary" disabled={!permission.canCreate} title={!permission.canCreate ? '등록 권한이 없습니다' : undefined} onClick={() => setForm({ editing: null })}>
+            수리 등록
+          </button>
         </div>
       </div>
 
-      <div className="mes-card mes-card-fill dtm-table-card">
-        <div className="dtm-table-wrap">
+      <div className="mes-card mes-card-fill bl-sheet">
+        <div className="eqr-table">
           <SimpleTable
             data={rows}
             columns={columns}
@@ -309,10 +286,6 @@ export default function RepairHistPage() {
 
 /* ───────────────────────── 상세 ───────────────────────── */
 
-function Flow({ label, v }) {
-  return <div><span>{label}</span><b className={v ? '' : 'is-none'}>{v ? fmtDt(v) : '-'}</b></div>;
-}
-
 function RepairDetail({ repairId, permission, onClose, onEdit, onDeleted, showToast }) {
   const [r, setR] = useState(null);
   const [error, setError] = useState('');
@@ -334,95 +307,87 @@ function RepairDetail({ repairId, permission, onClose, onEdit, onDeleted, showTo
     }
   };
 
+  const dt = (v) => (v ? fmtDt(v) : '-');
   return (
-    <Modal title={r ? `수리이력 상세 — ${r.repairNo}` : '수리이력 상세'} onClose={onClose} large className="eqh-modal eqh-modal-wide">
+    <Modal title={r ? `수리이력 상세 — ${r.repairNo}` : '수리이력 상세'} onClose={onClose} large className="eqr-modal is-wide">
       {!r ? (
-        <div className="eqh-detail-loading">{error || '불러오는 중…'}</div>
+        <div className="eqr-loading">{error || '불러오는 중…'}</div>
       ) : (
-        <div className="eqh-detail">
-          <div className="eqh-detail-head">
-            <Status value={r.status} />
-            <h4>[{r.failType}] {r.symptom || '고장 내용 없음'}</h4>
-          </div>
-          {r.status === '완료' && (
-            <div className="eqh-note"><IconCircleCheck size={15} /> 설비이력관리에 &lsquo;수리&rsquo; 이력으로 등록되어 있습니다.</div>
-          )}
-
-          <dl className="eqh-dl is-3">
-            <div><dt>설비</dt><dd>{r.equipName}</dd></div>
-            <div><dt>고장 유형</dt><dd>{r.failType}</dd></div>
-            <div><dt>알람 코드</dt><dd>{r.alarmCode || '-'}</dd></div>
-            <div><dt>수리 담당자</dt><dd>{r.repairerName || '-'}</dd></div>
-            <div><dt>수리 구분</dt><dd>{r.repairKind}{r.repairKind === '외주' && r.vendorName && <small>{r.vendorName}</small>}</dd></div>
-            <div><dt>시운전</dt><dd>{r.testResult || '미실시'}</dd></div>
-          </dl>
-
-          <section className="eqh-sec">
-            <h5>진행 시간</h5>
-            <div className="eqh-flow">
-              <Flow label="고장 발생" v={r.failDt} />
-              <Flow label="수리 시작" v={r.startDt} />
-              <Flow label="수리 완료" v={r.endDt} />
-              <Flow label="정상 복구" v={r.recoverDt} />
-            </div>
-            <div className="eqh-flow-sum">
-              <span>고장~복구 <b>{fmtDur(r.downMin)}</b></span>
-              <span>수리 작업 <b>{fmtDur(r.workMin)}</b></span>
-            </div>
-          </section>
-
-          <div className="eqh-detail-cols">
-            <section className="eqh-sec">
-              <h5>원인 분석</h5>
-              {r.cause ? <p className="eqh-pre">{r.cause}</p> : <p className="eqh-detail-empty">입력된 내용이 없습니다.</p>}
-            </section>
-            <section className="eqh-sec">
-              <h5>조치 내용</h5>
-              {r.action ? <p className="eqh-pre">{r.action}</p> : <p className="eqh-detail-empty">입력된 내용이 없습니다.</p>}
-            </section>
-          </div>
-
-          <section className="eqh-sec">
-            <h5>교체 부품 <small>{r.parts?.length ?? 0}</small></h5>
-            {r.parts?.length ? (
-              <table className="eqh-parts-view">
-                <thead><tr><th style={{ width: 40 }}>#</th><th>부품명</th><th>품번</th><th className="is-num" style={{ width: 80 }}>수량</th></tr></thead>
-                <tbody>
-                  {r.parts.map((p, i) => (
-                    <tr key={p.partId}><td>{i + 1}</td><td>{p.partName}</td><td>{p.partNo || '-'}</td><td className="is-num">{Number(p.qty)}</td></tr>
-                  ))}
-                </tbody>
-              </table>
-            ) : <p className="eqh-detail-empty">교체한 부품이 없습니다.</p>}
-          </section>
-
-          <section className="eqh-sec">
-            <h5>비용</h5>
-            <div className="eqh-costs">
-              <span>부품비<b>{won(r.partCost)}</b></span>
-              <span>외주비<b>{won(r.outsourceCost)}</b></span>
-              <span className="is-total">총 수리비<b>{won(r.totalCost)}</b></span>
-            </div>
-          </section>
-
-          <section className="eqh-sec">
-            <h5>첨부파일 <small>{r.attachments?.length ?? 0}</small></h5>
-            <AttachList items={r.attachments} />
-          </section>
-
-          <dl className="eqh-dl">
-            <div><dt>등록</dt><dd>{who(r.regUserName, r.regUserId) || '-'} · {fmtDt(r.regDt)}</dd></div>
-            <div><dt>마지막 수정</dt><dd>{r.updUserName || r.updUserId ? `${who(r.updUserName, r.updUserId)} · ${fmtDt(r.updDt)}` : '-'}</dd></div>
-          </dl>
+        <div className="fs-form">
+          <table className="fs-sheet">
+            <colgroup><col className="fs-th" /><col /><col className="fs-th" /><col /></colgroup>
+            <tbody>
+              <tr>
+                <th>설비</th><td className="fs-ro">{r.equipName}</td>
+                <th>수리 상태</th><td className="fs-ro"><Status value={r.status} />{r.status === '완료' && <span className="fs-faint"> · 설비이력에 등록됨</span>}</td>
+              </tr>
+              <tr>
+                <th>고장 유형</th><td className="fs-ro"><b>{r.failType}</b></td>
+                <th>알람 코드</th><td className="fs-ro">{r.alarmCode || '-'}</td>
+              </tr>
+              <tr><th>고장 증상</th><td colSpan={3} className="fs-ro" title={r.symptom}>{r.symptom || '-'}</td></tr>
+              <tr>
+                <th className="eqr-top">원인 분석</th>
+                <td className="eqr-top">{r.cause ? <p className="eqr-pre">{r.cause}</p> : <span className="fs-faint">-</span>}</td>
+                <th className="eqr-top">조치 내용</th>
+                <td className="eqr-top">{r.action ? <p className="eqr-pre">{r.action}</p> : <span className="fs-faint">-</span>}</td>
+              </tr>
+              <tr>
+                <th>수리 담당자</th><td className="fs-ro">{r.repairerName || '-'}</td>
+                <th>수리 구분</th><td className="fs-ro">{r.repairKind}{r.repairKind === '외주' && r.vendorName ? ` · ${r.vendorName}` : ''}</td>
+              </tr>
+              <tr>
+                <th>고장 발생</th><td className="fs-ro">{dt(r.failDt)}</td>
+                <th>수리 시작</th><td className="fs-ro">{dt(r.startDt)}</td>
+              </tr>
+              <tr>
+                <th>수리 완료</th><td className="fs-ro">{dt(r.endDt)}</td>
+                <th>정상 복구</th><td className="fs-ro">{dt(r.recoverDt)}</td>
+              </tr>
+              <tr>
+                <th>고장~복구</th><td className="fs-ro">{fmtDur(r.downMin)}<span className="fs-faint"> · 수리 작업 {fmtDur(r.workMin)}</span></td>
+                <th>시운전</th><td className="fs-ro">{r.testResult || '미실시'}</td>
+              </tr>
+              <tr>
+                <th>비용</th>
+                <td colSpan={3} className="fs-ro">
+                  부품비 {won(r.partCost)} · 외주비 {won(r.outsourceCost)} · <b>총 수리비 {won(r.totalCost)}</b>
+                </td>
+              </tr>
+              <tr>
+                <th className="eqr-top">교체 부품 {r.parts?.length ?? 0}</th>
+                <td colSpan={3}>
+                  {r.parts?.length ? (
+                    <table className="eqr-parts-view">
+                      <thead><tr><th style={{ width: 36 }}>#</th><th>부품명</th><th>품번</th><th className="is-num" style={{ width: 80 }}>수량</th></tr></thead>
+                      <tbody>
+                        {r.parts.map((p, i) => (
+                          <tr key={p.partId}><td>{i + 1}</td><td>{p.partName}</td><td>{p.partNo || '-'}</td><td className="is-num">{Number(p.qty)}</td></tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  ) : <span className="fs-faint">교체한 부품이 없습니다</span>}
+                </td>
+              </tr>
+              <tr>
+                <th className="eqr-top">첨부파일 {r.attachments?.length ?? 0}</th>
+                <td colSpan={3}><AttachList items={r.attachments} /></td>
+              </tr>
+            </tbody>
+          </table>
+          <p className="fs-note">
+            등록 {who(r.regUserName, r.regUserId) || '-'} {fmtDt(r.regDt)}
+            {(r.updUserName || r.updUserId) && ` · 마지막 수정 ${who(r.updUserName, r.updUserId)} ${fmtDt(r.updDt)}`}
+          </p>
         </div>
       )}
       <div className="mes-modal-footer">
         {r && permission.canDelete && (
-          <button type="button" className="mes-btn mes-btn-danger eqh-footer-left" onClick={remove}><IconTrash size={15} /> 삭제</button>
+          <button type="button" className="mes-btn mes-btn-secondary eqr-footer-left" onClick={remove}>삭제</button>
         )}
         <button type="button" className="mes-btn mes-btn-secondary" onClick={onClose}>닫기</button>
         {r && permission.canUpdate && (
-          <button type="button" className="mes-btn mes-btn-primary" onClick={() => onEdit(r)}><IconEdit size={15} /> 수정</button>
+          <button type="button" className="mes-btn mes-btn-primary" onClick={() => onEdit(r)}>수정</button>
         )}
       </div>
     </Modal>
@@ -522,182 +487,160 @@ function RepairForm({ editing, equipments, user, onClose, onSaved }) {
     }
   };
 
+  const statusNote = f.status === '완료'
+    ? '완료로 저장하면 설비이력관리에 \u2018수리\u2019 이력이 자동 등록됩니다.'
+    : editing?.status === '완료'
+      ? '완료가 아니게 저장하면 설비이력의 \u2018수리\u2019 이력은 빠집니다.'
+      : '';
+
   return (
-    <Modal title={editing ? `수리이력 수정 — ${editing.repairNo}` : '수리 등록'} onClose={onClose} large className="eqh-modal eqh-modal-wide">
-      <form onSubmit={submit} className="dtm-form">
-        {/* 기본 */}
-        <fieldset className="eqh-fs">
-          <legend>기본 정보</legend>
-          <div className="eqh-grid-2">
-            <div className="dtm-form-row">
-              <label className="dtm-form-label" htmlFor="rp-equip">설비 *</label>
-              <select id="rp-equip" className="dtm-input" value={f.equipId} onChange={set('equipId')}>
-                <option value="">설비를 선택하세요</option>
-                {equipOptions.map((e) => <option key={e.equipId} value={e.equipId}>{e.equipName}</option>)}
-              </select>
-            </div>
-            <div className="dtm-form-row">
-              <label className="dtm-form-label" htmlFor="rp-fail-dt">고장 발생일시 *</label>
-              <input id="rp-fail-dt" type="datetime-local" className="dtm-input" value={f.failDt} onChange={set('failDt')} />
-            </div>
-          </div>
-          <div className="dtm-form-row">
-            <div className="dtm-form-label">수리 상태 *</div>
-            <div className="eqh-pick" role="radiogroup" aria-label="수리 상태">
-              {REPAIR_STATUSES.map((s) => (
-                <button key={s.value} type="button" role="radio" aria-checked={f.status === s.value} className={`eqh-pick-opt is-${s.tone}${f.status === s.value ? ' is-on' : ''}`} onClick={() => setVal('status', s.value)}>
-                  <i />{s.value}
-                </button>
+    <Modal title={editing ? `수리이력 수정 — ${editing.repairNo}` : '수리 등록'} onClose={onClose} large className="eqr-modal is-wide">
+      <form onSubmit={submit} className="fs-form">
+        <table className="fs-sheet">
+          <colgroup><col className="fs-th" /><col /><col className="fs-th" /><col /></colgroup>
+          <tbody>
+            <tr>
+              <th><label htmlFor="rp-equip">설비<em>*</em></label></th>
+              <td>
+                <select id="rp-equip" value={f.equipId} onChange={set('equipId')}>
+                  <option value="">선택</option>
+                  {equipOptions.map((e) => <option key={e.equipId} value={e.equipId}>{e.equipName}</option>)}
+                </select>
+              </td>
+              <th><label htmlFor="rp-fail-dt">고장 발생일시<em>*</em></label></th>
+              <td><input id="rp-fail-dt" type="datetime-local" value={f.failDt} onChange={set('failDt')} /></td>
+            </tr>
+            <tr>
+              <th><label htmlFor="rp-status">수리 상태<em>*</em></label></th>
+              <td>
+                <select id="rp-status" value={f.status} onChange={set('status')}>
+                  {REPAIR_STATUSES.map((s) => <option key={s.value} value={s.value}>{s.value}</option>)}
+                </select>
+              </td>
+              <th><label htmlFor="rp-fail-type">고장 유형<em>*</em></label></th>
+              <td>
+                <input id="rp-fail-type" list="rp-fail-types" value={f.failType} maxLength={50} onChange={set('failType')} placeholder="직접 입력하거나 목록에서" />
+                <datalist id="rp-fail-types">{FAIL_SUGGEST.map((x) => <option key={x} value={x} />)}</datalist>
+              </td>
+            </tr>
+            <tr>
+              <th><label htmlFor="rp-alarm">알람 코드</label></th>
+              <td><input id="rp-alarm" value={f.alarmCode} maxLength={50} onChange={set('alarmCode')} placeholder="예) AL-HT-03" /></td>
+              <th><label htmlFor="rp-repairer">수리 담당자</label></th>
+              <td><input id="rp-repairer" value={f.repairerName} maxLength={50} onChange={set('repairerName')} /></td>
+            </tr>
+            <tr>
+              <th><label htmlFor="rp-symptom">고장 증상</label></th>
+              <td colSpan={3}><input id="rp-symptom" maxLength={500} value={f.symptom} onChange={set('symptom')} placeholder="예) 3존 승온 지연, 설정 900℃ 대비 860℃에서 정체" /></td>
+            </tr>
+            <tr>
+              <th className="eqr-top"><label htmlFor="rp-cause">원인 분석</label></th>
+              <td><textarea id="rp-cause" rows={2} value={f.cause} onChange={set('cause')} /></td>
+              <th className="eqr-top"><label htmlFor="rp-action">조치 내용</label></th>
+              <td><textarea id="rp-action" rows={2} value={f.action} onChange={set('action')} /></td>
+            </tr>
+            <tr>
+              <th><label htmlFor="rp-kind">수리 구분</label></th>
+              <td>
+                <select id="rp-kind" value={f.repairKind} onChange={set('repairKind')}>
+                  <option value="자체">자체</option>
+                  <option value="외주">외주</option>
+                </select>
+              </td>
+              <th><label htmlFor="rp-vendor">외주 업체</label></th>
+              <td><input id="rp-vendor" value={f.repairKind === '외주' ? f.vendorName : ''} maxLength={100} disabled={f.repairKind !== '외주'} onChange={set('vendorName')} placeholder={f.repairKind === '외주' ? '업체명' : '자체 수리'} /></td>
+            </tr>
+            <tr>
+              {[['startDt', '수리 시작'], ['endDt', '수리 완료']].map(([k, label]) => (
+                <DtCell key={k} id={`rp-${k}`} label={label} value={f[k]} min={f.failDt} onChange={set(k)} onNow={() => setVal(k, nowInput())} />
               ))}
-            </div>
-            {f.status === '완료' && (
-              <div className="eqh-note"><IconInfoCircle size={15} /> 완료로 저장하면 설비이력관리에 &lsquo;수리&rsquo; 이력이 자동 등록됩니다.</div>
-            )}
-            {editing?.status === '완료' && f.status !== '완료' && (
-              <div className="eqh-note is-warn"><IconInfoCircle size={15} /> 완료가 아니게 저장하면 설비이력의 &lsquo;수리&rsquo; 이력은 빠집니다.</div>
-            )}
-          </div>
-        </fieldset>
-
-        {/* 고장 */}
-        <fieldset className="eqh-fs">
-          <legend>고장 정보</legend>
-          <div className="eqh-grid-2">
-            <div className="dtm-form-row">
-              <label className="dtm-form-label" htmlFor="rp-fail-type">고장 유형 *</label>
-              <input id="rp-fail-type" className="dtm-input" value={f.failType} maxLength={50} onChange={set('failType')} placeholder="직접 입력하거나 아래에서 고르세요" />
-              <div className="eqh-suggest">
-                {FAIL_SUGGEST.map((s) => (
-                  <button key={s} type="button" className={f.failType === s ? 'is-on' : ''} onClick={() => setVal('failType', s)}>{s}</button>
-                ))}
-              </div>
-            </div>
-            <div className="dtm-form-row">
-              <label className="dtm-form-label" htmlFor="rp-alarm">알람 코드</label>
-              <input id="rp-alarm" className="dtm-input" value={f.alarmCode} maxLength={50} onChange={set('alarmCode')} placeholder="예) AL-HT-03" />
-            </div>
-          </div>
-          <div className="dtm-form-row">
-            <label className="dtm-form-label" htmlFor="rp-symptom">고장 증상</label>
-            <textarea id="rp-symptom" className="dtm-input" rows={2} maxLength={500} value={f.symptom} onChange={set('symptom')} placeholder="예) 3존 승온 지연, 설정 900℃ 대비 860℃에서 정체" />
-          </div>
-        </fieldset>
-
-        {/* 조치 */}
-        <fieldset className="eqh-fs">
-          <legend>원인 · 조치</legend>
-          <div className="eqh-grid-2">
-            <div className="dtm-form-row">
-              <label className="dtm-form-label" htmlFor="rp-cause">원인 분석</label>
-              <textarea id="rp-cause" className="dtm-input" rows={3} value={f.cause} onChange={set('cause')} />
-            </div>
-            <div className="dtm-form-row">
-              <label className="dtm-form-label" htmlFor="rp-action">조치 내용</label>
-              <textarea id="rp-action" className="dtm-input" rows={3} value={f.action} onChange={set('action')} />
-            </div>
-          </div>
-          <div className="dtm-form-row">
-            <div className="dtm-form-label">교체 부품 <span className="dtm-form-hint">{parts.filter((p) => p.partName.trim()).length}개</span></div>
-            <div className="eqh-parts">
-              {parts.length > 0 && (
-                <div className="eqh-part-row eqh-part-head" aria-hidden="true"><span>#</span><span>부품명</span><span>품번</span><span>수량</span><span /></div>
-              )}
-              {parts.map((p, i) => (
-                <div key={i} className="eqh-part-row">
-                  <span>{i + 1}</span>
-                  <input className="dtm-input" value={p.partName} maxLength={100} onChange={(e) => setPart(i, 'partName', e.target.value)} placeholder="부품명" aria-label={`${i + 1}번 부품명`} />
-                  <input className="dtm-input" value={p.partNo} maxLength={100} onChange={(e) => setPart(i, 'partNo', e.target.value)} placeholder="품번" aria-label={`${i + 1}번 품번`} />
-                  <input className="dtm-input" type="number" min="0" step="any" value={p.qty} onChange={(e) => setPart(i, 'qty', e.target.value)} aria-label={`${i + 1}번 수량`} />
-                  <button type="button" className="eqh-icon-x" onClick={() => setParts((ps) => ps.filter((_, j) => j !== i))} aria-label={`${i + 1}번 부품 빼기`}>✕</button>
+            </tr>
+            <tr>
+              <DtCell id="rp-recoverDt" label="정상 가동 복구" value={f.recoverDt} min={f.failDt} onChange={set('recoverDt')} onNow={() => setVal('recoverDt', nowInput())} />
+              <th><label htmlFor="rp-test">시운전 결과</label></th>
+              <td>
+                <select id="rp-test" value={f.testResult} onChange={set('testResult')}>
+                  <option value="">미실시</option>
+                  <option value="정상">정상</option>
+                  <option value="이상">이상</option>
+                </select>
+              </td>
+            </tr>
+            <tr>
+              <th><label htmlFor="rp-part-cost">부품비</label></th>
+              <td>
+                <div className="fs-unit">
+                  <input id="rp-part-cost" inputMode="numeric" value={commas(toNum(f.partCost))} onChange={(e) => setVal('partCost', toNum(e.target.value))} placeholder="0" />
+                  <span>원</span>
                 </div>
-              ))}
-              <button type="button" className="eqh-add-row" onClick={() => setParts((ps) => [...ps, { partName: '', partNo: '', qty: '1' }])}>
-                <IconPlus size={14} /> 부품 추가
-              </button>
-            </div>
-          </div>
-        </fieldset>
-
-        {/* 수리 · 복구 */}
-        <fieldset className="eqh-fs">
-          <legend>수리 · 복구</legend>
-          <div className="eqh-grid-3">
-            <div className="dtm-form-row">
-              <label className="dtm-form-label" htmlFor="rp-repairer">수리 담당자</label>
-              <input id="rp-repairer" className="dtm-input" value={f.repairerName} maxLength={50} onChange={set('repairerName')} />
-            </div>
-            <div className="dtm-form-row">
-              <div className="dtm-form-label">수리 구분</div>
-              <div className="eqh-pick" role="radiogroup" aria-label="수리 구분">
-                {['자체', '외주'].map((k) => (
-                  <button key={k} type="button" role="radio" aria-checked={f.repairKind === k} className={`eqh-pick-opt${f.repairKind === k ? ' is-on' : ''}`} onClick={() => setVal('repairKind', k)}>{k}</button>
-                ))}
-              </div>
-            </div>
-            <div className="dtm-form-row">
-              <label className="dtm-form-label" htmlFor="rp-vendor">외주 업체</label>
-              <input id="rp-vendor" className="dtm-input" value={f.repairKind === '외주' ? f.vendorName : ''} maxLength={100} disabled={f.repairKind !== '외주'} onChange={set('vendorName')} placeholder={f.repairKind === '외주' ? '업체명' : '자체 수리'} />
-            </div>
-          </div>
-          <div className="eqh-grid-3">
-            {[['startDt', '수리 시작'], ['endDt', '수리 완료'], ['recoverDt', '정상 가동 복구']].map(([k, label]) => (
-              <div key={k} className="dtm-form-row">
-                <label className="dtm-form-label" htmlFor={`rp-${k}`}>
-                  {label}
-                  <button type="button" className="dtm-form-hint eqh-now-btn" onClick={() => setVal(k, nowInput())}>지금</button>
-                </label>
-                <input id={`rp-${k}`} type="datetime-local" className="dtm-input" value={f[k]} min={f.failDt} onChange={set(k)} />
-              </div>
-            ))}
-          </div>
-          <div className="dtm-form-row">
-            <div className="dtm-form-label">시운전 결과</div>
-            <div className="eqh-pick" role="radiogroup" aria-label="시운전 결과">
-              {[['', '미실시'], ['정상', '정상'], ['이상', '이상']].map(([v, label]) => (
-                <button key={label} type="button" role="radio" aria-checked={f.testResult === v} className={`eqh-pick-opt${v === '정상' ? ' is-st-done' : v === '이상' ? ' is-st-redo' : ''}${f.testResult === v ? ' is-on' : ''}`} onClick={() => setVal('testResult', v)}>{label}</button>
-              ))}
-            </div>
-          </div>
-        </fieldset>
-
-        {/* 비용 */}
-        <fieldset className="eqh-fs">
-          <legend>비용</legend>
-          <div className="eqh-grid-3">
-            <div className="dtm-form-row">
-              <label className="dtm-form-label" htmlFor="rp-part-cost">부품비</label>
-              <div className="eqh-money">
-                <input id="rp-part-cost" className="dtm-input" inputMode="numeric" value={commas(toNum(f.partCost))} onChange={(e) => setVal('partCost', toNum(e.target.value))} placeholder="0" />
-              </div>
-            </div>
-            <div className="dtm-form-row">
-              <label className="dtm-form-label" htmlFor="rp-out-cost">외주비</label>
-              <div className="eqh-money">
-                <input id="rp-out-cost" className="dtm-input" inputMode="numeric" disabled={f.repairKind !== '외주'} value={f.repairKind === '외주' ? commas(toNum(f.outsourceCost)) : ''} onChange={(e) => setVal('outsourceCost', toNum(e.target.value))} placeholder={f.repairKind === '외주' ? '0' : '자체 수리'} />
-              </div>
-            </div>
-            <div className="dtm-form-row">
-              <div className="dtm-form-label">총 수리비 <span className="dtm-form-hint">자동 계산</span></div>
-              <div className="eqh-total"><b>{won(total)}</b></div>
-            </div>
-          </div>
-        </fieldset>
-
-        {/* 첨부 */}
-        <fieldset className="eqh-fs">
-          <legend>첨부파일<small>고장 사진·알람 화면·견적서·작업보고서 등 여러 개</small></legend>
-          <AttachEditor state={attach} setState={setAttach} onError={setAttachMsg} />
-          {attachMsg && <p className="dtm-form-empty">{attachMsg}</p>}
-        </fieldset>
+              </td>
+              <th><label htmlFor="rp-out-cost">외주비</label></th>
+              <td>
+                <div className="fs-unit">
+                  <input id="rp-out-cost" inputMode="numeric" disabled={f.repairKind !== '외주'} value={f.repairKind === '외주' ? commas(toNum(f.outsourceCost)) : ''} onChange={(e) => setVal('outsourceCost', toNum(e.target.value))} placeholder={f.repairKind === '외주' ? '0' : '자체 수리'} />
+                  <span>원</span>
+                </div>
+              </td>
+            </tr>
+            <tr>
+              <th>총 수리비</th>
+              <td colSpan={3} className="fs-ro"><b>{won(total)}</b><span className="fs-faint"> · 부품비 + 외주비 자동 계산</span></td>
+            </tr>
+            <tr>
+              <th className="eqr-top">교체 부품 {parts.filter((p) => p.partName.trim()).length}</th>
+              <td colSpan={3}>
+                <div className="eqr-parts">
+                  {parts.length > 0 && (
+                    <div className="eqr-part eqr-part-head" aria-hidden="true"><span>#</span><span>부품명</span><span>품번</span><span>수량</span><span /></div>
+                  )}
+                  {parts.map((p, i) => (
+                    <div key={i} className="eqr-part">
+                      <span>{i + 1}</span>
+                      <input value={p.partName} maxLength={100} onChange={(e) => setPart(i, 'partName', e.target.value)} placeholder="부품명" aria-label={`${i + 1}번 부품명`} />
+                      <input value={p.partNo} maxLength={100} onChange={(e) => setPart(i, 'partNo', e.target.value)} placeholder="품번" aria-label={`${i + 1}번 품번`} />
+                      <input type="number" min="0" step="any" value={p.qty} onChange={(e) => setPart(i, 'qty', e.target.value)} aria-label={`${i + 1}번 수량`} />
+                      <button type="button" className="fs-link" onClick={() => setParts((ps) => ps.filter((_, j) => j !== i))} aria-label={`${i + 1}번 부품 빼기`}>빼기</button>
+                    </div>
+                  ))}
+                  <div>
+                    <button type="button" className="fs-link" onClick={() => setParts((ps) => [...ps, { partName: '', partNo: '', qty: '1' }])}>부품 추가</button>
+                  </div>
+                </div>
+              </td>
+            </tr>
+            <tr>
+              <th className="eqr-top">첨부파일</th>
+              <td colSpan={3}>
+                <AttachEditor state={attach} setState={setAttach} onError={setAttachMsg} />
+                {attachMsg && <span className="fs-hint">{attachMsg}</span>}
+              </td>
+            </tr>
+          </tbody>
+        </table>
 
         <FormAudit editing={editing} user={user} />
-
-        {error && <div className="mes-error" style={{ marginTop: 4 }}>{error}</div>}
+        {error && <div className="mes-error">{error}</div>}
         <div className="mes-modal-footer">
+          <span className="fs-foot-note">{statusNote || '고장 사진 · 알람 화면 · 견적서 · 작업보고서를 첨부할 수 있습니다.'}</span>
           <button type="button" className="mes-btn mes-btn-secondary" onClick={onClose}>취소</button>
           <button type="submit" className="mes-btn mes-btn-primary" disabled={saving}>{saving ? '저장 중...' : editing ? '저장' : '등록'}</button>
         </div>
       </form>
     </Modal>
+  );
+}
+
+/** 시각 칸(항목 | 입력 + '지금' 글자 버튼) — 4칸 서식의 반 줄 */
+function DtCell({ id, label, value, min, onChange, onNow }) {
+  return (
+    <>
+      <th><label htmlFor={id}>{label}</label></th>
+      <td>
+        <div className="eqr-dt">
+          <input id={id} type="datetime-local" value={value} min={min} onChange={onChange} />
+          <button type="button" className="fs-link" onClick={onNow}>지금</button>
+        </div>
+      </td>
+    </>
   );
 }

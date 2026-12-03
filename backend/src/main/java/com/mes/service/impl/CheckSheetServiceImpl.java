@@ -344,7 +344,7 @@ public class CheckSheetServiceImpl implements CheckSheetService {
         HardnessSpec spec = hardnessDao.selectSpecByPartItem(sheet.getEquipCode(), row.getPartNo(), item);
         if (spec == null) {
             throw new BusinessException(ErrorCode.INVALID_PARAMETER,
-                    sheet.getEquipCode() + " · " + row.getPartNo() + "의 " + item + " 규격이 없습니다. 기준정보 > 경도관리에서 등록해주세요.");
+                    row.getPartNo() + "의 " + item + " 규격이 없습니다. 기준정보 > 경도관리에서 등록해주세요.");
         }
         LocalDateTime dt = rowDateTime(sheet, row);
         Long setId;

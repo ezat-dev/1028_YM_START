@@ -1,0 +1,30 @@
+/* 2호기 설비 그림 — 도면 스타일 시안(Mbf2Scene). 바탕 = 바닥 한 색, 먹선 설비, 공정 순서 띠. 램프 타일은 1호기와 같음 */
+
+.m2-wrap {
+  --m2-paper: #e4e7ea;
+  --m2-ink: #262c33;
+  --m2-ink-sub: #59626c;
+  --m2-run: #1b7a4c;
+}
+.m2-wrap .m3-canvas { border: 1px solid #cfd5db; border-radius: 4px; background: var(--m2-paper); }
+
+/* 공정 순서 띠 — 치수선 위 이름(바탕색으로 선을 끊는다) */
+.m2-stage {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 0 8px; background: var(--m2-paper);
+  font-size: 12px; font-weight: 700; color: #39424c; white-space: nowrap; pointer-events: none;
+}
+.m2-stage b {
+  display: grid; place-items: center; min-width: 17px; height: 17px;
+  border: 1px solid #39424c; border-radius: 50%;
+  font-size: 10.5px; font-weight: 700; font-variant-numeric: tabular-nums;
+}
+
+/* 로 앞면 존 온도 · 계량기 — 옛 조절기(검정 바탕 LED) 대신 밝은 이름판 */
+/* 4호기처럼 흰 판 대신 바탕(#e4e7ea)보다 한 단계 짙은 회청색 판 */
+.m2-wrap .m3-ctl { gap: 4px; padding: 2px 8px; border: 1px solid #a3adb6; border-radius: 2px; background: #d7dde2; }
+.m2-wrap .m3-ctl span { font-size: 11px; color: #5f6973; }
+.m2-wrap .m3-ctl b { font-size: 18px; font-weight: 700; letter-spacing: 0; color: #a8361f; }
+.m2-wrap .m3-ctl small { color: #6f7881; }
+.m2-wrap .m3-scale-num { border: 1px solid #a3adb6; background: #d7dde2; color: #1f262d; }
+.m2-wrap .m3-scale-num small { color: #6f7881; }

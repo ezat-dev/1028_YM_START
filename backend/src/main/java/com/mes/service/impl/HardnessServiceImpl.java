@@ -78,9 +78,10 @@ public class HardnessServiceImpl implements HardnessService {
         String[] who = resolveUser(spec.getRegUserId(), spec.getRegUserName());
         spec.setRegUserId(who[0]);
         spec.setRegUserName(who[1]);
+        spec.setEquipCode(""); // 규격은 호기 구분 없이 품번 기준(2026-12-01)
         validateSpec(spec);
-        if (hardnessDao.selectSpecByPartItem(spec.getEquipCode(), spec.getPartNo(), spec.getItemName()) != null) {
-            throw new BusinessException(ErrorCode.INVALID_PARAMETER, "같은 호기·품번·검사 항목의 규격이 이미 있습니다.");
+        if (hardnessDao.selectSpecByPartItem(null, spec.getPartNo(), spec.getItemName()) != null) {
+            throw new BusinessException(ErrorCode.INVALID_PARAMETER, "같은 품번·검사 항목의 규격이 이미 있습니다.");
         }
         hardnessDao.insertSpec(spec);
         return hardnessDao.selectSpecById(spec.getSpecId());
@@ -98,9 +99,6 @@ public class HardnessServiceImpl implements HardnessService {
             if (!trim(spec.getUnit()).equals(old.getUnit())) {
                 throw new BusinessException(ErrorCode.INVALID_PARAMETER, "측정 기록이 있는 규격은 단위를 바꿀 수 없습니다. 새 규격으로 등록해주세요.");
             }
-            if (!trim(spec.getEquipCode()).equals(old.getEquipCode())) {
-                throw new BusinessException(ErrorCode.INVALID_PARAMETER, "측정 기록이 있는 규격은 호기를 바꿀 수 없습니다. 새 규격으로 등록해주세요.");
-            }
             if (spec.getSampleSize() != null && !spec.getSampleSize().equals(old.getSampleSize())) {
                 throw new BusinessException(ErrorCode.INVALID_PARAMETER, "측정 기록이 있는 규격은 세트당 측정 개수를 바꿀 수 없습니다. 새 규격으로 등록해주세요.");
             }
@@ -109,10 +107,11 @@ public class HardnessServiceImpl implements HardnessService {
         spec.setUpdUserId(who[0]);
         spec.setUpdUserName(who[1]);
         spec.setSpecId(specId);
+        spec.setEquipCode("");
         validateSpec(spec);
-        HardnessSpec dup = hardnessDao.selectSpecByPartItem(spec.getEquipCode(), spec.getPartNo(), spec.getItemName());
+        HardnessSpec dup = hardnessDao.selectSpecByPartItem(null, spec.getPartNo(), spec.getItemName());
         if (dup != null && !dup.getSpecId().equals(specId)) {
-            throw new BusinessException(ErrorCode.INVALID_PARAMETER, "같은 호기·품번·검사 항목의 규격이 이미 있습니다.");
+            throw new BusinessException(ErrorCode.INVALID_PARAMETER, "같은 품번·검사 항목의 규격이 이미 있습니다.");
         }
         hardnessDao.updateSpec(spec);
         return hardnessDao.selectSpecById(specId);
@@ -131,17 +130,14 @@ public class HardnessServiceImpl implements HardnessService {
             }
             if (!hardnessDao.selectMeasList(null, null, id, null, null).isEmpty()) {
                 throw new BusinessException(ErrorCode.INVALID_PARAMETER,
-                        "측정 기록이 있는 규격(" + s.getEquipCode() + " · " + s.getPartNo() + " · " + s.getItemName() + ")은 삭제할 수 없습니다. 미사용으로 바꿔주세요.");
+                        "측정 기록이 있는 규격(" + s.getPartNo() + " · " + s.getItemName() + ")은 삭제할 수 없습니다. 미사용으로 바꿔주세요.");
             }
             hardnessDao.deleteSpec(id);
         }
     }
 
     private void validateSpec(HardnessSpec s) {
-        s.setEquipCode(trim(s.getEquipCode()));
-        if (s.getEquipCode().isEmpty() || baseDao.selectEquipmentByCode(s.getEquipCode()) == null) {
-            throw new BusinessException(ErrorCode.INVALID_PARAMETER, "호기(설비)를 선택해주세요.");
-        }
+        s.setEquipCode(""); // 호기 구분 없음 — 품번 · 검사 항목으로 하나
         // 품번은 기준정보 > 제품관리에 있는 제품만 — 품명은 제품관리 값을 쓴다
         Product p = s.getProductId() == null ? null : baseDao.selectProductById(s.getProductId());
         if (p == null) {
@@ -239,7 +235,8 @@ public class HardnessServiceImpl implements HardnessService {
         meas.setUsl(spec.getUsl());
         meas.setSampleSize(spec.getSampleSize());
         meas.setLotNo(limit(trim(meas.getLotNo()), 30));
-        meas.setEquipCode(spec.getEquipCode()); // 규격이 호기별이라 호기는 규격을 따른다
+        // 규격은 품번 기준이라 호기는 측정마다 고른다(없으면 빈칸)
+        meas.setEquipCode(limit(trim(meas.getEquipCode()), 20));
         meas.setWorkerName(limit(trim(meas.getWorkerName()).isEmpty() ? who[1] : trim(meas.getWorkerName()), 50));
         meas.setRemark(limit(trim(meas.getRemark()), 300));
         if (meas.getMeasDt() == null) {
@@ -273,7 +270,7 @@ public class HardnessServiceImpl implements HardnessService {
         meas.setUpdUserId(who[0]);
         meas.setUpdUserName(who[1]);
         meas.setLotNo(limit(trim(meas.getLotNo()), 30));
-        meas.setEquipCode(old.getEquipCode()); // 호기는 규격을 따른다
+        meas.setEquipCode(meas.getEquipCode() == null ? old.getEquipCode() : limit(trim(meas.getEquipCode()), 20));
         meas.setWorkerName(limit(trim(meas.getWorkerName()), 50));
         meas.setRemark(limit(trim(meas.getRemark()), 300));
         hardnessDao.updateMeasInfo(meas);
@@ -455,16 +452,61 @@ public class HardnessServiceImpl implements HardnessService {
     // ===================== 공정능력 =====================
 
     @Override
-    public HardnessCapability getCapability(Long specId, LocalDateTime from, LocalDateTime to) {
+    public HardnessCapability getCapability(Long specId, LocalDateTime from, LocalDateTime to, boolean byProduct) {
         HardnessSpec spec = specId == null ? null : hardnessDao.selectSpecById(specId);
         if (spec == null) {
             throw new BusinessException(ErrorCode.NOT_FOUND, "경도 규격을 찾을 수 없습니다.");
+        }
+        // 제품으로 묶기 — 같은 품번 · 검사 항목 · 단위의 모든 호기 규격
+        List<HardnessSpec> members = new ArrayList<>();
+        if (byProduct) {
+            for (HardnessSpec s : hardnessDao.selectSpecList(null, "", null)) {
+                if (same(s.getPartNo(), spec.getPartNo()) && same(s.getItemName(), spec.getItemName()) && same(s.getUnit(), spec.getUnit())) {
+                    members.add(s);
+                }
+            }
+        }
+        if (members.isEmpty()) {
+            members.add(spec);
+        }
+        List<Long> specIds = new ArrayList<>();
+        for (HardnessSpec s : members) {
+            specIds.add(s.getSpecId());
+        }
+        List<Map<String, Object>> rows = hardnessDao.selectCapabilityRows(specIds, from, to);
+        // 호기마다 하한 · 상한이 다를 수 있다 — 값이 가장 많이 걸린 하한 · 상한으로 판정하고, 다르다는 표시를 남긴다
+        boolean limitsVary = false;
+        if (byProduct && members.size() > 1) {
+            Map<Long, Integer> valuesBySpec = new HashMap<>();
+            for (Map<String, Object> r : rows) {
+                valuesBySpec.merge(toLong(r.get("specId")), 1, Integer::sum);
+            }
+            Map<String, Integer> weightByLimits = new HashMap<>();
+            Map<String, HardnessSpec> repByLimits = new HashMap<>();
+            for (HardnessSpec s : members) {
+                String k = s.getLsl() + "|" + s.getUsl();
+                int w = valuesBySpec.getOrDefault(s.getSpecId(), 0);
+                weightByLimits.merge(k, w, Integer::sum);
+                HardnessSpec cur = repByLimits.get(k);
+                if (cur == null || w > valuesBySpec.getOrDefault(cur.getSpecId(), 0)) {
+                    repByLimits.put(k, s);
+                }
+            }
+            limitsVary = weightByLimits.size() > 1;
+            String baseKey = spec.getLsl() + "|" + spec.getUsl();
+            String best = baseKey;
+            for (Map.Entry<String, Integer> e : weightByLimits.entrySet()) {
+                if (e.getValue() > weightByLimits.getOrDefault(best, 0)) {
+                    best = e.getKey();
+                }
+            }
+            spec = repByLimits.getOrDefault(best, spec);
         }
         // 세트(부분군)별로 묶기. CHECK SHEET는 행마다 값이 1~5개라 부분군 크기가 다를 수 있다.
         //  - 값 2개 이상인 세트만 부분군(CPK) — σ부분군내 = 평균(Rᵢ ÷ d₂(nᵢ))
         //  - 값은 1개짜리까지 모두 전체 값(PPK)에 들어간다
         Map<Long, HardnessSubgroup> groups = new LinkedHashMap<>();
-        for (Map<String, Object> r : hardnessDao.selectCapabilityRows(specId, from, to)) {
+        for (Map<String, Object> r : rows) {
             Long setId = toLong(r.get("setId"));
             HardnessSubgroup g = groups.get(setId);
             if (g == null) {
@@ -516,6 +558,11 @@ public class HardnessServiceImpl implements HardnessService {
 
         HardnessCapability c = new HardnessCapability();
         c.setSpec(spec);
+        c.setScope(byProduct ? "product" : "spec");
+        c.setLimitsVary(limitsVary);
+        if (byProduct) {
+            c.setGroupSpecs(members);
+        }
         c.setSubgroupSize(n);
         c.setSubgroupSizeMin(sizeCount.isEmpty() ? n : sizeCount.keySet().stream().min(Integer::compare).get());
         c.setSubgroupSizeMax(sizeCount.isEmpty() ? n : sizeCount.keySet().stream().max(Integer::compare).get());
@@ -580,6 +627,10 @@ public class HardnessServiceImpl implements HardnessService {
             c.setCpk(r[3]);
         }
         return c;
+    }
+
+    private static boolean same(Object a, Object b) {
+        return a == null ? b == null : a.equals(b);
     }
 
     /** [Cp, Cpu, Cpl, Cpk] — 한쪽 규격만 있으면 그쪽만 */

@@ -28,6 +28,15 @@ public class Equipment {
     private String regUserName; // 등록자
     private LocalDateTime regDt;
     private LocalDateTime updDt;
+    private Integer unitCount; // 조회 전용 — 하위 설비 수
+
+    public Integer getUnitCount() {
+        return unitCount;
+    }
+
+    public void setUnitCount(Integer unitCount) {
+        this.unitCount = unitCount;
+    }
 
     public Long getEquipId() {
         return equipId;

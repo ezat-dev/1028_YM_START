@@ -1,0 +1,47 @@
+/* 6호기 설비 그림 — 실사형 3D(Mbf6Scene). 그림 위 표시: 운전 상태 네모(연초록) · 로 앞면 존 온도판 · 구간 이름 */
+
+.m6h-wrap {
+  --m6-bg: #c9cdd0; /* 그림 바탕(안개색)과 같게 */
+  --m6-ink: #3c434a;
+  --m6-ink-sub: #66707a;
+  --m6-field: #eef0f2;
+  --m6-alarm: #c62828;
+  --m6-run: #8fd5a8; /* 운전(ON) — 연초록 */
+  --m6-run-edge: #2f8a50;
+}
+.m6h-wrap .m3-canvas { border: 1px solid #b9c0c6; border-radius: 2px; background: var(--m6-bg); }
+
+/* 로 앞면 존 온도판 — 1 · 2 · 4호기와 같은 회청색 판 · 빨간 숫자 */
+.m6h-wrap .m3-ctl { gap: 4px; padding: 2px 8px; border: 1px solid #aab4bd; border-radius: 2px; background: #e3e8ec; }
+.m6h-wrap .m3-ctl span { font-size: 11px; color: #56616c; }
+.m6h-wrap .m3-ctl b { font-size: 18px; font-weight: 700; letter-spacing: 0; color: #a8361f; }
+.m6h-wrap .m3-ctl small { color: #6f7a85; }
+.m6h-wrap .m3-scale-num { border: 1px solid var(--m6-ink-sub); border-radius: 0; background: var(--m6-field); color: #1b2026; }
+.m6h-wrap .m3-scale-num small { color: var(--m6-ink-sub); }
+
+/* 위 줄 범례 — 그림의 상태 기호와 같은 모양 */
+.m6h-key { display: inline-flex; align-items: center; gap: 6px; }
+.m6h-key i { width: 10px; height: 10px; border: 1.5px solid var(--m6-ink); background: transparent; }
+.m6h-key.is-run i { border-color: var(--m6-run-edge); background: var(--m6-run); }
+.m6h-key.is-alarm i { border-color: var(--m6-alarm); background: var(--m6-alarm); }
+.m6h-key b { font-size: 13px; font-weight: 800; color: var(--mes-text); font-variant-numeric: tabular-nums; }
+
+/* 운전 상태 — 네모(운전 연초록 / 정지 빈칸 / 알람 빨강) + 이름. 위 줄은 이름이 위, 아래 줄은 아래 */
+.m6h-status { display: flex; flex-direction: column-reverse; align-items: center; gap: 3px; user-select: none; cursor: default; }
+.m6h-status.is-bottom { flex-direction: column; }
+.m6h-status i { width: 11px; height: 11px; border: 1.5px solid var(--m6-ink); background: var(--m6-bg); }
+.m6h-status.is-run i { border-color: var(--m6-run-edge); background: var(--m6-run); }
+.m6h-status.is-alarm i { border-color: var(--m6-alarm); background: var(--m6-alarm); }
+.m6h-status span {
+  font-size: 11px; font-weight: 600; line-height: 1.1; color: var(--m6-ink); white-space: nowrap;
+  text-shadow: 0 0 2px var(--m6-bg), 0 0 2px var(--m6-bg), 0 0 2px var(--m6-bg);
+}
+.m6h-status.is-alarm span { font-weight: 700; color: var(--m6-alarm); }
+.m6h-status:hover i { outline: 1.5px solid var(--m6-ink); outline-offset: 2px; }
+
+/* 공정 구간 이름(바닥 앞) */
+.m6h-stage { font-size: 12.5px; font-weight: 700; color: var(--m6-ink); white-space: nowrap; pointer-events: none; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .m6h-status.is-alarm i { animation: m3-blink 1.6s steps(2, start) infinite; }
+}

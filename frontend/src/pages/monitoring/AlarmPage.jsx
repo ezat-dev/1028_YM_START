@@ -1,62 +1,80 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  IconAlertTriangle, IconPlus, IconFolderPlus, IconSettings, IconLayoutDashboard,
-  IconGauge, IconBellRinging, IconChartAreaLine, IconStopwatch,
-} from '@tabler/icons-react';
-import {
-  ResponsiveContainer, AreaChart, Area, BarChart, Bar, LabelList, XAxis, YAxis, CartesianGrid, Tooltip as RTooltip,
-} from 'recharts';
-import DataTable from '../../components/ui/DataTable';
+import { useSearchParams } from 'react-router-dom';
 import Modal from '../../components/ui/Modal';
 import Toast from '../../components/ui/Toast';
 import { useToast } from '../../hooks/useToast';
 import {
   getFolders, createFolder, deleteFolder,
   getTags, createTag, updateTag, deleteTag,
-  getPlcs, getActive, getHistory, getMessageCountsByFolder,
-  getTrendBySeverity, getResponseTimeTrend,
+  getPlcs, getActive, getHistory, getHistoryRange,
 } from '../../api/monitoring/alarmApi';
+import '../../styles/formSheet.css';
 import './AlarmPage.css';
 
+/*
+ * 모니터링 > 경보모니터링 — 표 하나.
+ *   설비 | 등급 | 내용 | 시작 | 종료 | 조치까지 걸린 시간
+ * 발생 중 알람(2초 폴링)과 기간 이력(조회 조건)을 한 표에 합친다. 발생 중은 맨 위, 줄 바탕이 옅은 빨강으로 천천히 깜빡인다.
+ * 글씨는 색 없이(먹색 · 회색과 굵기) — 알람 상태는 줄 바탕이 맡는다.
+ */
 const EMPTY_TAG = { tagName: '', address: '', plcId: '', alarmMsg: '', level: 1, enabled: 1 };
-const SEV_COLORS = { 1: '#5b8def', 2: '#f5a623', 3: '#e0483f' };
-const RECENT_HOURS_OPTIONS = [6, 12, 24];
+const LEVEL_NAME = { 1: '경고', 2: '주의', 3: '위험' };
+const levelOf = (lv) => (lv >= 3 ? 3 : lv === 2 ? 2 : 1);
+const SHOW_MAX = 1000; // 화면에는 최근 1000건까지(기간이 길면 줄여서 보도록)
+
+const pad = (n) => String(n).padStart(2, '0');
+const ymd = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const daysAgo = (n) => { const d = new Date(); d.setDate(d.getDate() - n); return ymd(d); };
+const QUICK = [
+  { key: 'today', label: '오늘', days: 0 },
+  { key: '7', label: '7일', days: 6 },
+  { key: '30', label: '30일', days: 29 },
+];
 
 function fmtDt(s) {
   return String(s ?? '').replace('T', ' ').slice(0, 19);
 }
+/** 표에 보이는 시각 — 연월일 시분(2026-10-30 11:19) */
+const ymdhm = (s) => fmtDt(s).slice(0, 16);
+const toMs = (s) => (s ? new Date(s).getTime() : NaN);
 
-function timeAgo(s) {
-  if (!s) return '';
-  const diffMin = Math.floor((Date.now() - new Date(s).getTime()) / 60000);
-  if (diffMin < 1) return '방금';
-  if (diffMin < 60) return `${diffMin}분 전`;
-  const diffHr = Math.floor(diffMin / 60);
-  if (diffHr < 24) return `${diffHr}시간 전`;
-  return `${Math.floor(diffHr / 24)}일 전`;
+/** 걸린 시간 — 3일 4시간 · 2시간 14분 · 12분 */
+function dur(ms) {
+  const m = Math.max(0, Math.floor(ms / 60000));
+  const d = Math.floor(m / 1440);
+  const h = Math.floor((m % 1440) / 60);
+  const mi = m % 60;
+  if (d) return `${d}일 ${h}시간`;
+  if (h) return `${h}시간 ${mi}분`;
+  return `${mi}분`;
 }
 
 export default function AlarmPage() {
   const [tab, setTab] = useState('dashboard'); // 'dashboard' | 'settings'
 
-  // ── 대시보드 상태 ──
+  // ── 모니터링 상태 ──
   const [active, setActive] = useState([]);
-  // 현재 발생 중인 알람 목록의 "화면에 실제로 그려지는" 버전 — 해제된 알람을 나가는 애니메이션이
-  // 끝날 때까지 잠깐 더 붙잡아 두기 위해 active와 분리했다.
-  const [displayActive, setDisplayActive] = useState([]);
-  const [exitingIds, setExitingIds] = useState(() => new Set()); // 지금 퇴장 애니메이션 재생 중인 historyId
-  const [newIds, setNewIds] = useState(() => new Set()); // 방금 새로 발생해 입장 애니메이션 재생 중인 historyId
-  const [freshIds, setFreshIds] = useState(() => new Set()); // 최근 알람 쪽에 막 도착해 강조 중인 historyId
-  const [justCleared, setJustCleared] = useState([]); // 방금 해제돼 최근 알람에 낙관적으로 합쳐 넣은 알람들
+  const [newIds, setNewIds] = useState(() => new Set()); // 방금 새로 발생해 입장 애니메이션 중인 historyId
+  const [justCleared, setJustCleared] = useState([]); // 방금 해제돼 기간 이력이 다시 오기 전까지 해제 시각을 미리 채워 둔 알람
   const prevActiveRef = useRef([]);
-  const [history, setHistory] = useState([]);
-  const [messageCounts, setMessageCounts] = useState([]); // 설비×메시지 건수(최근 1개월)
-  const [severityTrend, setSeverityTrend] = useState([]); // 시간대×레벨별 건수(최근 24h, 서버 집계)
-  const [responseTrend, setResponseTrend] = useState([]); // 시간대별 평균 응답(해제 소요) 시간
+  const [polledOnce, setPolledOnce] = useState(false);
+  const [history, setHistory] = useState([]); // 위 요약(오늘 발생 · 오늘 해제)용 최근 이력
+  const [polledAt, setPolledAt] = useState(null);
+  const [pollFail, setPollFail] = useState(false);
+  const [now, setNow] = useState(Date.now()); // 경과 시간 — 1분마다
 
-  // 최근 알람 — 자체 설비 필터 + 6/12/24시간 선택
-  const [recentFolderId, setRecentFolderId] = useState('');
-  const [recentHours, setRecentHours] = useState(6);
+  // 조회 조건(입력 중) · 적용된 조건 — 경보랭킹에서 넘어오면 주소의 조건(?from · to · folder · msg)으로 시작
+  const [params, setParams] = useSearchParams();
+  const isDay = (v) => /^\d{4}-\d{2}-\d{2}$/.test(v ?? '');
+  const [quick, setQuick] = useState(() => (isDay(params.get('from')) ? 'custom' : '30'));
+  const [from, setFrom] = useState(() => (isDay(params.get('from')) ? params.get('from') : daysAgo(29)));
+  const [to, setTo] = useState(() => (isDay(params.get('to')) ? params.get('to') : daysAgo(0)));
+  const [folderId, setFolderId] = useState(() => params.get('folder') ?? '');
+  const [msgFilter, setMsgFilter] = useState(() => params.get('msg') ?? '');
+  const [status, setStatus] = useState('all'); // 'all' | 'active' | 'cleared'
+  const [rangeRows, setRangeRows] = useState([]);
+  const [loading, setLoading] = useState(false);
+  const condRef = useRef({ from, to });
 
   // ── 설정 탭 상태 ──
   const [folders, setFolders] = useState([]);
@@ -68,7 +86,29 @@ export default function AlarmPage() {
   const [form, setForm] = useState(EMPTY_TAG);
   const [formError, setFormError] = useState('');
   const [saving, setSaving] = useState(false);
+  // 태그 표 — 찾기 · 사용 여부 거르기 · 바로 고친 결과 한 줄 안내
+  const [tagQuery, setTagQuery] = useState('');
+  const [tagUse, setTagUse] = useState('all'); // all | on | off
+  const [tagNote, setTagNote] = useState('');
+  const [savingId, setSavingId] = useState(null);
   const { toast, showToast } = useToast();
+
+  /** 기간 이력 — 적용된 조건(condRef)으로 */
+  const fetchRange = useCallback(async () => {
+    const { from: f0, to: t0 } = condRef.current;
+    const f = f0 <= t0 ? f0 : t0;
+    const t = f0 <= t0 ? t0 : f0;
+    setLoading(true);
+    try {
+      const res = await getHistoryRange(`${f} 00:00:00`, `${t} 23:59:59`);
+      setRangeRows(res.data ?? []);
+    } catch (e) {
+      showToast('알람 이력을 불러오지 못했습니다.', 'error');
+    } finally {
+      setLoading(false);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const fetchActive = useCallback(async () => {
     try {
@@ -80,95 +120,51 @@ export default function AlarmPage() {
       const cleared = prevList.filter((a) => !nextIds.has(a.historyId));
       const added = next.filter((a) => !prevIds.has(a.historyId));
 
-      // 새로 발생한 알람에 입장 애니메이션 표시 — 최초 마운트(prevList가 비어있는 첫 폴링)는
-      // "지금 막 발생"이 아니라 그냥 초기 로딩이므로 애니메이션 대상에서 제외한다.
-      const flashNew = (arrivals) => {
-        if (!arrivals.length) return;
-        const arrivalIds = new Set(arrivals.map((a) => a.historyId));
-        setNewIds(arrivalIds);
-        setTimeout(() => {
-          setNewIds((prevNew) => {
-            const n = new Set(prevNew);
-            arrivalIds.forEach((id) => n.delete(id));
-            return n;
-          });
-        }, 900);
-      };
-
-      if (cleared.length > 0 && prevList.length > 0) {
-        // 1) 오른쪽(현재 발생 중) 목록에서 해제된 항목에 퇴장 애니메이션을 건다.
-        const clearedIds = new Set(cleared.map((a) => a.historyId));
-        setExitingIds(clearedIds);
-        setTimeout(() => {
-          // 2) 애니메이션이 끝난 뒤에야 실제로 오른쪽에서 제거하고, 같은 타이밍에
-          //    왼쪽(최근 알람)에 도착시켜 "이동한" 것처럼 보이게 한다.
-          setDisplayActive(next);
-          setExitingIds(new Set());
-          if (prevList.length > 0) flashNew(added);
-          setJustCleared((prevJC) => [
-            ...cleared.map((a) => ({ ...a, clearTime: a.clearTime ?? new Date().toISOString() })),
-            ...prevJC,
-          ].slice(0, 50));
-          setFreshIds(clearedIds);
-          setTimeout(() => {
-            setFreshIds((prevFresh) => {
-              const n = new Set(prevFresh);
-              clearedIds.forEach((id) => n.delete(id));
-              return n;
-            });
-          }, 1600);
-        }, 420);
-      } else {
-        setDisplayActive(next);
-        if (prevList.length > 0) flashNew(added);
+      // 새로 발생한 알람 — 첫 조회(초기 로딩)는 '방금 발생'이 아니라 애니메이션 없이
+      if (prevList.length > 0 && added.length) {
+        const ids = new Set(added.map((a) => a.historyId));
+        setNewIds(ids);
+        setTimeout(() => setNewIds((cur) => { const n = new Set(cur); ids.forEach((id) => n.delete(id)); return n; }), 1600);
+      }
+      // 해제된 알람 — 해제 시각을 미리 채워 두고, 기간 이력을 다시 받아 실제 해제 시각으로 바꾼다
+      if (prevList.length > 0 && cleared.length) {
+        setJustCleared((cur) => [
+          ...cleared.map((a) => ({ ...a, clearTime: a.clearTime ?? new Date().toISOString() })),
+          ...cur,
+        ].slice(0, 100));
+        setTimeout(fetchRange, 800);
       }
 
       prevActiveRef.current = next;
       setActive(next);
+      setPolledAt(Date.now());
+      setPollFail(false);
+      setPolledOnce(true);
     } catch (e) {
-      // 무시 — 2초마다 재시도
+      setPollFail(true); // 2초마다 다시 — 위쪽 수신 표시만 바꾼다
     }
-  }, []);
+  }, [fetchRange]);
 
   const fetchHistory = useCallback(async () => {
     try {
       const res = await getHistory(500);
       setHistory(res.data ?? []);
     } catch (e) {
-      showToast('알람 이력을 불러오지 못했습니다.', 'error');
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  const fetchDashboardStats = useCallback(async () => {
-    const now = new Date();
-    const monthAgo = new Date(now.getTime() - 30 * 24 * 3600000);
-    const fmt = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}:${String(d.getSeconds()).padStart(2, '0')}`;
-    try {
-      const [msgRes, sevRes, respRes] = await Promise.all([
-        getMessageCountsByFolder(fmt(monthAgo), fmt(now)),
-        getTrendBySeverity(24),
-        getResponseTimeTrend(24),
-      ]);
-      setMessageCounts(msgRes.data ?? []);
-      setSeverityTrend(sevRes.data ?? []);
-      setResponseTrend(respRes.data ?? []);
-    } catch (e) {
-      // 무시 — 30초마다 재시도
+      // 위 요약만 쓰므로 조용히 — 30초 뒤 다시
     }
   }, []);
 
   useEffect(() => {
     fetchActive();
     fetchHistory();
-    fetchDashboardStats();
+    fetchRange();
     const t = setInterval(fetchActive, 2000);
-    const h = setInterval(fetchHistory, 30000);
-    const s = setInterval(fetchDashboardStats, 30000);
+    const h = setInterval(() => { fetchHistory(); fetchRange(); }, 30000);
+    const m = setInterval(() => setNow(Date.now()), 60000);
     getPlcs().then((res) => setPlcs(res.data ?? [])).catch(() => {});
     getFolders().then((res) => setFolders(res.data ?? [])).catch(() => {});
-    return () => { clearInterval(t); clearInterval(h); clearInterval(s); };
-  }, [fetchActive, fetchHistory, fetchDashboardStats]);
+    return () => { clearInterval(t); clearInterval(h); clearInterval(m); };
+  }, [fetchActive, fetchHistory, fetchRange]);
 
   const fetchFolders = useCallback(async () => {
     try {
@@ -182,10 +178,10 @@ export default function AlarmPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const fetchTags = useCallback(async (folderId) => {
-    if (!folderId) { setTags([]); return; }
+  const fetchTags = useCallback(async (fid) => {
+    if (!fid) { setTags([]); return; }
     try {
-      const res = await getTags(folderId);
+      const res = await getTags(fid);
       setTags(res.data ?? []);
     } catch (e) {
       showToast('태그 목록을 불러오지 못했습니다.', 'error');
@@ -201,55 +197,57 @@ export default function AlarmPage() {
     if (tab === 'settings') fetchTags(selectedFolder);
   }, [tab, selectedFolder, fetchTags]);
 
-  // ── KPI ──
+  // ── 조회 ──
+  const search = () => {
+    condRef.current = { from, to };
+    fetchRange();
+  };
+  const pickQuick = (q) => {
+    const f = daysAgo(q.days);
+    const t = daysAgo(0);
+    setQuick(q.key);
+    setFrom(f);
+    setTo(t);
+    condRef.current = { from: f, to: t };
+    fetchRange();
+  };
+
+  // ── 요약 ──
   const kpi = useMemo(() => {
-    const todayStr = new Date().toISOString().slice(0, 10);
-    const today = history.filter((h) => (h.occurTime ?? '').startsWith(todayStr)).length;
+    const todayStr = ymd(new Date());
+    const today = history.filter((h) => fmtDt(h.occurTime).startsWith(todayStr)).length;
     const unacked = active.filter((h) => !h.ackTime).length;
-    const clearedToday = history.filter((h) => h.clearTime && (h.clearTime ?? '').startsWith(todayStr)).length;
+    const clearedToday = history.filter((h) => h.clearTime && fmtDt(h.clearTime).startsWith(todayStr)).length;
     return { activeCnt: active.length, today, unacked, clearedToday };
   }, [active, history]);
 
-  // 설비×메시지 건수(folderId ASC, cnt DESC로 정렬돼 온다) 중 각 설비의 1위 메시지만 뽑아 건수순으로.
-  // 카드 높이에 맞춰 상위 4개만 — 스크롤이 생기면 오히려 눈에 거슬려서 넘치는 나머지는 자른다.
-  const topMsgByFolder = useMemo(() => {
-    const seen = new Set();
-    const top = [];
-    messageCounts.forEach((row) => {
-      if (!seen.has(row.folderId)) { seen.add(row.folderId); top.push(row); }
+  // ── 표 — 발생 중 + 기간 이력(historyId로 하나만, 발생 중이 우선) ──
+  const rows = useMemo(() => {
+    const activeIds = new Set(active.map((a) => a.historyId));
+    const clearedMap = new Map(justCleared.map((a) => [a.historyId, a]));
+    const map = new Map();
+    rangeRows.forEach((a) => {
+      const jc = clearedMap.get(a.historyId);
+      const clearTime = a.clearTime ?? (activeIds.has(a.historyId) ? null : jc?.clearTime ?? null);
+      // 폴링을 한 번 받은 뒤에는 발생 중 목록에 없는 알람은 해제된 것으로 본다(해제 시각은 다음 이력 조회에서 채워짐)
+      const isActive = activeIds.has(a.historyId) || (!clearTime && !polledOnce);
+      map.set(a.historyId, { ...a, clearTime, isActive });
     });
-    return top.sort((a, b) => b.cnt - a.cnt).slice(0, 4);
-  }, [messageCounts]);
+    active.forEach((a) => map.set(a.historyId, { ...a, clearTime: null, isActive: true }));
+    const list = [...map.values()].filter((a) => {
+      if (folderId && String(a.folderId) !== String(folderId)) return false;
+      if (msgFilter && a.alarmMsg !== msgFilter) return false;
+      if (status === 'active' && !a.isActive) return false;
+      if (status === 'cleared' && a.isActive) return false;
+      return true;
+    });
+    list.sort((a, b) => (Number(b.isActive) - Number(a.isActive)) || (toMs(b.occurTime) - toMs(a.occurTime)));
+    return list;
+  }, [active, rangeRows, justCleared, polledOnce, folderId, status, msgFilter]);
 
-  const totalTrendCount = useMemo(
-    () => severityTrend.reduce((s, r) => s + (r.total ?? 0), 0),
-    [severityTrend]
-  );
-
-  const avgResponseOverall = useMemo(() => {
-    const withData = responseTrend.filter((r) => r.avgMinutes != null && r.count > 0);
-    if (!withData.length) return null;
-    const totalMinutes = withData.reduce((s, r) => s + r.avgMinutes * r.count, 0);
-    const totalCount = withData.reduce((s, r) => s + r.count, 0);
-    return totalCount > 0 ? Math.round((totalMinutes / totalCount) * 10) / 10 : null;
-  }, [responseTrend]);
-
-  // 최근 알람 — 설비 필터 + N시간 이내. justCleared는 방금 해제되어 애니메이션으로 넘어온
-  // 알람을 history가 다음 30초 폴링에서 실제로 받아올 때까지 낙관적으로 미리 보여준다
-  // (historyId가 같으면 자연히 하나로 합쳐지므로 나중에 history가 갱신돼도 중복되지 않는다).
-  const recentAlarms = useMemo(() => {
-    const cutoff = Date.now() - recentHours * 3600000;
-    const merged = new Map();
-    history.forEach((a) => merged.set(a.historyId, a));
-    justCleared.forEach((a) => { if (!merged.has(a.historyId)) merged.set(a.historyId, a); });
-    return Array.from(merged.values())
-      .filter((a) => {
-        if (new Date(a.occurTime).getTime() < cutoff) return false;
-        if (recentFolderId && String(a.folderId) !== String(recentFolderId)) return false;
-        return true;
-      })
-      .sort((a, b) => new Date(b.occurTime).getTime() - new Date(a.occurTime).getTime());
-  }, [history, justCleared, recentHours, recentFolderId]);
+  const shown = rows.slice(0, SHOW_MAX);
+  const appliedFrom = condRef.current.from <= condRef.current.to ? condRef.current.from : condRef.current.to;
+  const appliedTo = condRef.current.from <= condRef.current.to ? condRef.current.to : condRef.current.from;
 
   // ── 설정 탭: 폴더/태그 CRUD ──
   const handleAddFolder = async () => {
@@ -334,331 +332,295 @@ export default function AlarmPage() {
     }
   };
 
-  const levelBadge = (level) => {
-    const cls = level >= 3 ? 'mes-badge-danger' : level === 2 ? 'mes-badge-warning' : 'mes-badge-success';
-    return `<span class="mes-badge ${cls}">Lv${level}</span>`;
+  // 표에서 바로 고치기(메시지 · 등급 · 사용) — 고친 칸만 바꿔 태그 한 줄을 그대로 저장한다(실패하면 원래 값으로 되돌림)
+  const saveTagField = async (tag, patch) => {
+    const next = { ...tag, ...patch };
+    if (Object.keys(patch).every((k) => String(tag[k] ?? '') === String(next[k] ?? ''))) return;
+    setTags((list) => list.map((t) => (t.tagId === tag.tagId ? next : t)));
+    setSavingId(tag.tagId);
+    try {
+      await updateTag(tag.tagId, {
+        folderId: next.folderId, tagName: next.tagName, address: next.address, plcId: next.plcId,
+        alarmMsg: next.alarmMsg ?? '', level: next.level ?? 1, enabled: next.enabled ?? 1,
+      });
+      const hm = new Date().toTimeString().slice(0, 5);
+      setTagNote(`${next.tagName} 저장됨 · ${hm}`);
+    } catch (e) {
+      setTags((list) => list.map((t) => (t.tagId === tag.tagId ? tag : t)));
+      showToast(e.response?.data?.message ?? '저장에 실패했습니다.', 'error');
+    } finally {
+      setSavingId(null);
+    }
   };
 
-  const levelColor = (level) => (level >= 3 ? 'var(--mes-danger)' : level === 2 ? 'var(--mes-warning)' : 'var(--mes-success)');
+  const plcName = useMemo(() => {
+    const m = new Map(plcs.map((p) => [p.plcId, p.label]));
+    return (id) => m.get(id) || id || '-';
+  }, [plcs]);
 
-  const tagColumns = useMemo(
-    () => [
-      { title: '태그명', field: 'tagName', minWidth: 160 },
-      { title: '주소', field: 'address', width: 90 },
-      { title: 'PLC', field: 'plcId', width: 140 },
-      { title: '메시지', field: 'alarmMsg', minWidth: 180 },
-      { title: '레벨', field: 'level', width: 70, hozAlign: 'center', formatter: (c) => levelBadge(c.getValue()) },
-      {
-        title: '사용', field: 'enabled', width: 70, hozAlign: 'center',
-        formatter: (c) => `<span class="mes-badge ${c.getValue() === 1 ? 'mes-badge-success' : 'mes-badge-danger'}">${c.getValue() === 1 ? 'ON' : 'OFF'}</span>`,
-      },
-      {
-        title: '관리', field: 'tagId', width: 110, hozAlign: 'center', headerSort: false,
-        formatter: () => '<div class="mes-row-actions"><button class="mes-btn mes-btn-ghost tbl-edit">수정</button><button class="mes-btn mes-btn-ghost tbl-delete">삭제</button></div>',
-        cellClick: (e, cell) => {
-          const btn = e.target.closest('button');
-          if (!btn) return;
-          const row = cell.getRow().getData();
-          if (btn.classList.contains('tbl-edit')) openEditTag(row);
-          if (btn.classList.contains('tbl-delete')) handleDeleteTag(row);
-        },
-      },
-    ],
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    []
-  );
+  const shownTags = useMemo(() => {
+    const q = tagQuery.trim().toLowerCase();
+    return tags.filter((t) => {
+      if (tagUse === 'on' && t.enabled !== 1) return false;
+      if (tagUse === 'off' && t.enabled === 1) return false;
+      if (!q) return true;
+      return [t.tagName, t.address, t.alarmMsg, t.plcId].some((v) => String(v ?? '').toLowerCase().includes(q));
+    });
+  }, [tags, tagQuery, tagUse]);
+  const tagOnCount = tags.filter((t) => t.enabled === 1).length;
+
+  const sinceText = polledAt ? new Date(polledAt).toTimeString().slice(0, 8) : '-';
 
   return (
-    <div className="mes-page mes-page-fill alarm-page">
-      <div className="mes-page-header">
-        <div className="mes-page-heading">
-          <div className="mes-page-icon alarm-page-icon">
-            <IconAlertTriangle size={20} />
-          </div>
-          <div>
-            <h2 className="mes-page-title">경보모니터링</h2>
-            <p className="mes-page-desc">실시간 알람 대시보드</p>
-          </div>
-        </div>
-        <div style={{ display: 'flex', gap: 6 }}> 
-          <button
-            className={tab === 'dashboard' ? 'mes-btn mes-btn-primary' : 'mes-btn mes-btn-secondary'}
-            onClick={() => setTab('dashboard')}
-          >
-            <IconLayoutDashboard size={15} /> 모니터링
-          </button>
-          <button
-            className={tab === 'settings' ? 'mes-btn mes-btn-primary' : 'mes-btn mes-btn-secondary'}
-            onClick={() => setTab('settings')}
-          >
-            <IconSettings size={15} /> 태그 설정
-          </button>
-        </div>
-      </div>
+    <div className="mes-page mes-page-fill alarm-page al-page">
+      {/* ── 위 한 줄: 제목 · 보기 전환 · 요약 · 수신 상태 ── */}
+      <header className="al-top">
+        <h2 className="mes-page-title">경보모니터링</h2>
+        <nav className="al-tabs" role="tablist" aria-label="보기 전환">
+          <button type="button" role="tab" aria-selected={tab === 'dashboard'} className={tab === 'dashboard' ? 'is-on' : ''} onClick={() => setTab('dashboard')}>모니터링</button>
+          <button type="button" role="tab" aria-selected={tab === 'settings'} className={tab === 'settings' ? 'is-on' : ''} onClick={() => setTab('settings')}>태그 설정</button>
+        </nav>
+        {tab === 'dashboard' && (
+          <>
+            <dl className="al-kpi">
+              <div><dt>발생 중</dt><dd>{kpi.activeCnt}<small>건</small></dd></div>
+              <div><dt>미인지</dt><dd>{kpi.unacked}<small>건</small></dd></div>
+              <div><dt>오늘 발생</dt><dd>{kpi.today}<small>건</small></dd></div>
+              <div><dt>오늘 해제</dt><dd>{kpi.clearedToday}<small>건</small></dd></div>
+            </dl>
+            <div className={`al-link${pollFail ? ' is-stale' : ''}`} title="2초마다 발생 중 알람을 조회합니다">
+              <span>{pollFail ? '수신 지연' : '실시간'}</span>
+              <strong>{sinceText}</strong>
+            </div>
+          </>
+        )}
+      </header>
 
       {tab === 'dashboard' ? (
         <>
-          <div className="mes-stat-grid">
-            <div className="mes-stat-card alarm-kpi-card accent-danger">
-              <div className="mes-stat-icon" style={{ background: 'var(--mes-danger-soft)', color: 'var(--mes-danger)' }}><IconAlertTriangle size={17} /></div>
-              <div><div className="mes-stat-value">{kpi.activeCnt}</div><div className="mes-stat-label">활성 알람</div></div>
+          {/* ── 조회 줄: 기간 · 설비 · 상태 ── */}
+          <div className="al-bar">
+            <div className="al-seg" role="group" aria-label="기간 빠른 선택">
+              {QUICK.map((q) => (
+                <button key={q.key} type="button" className={quick === q.key ? 'is-on' : ''} aria-pressed={quick === q.key} onClick={() => pickQuick(q)}>{q.label}</button>
+              ))}
             </div>
-            <div className="mes-stat-card alarm-kpi-card accent-accent">
-              <div className="mes-stat-icon" style={{ background: 'var(--mes-accent-soft)', color: 'var(--mes-accent-dark)' }}><IconAlertTriangle size={17} /></div>
-              <div><div className="mes-stat-value">{kpi.today}</div><div className="mes-stat-label">오늘 발생</div></div>
-            </div>
-            <div className="mes-stat-card alarm-kpi-card accent-warning">
-              <div className="mes-stat-icon" style={{ background: 'var(--mes-warning-soft)', color: 'var(--mes-warning)' }}><IconAlertTriangle size={17} /></div>
-              <div><div className="mes-stat-value">{kpi.unacked}</div><div className="mes-stat-label">미인지</div></div>
-            </div>
-            <div className="mes-stat-card alarm-kpi-card accent-success">
-              <div className="mes-stat-icon" style={{ background: 'var(--mes-success-soft)', color: 'var(--mes-success)' }}><IconAlertTriangle size={17} /></div>
-              <div><div className="mes-stat-value">{kpi.clearedToday}</div><div className="mes-stat-label">오늘 해제</div></div>
-            </div>
+            <input type="date" className="mes-field-inline al-date" value={from} max={to || undefined} onChange={(e) => { setFrom(e.target.value); setQuick('custom'); }} onKeyDown={(e) => { if (e.key === 'Enter') search(); }} aria-label="시작일" />
+            <span className="al-tilde" aria-hidden="true">~</span>
+            <input type="date" className="mes-field-inline al-date" value={to} min={from || undefined} onChange={(e) => { setTo(e.target.value); setQuick('custom'); }} onKeyDown={(e) => { if (e.key === 'Enter') search(); }} aria-label="종료일" />
+            <select className="mes-field-inline al-sel" value={folderId} onChange={(e) => setFolderId(e.target.value)} aria-label="설비">
+              <option value="">전체 설비</option>
+              {folders.map((f) => <option key={f.folderId} value={f.folderId}>{f.folderName}</option>)}
+            </select>
+            <select className="mes-field-inline al-sel" value={status} onChange={(e) => setStatus(e.target.value)} aria-label="상태">
+              <option value="all">전체 상태</option>
+              <option value="active">발생 중</option>
+              <option value="cleared">해제</option>
+            </select>
+            <button type="button" className="mes-btn mes-btn-secondary al-search" onClick={search} disabled={loading}>{loading ? '조회 중' : '조회'}</button>
+            {msgFilter && (
+              <span className="al-msg-filter" title={msgFilter}>
+                메시지 <b>{msgFilter}</b>
+                <button type="button" onClick={() => { setMsgFilter(''); if (params.get('msg')) { const p = new URLSearchParams(params); p.delete('msg'); setParams(p, { replace: true }); } }} aria-label="메시지 조건 지우기">지우기</button>
+              </span>
+            )}
+            <span className="al-count">
+              {rows.length > SHOW_MAX ? `최근 ${SHOW_MAX}건까지 표시 · 전체 ${rows.length}건` : `${rows.length}건`}
+            </span>
           </div>
 
-          <div className="alarm-top-row">
-            <div className="mes-card alarm-dash-card">
-              <div className="alarm-dash-card-title"><IconGauge size={14} /> 설비별 최다 발생 메시지 (최근 1개월)</div>
-              <div className="alarm-dash-card-body">
-                {topMsgByFolder.length === 0 && <div className="alarm-dash-empty">최근 1개월간 발생 이력이 없습니다.</div>}
-                {topMsgByFolder.map((r, i) => (
-                  <div className="alarm-msg-row" key={r.folderId}>
-                    <span className="alarm-msg-rank">{i + 1}</span>
-                    <div className="alarm-msg-body">
-                      <div className="alarm-msg-plc">{r.folderLabel}</div>
-                      <div className="alarm-msg-text" title={r.alarmMsg}>{r.alarmMsg}</div>
-                    </div>
-                    <span className="alarm-msg-count">{r.cnt}건</span>
-                  </div>
-                ))}
+          {/* ── 표 하나: 설비 | 등급 | 내용 | 주소 | 시작 | 종료 | 조치까지 걸린 시간 ── */}
+          <div className="al-sheet">
+            {/* 머리 줄도 스크롤 칸 안에(위에 붙박이) — 세로 스크롤 막대가 생겨도 머리와 칸 선이 어긋나지 않게 */}
+            <div className="al-rows" role="rowgroup">
+              <div className="al-thead al-grid" role="row">
+                <span role="columnheader">설비</span>
+                <span role="columnheader">등급</span>
+                <span role="columnheader">내용</span>
+                <span role="columnheader">주소</span>
+                <span role="columnheader">시작</span>
+                <span role="columnheader">종료</span>
+                <span role="columnheader" className="is-r">조치까지 걸린 시간</span>
               </div>
-            </div>
-
-            <div className="mes-card alarm-chart-card">
-              <div className="alarm-chart-header">
-                <div>
-                  <div className="alarm-chart-title"><IconChartAreaLine size={16} /> 시간별 알람 발생 추이</div>
-                  <div className="alarm-chart-subtitle">최근 24시간 · 심각도별 누적</div>
+              {shown.length === 0 && (
+                <div className="al-empty">
+                  {loading ? '불러오는 중…' : `${appliedFrom} ~ ${appliedTo} 조건에 맞는 알람이 없습니다.`}
                 </div>
-                <div className="alarm-chart-stat">
-                  <div className="alarm-chart-stat-value">{totalTrendCount}</div>
-                  <div className="alarm-chart-stat-label">총 발생 건수</div>
-                </div>
-              </div>
-              <ResponsiveContainer width="100%" height={150}>
-                <AreaChart data={severityTrend} margin={{ top: 6, right: 12, left: -14, bottom: 0 }}>
-                  <defs>
-                    <linearGradient id="sevGrad1" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor={SEV_COLORS[1]} stopOpacity={0.38} />
-                      <stop offset="95%" stopColor={SEV_COLORS[1]} stopOpacity={0.02} />
-                    </linearGradient>
-                    <linearGradient id="sevGrad2" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor={SEV_COLORS[2]} stopOpacity={0.42} />
-                      <stop offset="95%" stopColor={SEV_COLORS[2]} stopOpacity={0.02} />
-                    </linearGradient>
-                    <linearGradient id="sevGrad3" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor={SEV_COLORS[3]} stopOpacity={0.48} />
-                      <stop offset="95%" stopColor={SEV_COLORS[3]} stopOpacity={0.04} />
-                    </linearGradient>
-                  </defs>
-                  <CartesianGrid strokeDasharray="3 3" stroke="var(--mes-line)" vertical={false} />
-                  <XAxis dataKey="hour" tick={{ fontSize: 10 }} interval={2} axisLine={false} tickLine={false} />
-                  <YAxis allowDecimals={false} tick={{ fontSize: 10 }} axisLine={false} tickLine={false} />
-                  <RTooltip contentStyle={{ fontSize: 12, borderRadius: 8 }} />
-                  <Area type="monotone" dataKey="level1" stackId="sev" name="Lv1" stroke={SEV_COLORS[1]} fill="url(#sevGrad1)" strokeWidth={2} />
-                  <Area type="monotone" dataKey="level2" stackId="sev" name="Lv2" stroke={SEV_COLORS[2]} fill="url(#sevGrad2)" strokeWidth={2} />
-                  <Area type="monotone" dataKey="level3" stackId="sev" name="Lv3" stroke={SEV_COLORS[3]} fill="url(#sevGrad3)" strokeWidth={2} />
-                </AreaChart>
-              </ResponsiveContainer>
-            </div>
-
-            <div className="mes-card alarm-chart-card">
-              <div className="alarm-chart-header">
-                <div>
-                  <div className="alarm-chart-title"><IconStopwatch size={16} /> 알람 응답 시간 추이</div>
-                  <div className="alarm-chart-subtitle">최근 24시간 · 발생~해제 평균</div>
-                </div>
-                <div className="alarm-chart-stat">
-                  <div className="alarm-chart-stat-value">{avgResponseOverall != null ? avgResponseOverall : '—'}<span className="alarm-chart-stat-unit">분</span></div>
-                  <div className="alarm-chart-stat-label">평균 응답 시간</div>
-                </div>
-              </div>
-              <ResponsiveContainer width="100%" height={160}>
-                <BarChart data={responseTrend} margin={{ top: 20, right: 12, left: -14, bottom: 0 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="var(--mes-line)" vertical={false} />
-                  <XAxis dataKey="hour" tick={{ fontSize: 10 }} interval={2} axisLine={false} tickLine={false} />
-                  <YAxis allowDecimals={false} tick={{ fontSize: 10 }} axisLine={false} tickLine={false} />
-                  <RTooltip
-                    cursor={{ fill: 'var(--mes-accent-soft)' }}
-                    contentStyle={{ fontSize: 12, borderRadius: 8 }}
-                    formatter={(v, _name, item) => (v == null ? ['데이터 없음', '응답시간'] : [`${v}분 (${item.payload.count}건)`, '평균 응답'])}
-                  />
-                  <Bar dataKey="avgMinutes" fill="#805AD5" radius={[4, 4, 0, 0]} maxBarSize={26}>
-                    <LabelList dataKey="avgMinutes" position="top" formatter={(v) => (v == null ? '' : `${v}`)} style={{ fontSize: 10, fill: 'var(--mes-text-sub)' }} />
-                  </Bar>
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
-          </div>
-
-          <div className="alarm-bottom-row">
-            <div className="mes-card alarm-recent-card alarm-bottom-panel">
-              <div className="alarm-recent-header">
-                <div className="alarm-dash-card-title" style={{ marginBottom: 0 }}>최근 알람 ({recentAlarms.length}건)</div>
-                <div className="alarm-recent-controls">
-                  <select className="mes-field-inline" value={recentFolderId} onChange={(e) => setRecentFolderId(e.target.value)}>
-                    <option value="">전체 설비</option>
-                    {folders.map((f) => <option key={f.folderId} value={f.folderId}>{f.folderName}</option>)}
-                  </select>
-                  <div className="alarm-recent-seg-group">
-                    {RECENT_HOURS_OPTIONS.map((h) => (
-                      <button
-                        key={h}
-                        className={`alarm-recent-seg${recentHours === h ? ' active' : ''}`}
-                        onClick={() => setRecentHours(h)}
-                      >
-                        {h}시간
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              </div>
-              <div className="alarm-feed-compact">
-                {recentAlarms.length === 0 && <div className="alarm-dash-empty">해당 조건의 알람이 없습니다.</div>}
-                {recentAlarms.map((a) => (
+              )}
+              {shown.map((a) => {
+                const lv = levelOf(a.level);
+                const took = a.isActive ? `${dur(now - toMs(a.occurTime))} 경과` : a.clearTime ? dur(toMs(a.clearTime) - toMs(a.occurTime)) : '';
+                return (
                   <div
-                    className={`alarm-feed-card${!a.clearTime ? ' alarm-feed-card-active' : ''}${freshIds.has(a.historyId) ? ' alarm-feed-card-fresh' : ''}`}
                     key={a.historyId}
-                    style={{ borderLeftColor: levelColor(a.level) }}
+                    role="row"
+                    className={`al-row al-grid${a.isActive ? ' is-active' : ''}${newIds.has(a.historyId) ? ' is-new' : ''}`}
+                    title={`${a.folderName} · ${LEVEL_NAME[lv]} · ${a.tagName}\n${a.alarmMsg}\n시작 ${fmtDt(a.occurTime)}${a.clearTime ? `\n종료 ${fmtDt(a.clearTime)}` : '\n발생 중'}`}
                   >
-                    <span className="alarm-feed-folder">{a.folderName}</span>
-                    <span className="alarm-feed-time">
-                      {fmtDt(a.occurTime)}{a.clearTime ? ` ~ ${String(a.clearTime).slice(11, 19)}` : ''}
-                    </span>
-                    <span className="alarm-feed-msg" title={a.alarmMsg}>{a.alarmMsg}</span>
-                    {!a.clearTime && <span className="alarm-feed-active-dot" title="활성" />}
+                    <span className="al-eq">{a.folderName}</span>
+                    <span className={`al-lv is-lv${lv}`}>{LEVEL_NAME[lv]}</span>
+                    <span className="al-msg-text">{a.alarmMsg}</span>
+                    <span className="al-addr" title={a.tagName}>{a.address || a.tagName || '-'}</span>
+                    <span className="al-time">{ymdhm(a.occurTime)}</span>
+                    <span className={`al-time${a.isActive ? ' is-open' : ''}`}>{a.isActive ? '발생 중' : a.clearTime ? ymdhm(a.clearTime) : '-'}</span>
+                    <span className={`al-took${a.isActive ? ' is-open' : ''}`}>{took}</span>
                   </div>
-                ))}
-              </div>
-            </div>
-
-            <div className="mes-card alarm-bottom-panel">
-              <div className="alarm-recent-header">
-                <div className="alarm-dash-card-title" style={{ marginBottom: 0 }}>
-                  <IconBellRinging size={14} /> 현재 발생 중인 알람 ({displayActive.length})
-                  <span className="alarm-live-indicator"><span className="alarm-live-dot" />LIVE</span>
-                </div>
-              </div>
-              <div className="alarm-dash-card-body">
-                {displayActive.length === 0 && <div className="alarm-dash-empty">현재 활성 알람이 없습니다.</div>}
-                {displayActive.map((a) => (
-                  <div
-                    className={`alarm-live-row${exitingIds.has(a.historyId) ? ' alarm-live-row-exiting' : ''}${newIds.has(a.historyId) ? ' alarm-live-row-entering' : ''}`}
-                    key={a.historyId}
-                    style={{ borderLeftColor: levelColor(a.level) }}
-                  >
-                    <div className="alarm-live-body">
-                      <div className="alarm-live-name">
-                        {a.folderName} <span className="alarm-live-detail">· {a.tagName} · {a.alarmMsg}</span>
-                      </div>
-                    </div>
-                    <span className="alarm-live-time">{timeAgo(a.occurTime)}</span>
-                  </div>
-                ))}
-              </div>
+                );
+              })}
             </div>
           </div>
         </>
       ) : (
-        <div style={{ display: 'grid', gridTemplateColumns: '220px 1fr', gap: 16, flex: 1, minHeight: 0 }}>
-          <div className="mes-card">
-            <div className="mes-toolbar" style={{ marginBottom: 8 }}>
-              <span className="mes-page-desc" style={{ fontWeight: 600 }}>폴더</span>
-              <button className="mes-btn mes-btn-ghost" onClick={handleAddFolder}>
-                <IconFolderPlus size={15} />
-              </button>
-            </div>
-            <div>
+        <div className="al-settings">
+          <section className="al-pane al-folders" aria-label="폴더">
+            <header className="al-pane-head">
+              <h3>폴더</h3>
+              <button type="button" className="al-text-btn" onClick={handleAddFolder}>폴더 추가</button>
+            </header>
+            <ul className="al-folder-list">
               {folders.map((f) => (
-                <div
-                  key={f.folderId}
-                  onClick={() => setSelectedFolder(f.folderId)}
-                  style={{
-                    padding: '8px 10px', borderRadius: 7, cursor: 'pointer', fontSize: 13,
-                    background: selectedFolder === f.folderId ? 'var(--mes-accent-soft)' : 'transparent',
-                    color: selectedFolder === f.folderId ? 'var(--mes-accent-dark)' : 'var(--mes-text)',
-                    fontWeight: selectedFolder === f.folderId ? 600 : 400,
-                    display: 'flex', justifyContent: 'space-between', alignItems: 'center',
-                  }}
-                >
-                  <span>{f.folderName}</span>
-                  <span
-                    style={{ fontSize: 11, color: 'var(--mes-text-faint)' }}
-                    onClick={(e) => { e.stopPropagation(); handleDeleteFolder(f.folderId, f.folderName); }}
-                  >
-                    ✕
-                  </span>
-                </div>
+                <li key={f.folderId} className={selectedFolder === f.folderId ? 'is-on' : ''}>
+                  <button type="button" className="al-folder-name" onClick={() => setSelectedFolder(f.folderId)}>{f.folderName}</button>
+                  <button type="button" className="al-folder-del" onClick={() => handleDeleteFolder(f.folderId, f.folderName)} aria-label={`${f.folderName} 폴더 삭제`}>삭제</button>
+                </li>
               ))}
-            </div>
-          </div>
+            </ul>
+          </section>
 
-          <div className="mes-card">
-            <div className="mes-toolbar">
-              <span className="mes-page-desc" style={{ fontWeight: 600 }}>
-                태그 {selectedFolder ? `(${folders.find((f) => f.folderId === selectedFolder)?.folderName ?? ''})` : ''}
-              </span>
-              <button className="mes-btn mes-btn-primary" onClick={openCreateTag}>
-                <IconPlus size={15} /> 태그 등록
-              </button>
+          <section className="al-pane al-tags" aria-label="태그">
+            <header className="al-pane-head">
+              <h3>태그 {selectedFolder ? <span>{folders.find((f) => f.folderId === selectedFolder)?.folderName ?? ''}</span> : null}</h3>
+              <span className="al-tag-count">{tags.length}개 · 사용 {tagOnCount}</span>
+              <button type="button" className="mes-btn mes-btn-primary" onClick={openCreateTag}>태그 등록</button>
+            </header>
+            <div className="al-tag-bar">
+              <input className="mes-field-inline al-tag-find" placeholder="태그명 · 주소 · 메시지 찾기" value={tagQuery} onChange={(e) => setTagQuery(e.target.value)} aria-label="태그 찾기" />
+              <div className="al-tag-use" role="group" aria-label="사용 여부">
+                {[['all', '전체'], ['on', '사용'], ['off', '중지']].map(([k, label]) => (
+                  <button key={k} type="button" className={tagUse === k ? 'is-on' : ''} aria-pressed={tagUse === k} onClick={() => setTagUse(k)}>{label}</button>
+                ))}
+              </div>
+              {tagNote && <span className="al-tag-note">{tagNote}</span>}
             </div>
-            <DataTable data={tags} columns={tagColumns} height="420px" />
-          </div>
+            <div className="al-tags-table">
+              <table className="mes-plain-table al-tag-table">
+                <colgroup>
+                  <col style={{ width: '15%' }} />
+                  <col style={{ width: '9%' }} />
+                  <col style={{ width: '14%' }} />
+                  <col />
+                  <col style={{ width: '10%' }} />
+                  <col style={{ width: '8%' }} />
+                  <col style={{ width: '112px' }} />
+                </colgroup>
+                <thead>
+                  <tr>
+                    <th>태그명</th>
+                    <th>주소</th>
+                    <th>PLC</th>
+                    <th title="칸을 눌러 바로 고칩니다(Enter 저장 · Esc 취소)">알람 메시지</th>
+                    <th title="바로 바꿀 수 있습니다">등급</th>
+                    <th title="눌러서 사용 · 중지">사용</th>
+                    <th>관리</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {shownTags.length === 0 && (
+                    <tr><td colSpan={7} className="al-tag-empty">{tags.length ? '찾는 태그가 없습니다.' : '이 폴더에 태그가 없습니다.'}</td></tr>
+                  )}
+                  {shownTags.map((t) => (
+                    <tr key={t.tagId} className={`${t.enabled === 1 ? '' : 'is-off'}${savingId === t.tagId ? ' is-saving' : ''}`} onDoubleClick={() => openEditTag(t)} title="두 번 누르면 이름 · 주소 · PLC까지 수정">
+                      <td>{t.tagName}</td>
+                      <td className="is-c">{t.address}</td>
+                      <td title={t.plcId}>{plcName(t.plcId)}</td>
+                      <td className="al-tag-edit">
+                        <input
+                          key={`${t.tagId}-${t.alarmMsg ?? ''}`}
+                          defaultValue={t.alarmMsg ?? ''}
+                          aria-label={`${t.tagName} 알람 메시지`}
+                          onDoubleClick={(e) => e.stopPropagation()}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') e.currentTarget.blur();
+                            if (e.key === 'Escape') { e.currentTarget.value = t.alarmMsg ?? ''; e.currentTarget.blur(); }
+                          }}
+                          onBlur={(e) => saveTagField(t, { alarmMsg: e.currentTarget.value.trim() })}
+                        />
+                      </td>
+                      <td className="al-tag-edit is-c">
+                        <select value={levelOf(t.level)} aria-label={`${t.tagName} 등급`} onDoubleClick={(e) => e.stopPropagation()} onChange={(e) => saveTagField(t, { level: Number(e.target.value) })}>
+                          <option value={1}>경고</option>
+                          <option value={2}>주의</option>
+                          <option value={3}>위험</option>
+                        </select>
+                      </td>
+                      <td className="is-c">
+                        <button type="button" className={`al-use-toggle${t.enabled === 1 ? ' is-on' : ''}`} onDoubleClick={(e) => e.stopPropagation()} onClick={() => saveTagField(t, { enabled: t.enabled === 1 ? 0 : 1 })} aria-pressed={t.enabled === 1} title={t.enabled === 1 ? '누르면 중지' : '누르면 사용'}>
+                          {t.enabled === 1 ? '사용' : '중지'}
+                        </button>
+                      </td>
+                      <td className="is-c">
+                        <span className="al-tag-act">
+                          <button type="button" onClick={() => openEditTag(t)}>수정</button>
+                          <button type="button" onClick={() => handleDeleteTag(t)}>삭제</button>
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
         </div>
       )}
 
       {modalOpen && (
-        <Modal title={editing ? '태그 수정' : '태그 등록'} onClose={() => setModalOpen(false)}>
-          <form onSubmit={handleSubmitTag}>
-            <div className="mes-form-grid">
-              <div className="mes-field">
-                <label>태그 이름 *</label>
-                <input value={form.tagName} onChange={(e) => setForm({ ...form, tagName: e.target.value })} />
-              </div>
-              <div className="mes-field">
-                <label>PLC 주소 *</label>
-                <input value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} placeholder="예) M7000" />
-              </div>
-              <div className="mes-field">
-                <label>PLC *</label>
-                <select value={form.plcId} onChange={(e) => setForm({ ...form, plcId: e.target.value })}>
-                  <option value="">선택</option>
-                  {plcs.map((p) => (
-                    <option key={p.plcId} value={p.plcId}>{p.label} ({p.plcId})</option>
-                  ))}
-                </select>
-              </div>
-              <div className="mes-field">
-                <label>레벨</label>
-                <select value={form.level} onChange={(e) => setForm({ ...form, level: Number(e.target.value) })}>
-                  <option value={1}>1 (경고)</option>
-                  <option value={2}>2 (주의)</option>
-                  <option value={3}>3 (위험)</option>
-                </select>
-              </div>
-              <div className="mes-field mes-field-full">
-                <label>알람 메시지</label>
-                <input value={form.alarmMsg} onChange={(e) => setForm({ ...form, alarmMsg: e.target.value })} />
-              </div>
-              <div className="mes-field">
-                <label>사용 여부</label>
-                <select value={form.enabled} onChange={(e) => setForm({ ...form, enabled: Number(e.target.value) })}>
-                  <option value={1}>사용</option>
-                  <option value={0}>중지</option>
-                </select>
-              </div>
-            </div>
+        <Modal title={editing ? '태그 수정' : '태그 등록'} onClose={() => setModalOpen(false)} large>
+          <form onSubmit={handleSubmitTag} className="fs-form">
+            <table className="fs-sheet">
+              <colgroup><col className="fs-th" /><col /><col className="fs-th" /><col /></colgroup>
+              <tbody>
+                <tr>
+                  <th><label htmlFor="al-tag-name">태그 이름<em>*</em></label></th>
+                  <td><input id="al-tag-name" value={form.tagName} onChange={(e) => setForm({ ...form, tagName: e.target.value })} /></td>
+                  <th><label htmlFor="al-tag-addr">PLC 주소<em>*</em></label></th>
+                  <td><input id="al-tag-addr" value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} placeholder="예) M7000" /></td>
+                </tr>
+                <tr>
+                  <th><label htmlFor="al-tag-plc">PLC<em>*</em></label></th>
+                  <td>
+                    <select id="al-tag-plc" value={form.plcId} onChange={(e) => setForm({ ...form, plcId: e.target.value })}>
+                      <option value="">선택</option>
+                      {plcs.map((p) => (
+                        <option key={p.plcId} value={p.plcId}>{p.label} ({p.plcId})</option>
+                      ))}
+                    </select>
+                  </td>
+                  <th><label htmlFor="al-tag-level">레벨</label></th>
+                  <td>
+                    <select id="al-tag-level" value={form.level} onChange={(e) => setForm({ ...form, level: Number(e.target.value) })}>
+                      <option value={1}>1 (경고)</option>
+                      <option value={2}>2 (주의)</option>
+                      <option value={3}>3 (위험)</option>
+                    </select>
+                  </td>
+                </tr>
+                <tr>
+                  <th><label htmlFor="al-tag-msg">알람 메시지</label></th>
+                  <td colSpan={3}><input id="al-tag-msg" value={form.alarmMsg} onChange={(e) => setForm({ ...form, alarmMsg: e.target.value })} /></td>
+                </tr>
+                <tr>
+                  <th><label htmlFor="al-tag-use">사용 여부</label></th>
+                  <td>
+                    <select id="al-tag-use" value={form.enabled} onChange={(e) => setForm({ ...form, enabled: Number(e.target.value) })}>
+                      <option value={1}>사용</option>
+                      <option value={0}>중지</option>
+                    </select>
+                  </td>
+                  <th />
+                  <td />
+                </tr>
+              </tbody>
+            </table>
             {formError && <div className="mes-error" style={{ marginTop: 4 }}>{formError}</div>}
             <div className="mes-modal-footer">
               <button type="button" className="mes-btn mes-btn-secondary" onClick={() => setModalOpen(false)}>취소</button>

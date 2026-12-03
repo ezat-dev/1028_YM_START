@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as XLSX from 'xlsx';
-import { IconDroplet, IconPlus, IconFileSpreadsheet, IconUpload, IconX, IconDownload } from '@tabler/icons-react';
+import { IconPlus, IconFileSpreadsheet, IconUpload, IconX, IconDownload } from '@tabler/icons-react';
 import SimpleTable from '../../components/ui/SimpleTable';
 import Modal from '../../components/ui/Modal';
 import Toast from '../../components/ui/Toast';
@@ -9,6 +9,7 @@ import { usePermission } from '../../hooks/usePermission';
 import {
   getList, getMchNames, createDoc, updateDoc, deleteDoc, previewFileUrl, downloadFileUrl,
 } from '../../api/condition/oilAnalysisApi';
+import '../../styles/formSheet.css';
 import './OilAnalysisPage.css';
 
 const SLOT_LABELS = ['① 분석보고서', '② 냉각시험 그래프', '③ 기타파일1', '④ 기타파일2'];
@@ -263,12 +264,8 @@ export default function OilAnalysisPage() {
       <div className="oil-header-card">
         <div className="oil-header-top">
           <div className="mes-page-heading">
-            <div className="mes-page-icon oil-page-icon">
-              <IconDroplet size={20} />
-            </div>
             <div>
               <h2 className="mes-page-title">열처리유성상분석</h2>
-              <p className="mes-page-desc">열처리유(냉각유) 성상분석 보고서·그래프 파일을 기간별로 등록·조회합니다.</p>
             </div>
           </div>
           <button
@@ -316,21 +313,22 @@ export default function OilAnalysisPage() {
 
       {formOpen && (
         <Modal title={editing ? '성상분석 기록 수정' : '성상분석 기록 등록'} onClose={() => setFormOpen(false)} large>
-          <form onSubmit={handleSubmit}>
-            <div className="mes-form-grid">
-              <div className="mes-field">
-                <label>채취일 *</label>
-                <input type="date" value={form.crDate} onChange={(e) => setForm({ ...form, crDate: e.target.value })} />
-              </div>
-              <div className="mes-field">
-                <label>설비명 *</label>
-                <input value={form.mchName} onChange={(e) => setForm({ ...form, mchName: e.target.value })} placeholder="예) 열처리 연속로" />
-              </div>
-              <div className="mes-field mes-field-full">
-                <label>비고</label>
-                <textarea rows={2} value={form.memo} onChange={(e) => setForm({ ...form, memo: e.target.value })} />
-              </div>
-            </div>
+          <form onSubmit={handleSubmit} className="fs-form">
+            <table className="fs-sheet">
+              <colgroup><col className="fs-th" /><col /><col className="fs-th" /><col /></colgroup>
+              <tbody>
+                <tr>
+                  <th><label htmlFor="oil-date">채취일<em>*</em></label></th>
+                  <td><input id="oil-date" type="date" value={form.crDate} onChange={(e) => setForm({ ...form, crDate: e.target.value })} /></td>
+                  <th><label htmlFor="oil-mch">설비명<em>*</em></label></th>
+                  <td><input id="oil-mch" value={form.mchName} onChange={(e) => setForm({ ...form, mchName: e.target.value })} placeholder="예) 열처리 연속로" /></td>
+                </tr>
+                <tr>
+                  <th><label htmlFor="oil-memo">비고</label></th>
+                  <td colSpan={3}><textarea id="oil-memo" rows={2} value={form.memo} onChange={(e) => setForm({ ...form, memo: e.target.value })} /></td>
+                </tr>
+              </tbody>
+            </table>
 
             <div className="oil-slot-grid">
               {SLOT_LABELS.map((label, i) => (

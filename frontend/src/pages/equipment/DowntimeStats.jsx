@@ -1,9 +1,6 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import Highcharts from 'highcharts/esm/highcharts';
 import HighchartsReact from 'highcharts-react-official';
-import {
-  IconClockPause, IconHourglass, IconTool, IconPlayerPlay, IconAlertTriangle, IconPercentage,
-} from '@tabler/icons-react';
 import Modal from '../../components/ui/Modal';
 
 /*
@@ -11,11 +8,12 @@ import Modal from '../../components/ui/Modal';
  * 시간 합계는 조회 기간 안에 들어간 부분만 센다(기간 앞뒤로 걸친 비가동은 잘라서, 진행 중은 지금까지).
  */
 
+// 흑백 계열 — 색 대신 진하기로 구분(고장정지가 가장 진하게 먼저 눈에 띈다), 이름은 범례 · 표 머리 글자로
 const TYPES = [
-  { value: '계획정지', color: '#ebbd68' },
-  { value: '고장정지', color: '#e57373' },
-  { value: '대기', color: '#b9c1cd' },
-  { value: '기타', color: '#a99bd9' },
+  { value: '계획정지', color: '#6b7580' },
+  { value: '고장정지', color: '#343b45' },
+  { value: '대기', color: '#d3d9df' },
+  { value: '기타', color: '#a3acb6' },
 ];
 const TYPE_COLOR = Object.fromEntries(TYPES.map((t) => [t.value, t.color]));
 const MIN = 60000;
@@ -141,25 +139,48 @@ const BASE = {
   tooltip: {
     useHTML: true,
     backgroundColor: 'rgba(255, 255, 255, 0.98)',
-    borderColor: '#e1e4e8',
-    borderRadius: 10,
-    shadow: { color: 'rgba(16, 24, 40, 0.12)', offsetX: 0, offsetY: 6, width: 14 },
+    borderColor: '#c7cdd4',
+    borderRadius: 2,
+    shadow: false,
     padding: 10,
     style: { fontSize: '12px' },
   },
-  xAxis: { lineColor: '#e1e4e8', tickLength: 0, labels: { style: { fontSize: '11px', color: '#7d858f' } } },
-  yAxis: { title: { text: null }, gridLineColor: '#eef0f3', gridLineDashStyle: 'Dash', labels: { style: { fontSize: '10.5px', color: '#9aa3ad' } } },
-  plotOptions: { series: { animation: false, borderWidth: 0, borderRadius: 3 } },
+  xAxis: { lineColor: '#c7cdd4', tickLength: 0, labels: { style: { fontSize: '11px', color: '#7d8793' } } },
+  yAxis: { title: { text: null }, gridLineColor: '#eef0f3', labels: { style: { fontSize: '10.5px', color: '#7d8793' } } },
+  plotOptions: { series: { animation: false, borderWidth: 1, borderColor: '#fff', borderRadius: 0 } },
 };
 
 function stackTip() {
   const rows = this.points.filter((p) => p.y > 0).map((p) => (
-    `<div style="display:flex;align-items:center;gap:7px;line-height:20px"><span style="width:8px;height:8px;border-radius:2px;background:${p.color}"></span>`
-    + `<span style="color:#57606a">${p.series.name}</span><b style="margin-left:auto;padding-left:16px;color:#1b1f24">${fmtDur(p.y * 60)}</b></div>`
+    `<div style="display:flex;align-items:center;gap:7px;line-height:20px"><span style="width:8px;height:8px;background:${p.color};box-shadow:inset 0 0 0 1px rgba(0,0,0,.12)"></span>`
+    + `<span style="color:#57606a">${p.series.name}</span><b style="margin-left:auto;padding-left:16px;font-weight:500;color:#1b1f24">${fmtDur(p.y * 60)}</b></div>`
   )).join('');
   const sum = this.points.reduce((a, p) => a + p.y, 0);
-  return `<div style="min-width:150px"><div style="font-weight:700;color:#1b1f24;margin-bottom:4px">${this.x}</div>${rows || '<span style="color:#9aa3ad">비가동 없음</span>'}`
-    + `<div style="margin-top:5px;padding-top:5px;border-top:1px solid #eef0f3;display:flex;justify-content:space-between;color:#57606a"><span>합계</span><b style="color:#1b1f24">${fmtDur(sum * 60)}</b></div></div>`;
+  return `<div style="min-width:150px"><div style="font-weight:600;color:#1b1f24;margin-bottom:4px">${this.x}</div>${rows || '<span style="color:#9aa3ad">비가동 없음</span>'}`
+    + `<div style="margin-top:5px;padding-top:5px;border-top:1px solid #eef0f3;display:flex;justify-content:space-between;color:#57606a"><span>합계</span><b style="font-weight:600;color:#1b1f24">${fmtDur(sum * 60)}</b></div></div>`;
+}
+
+/**
+ * 칸에 맞춰 그리는 차트 — 팝업이 열리는 순간엔 칸 높이를 못 읽어 Highcharts가 기본 400px로 그려
+ * 아래가 잘렸다(전력량 화면과 같은 문제). 칸 크기가 정해지거나 바뀔 때마다 높이를 직접 맞춘다.
+ */
+function FitChart({ options }) {
+  const boxRef = useRef(null);
+  const chartRef = useRef(null);
+  useEffect(() => {
+    const el = boxRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return undefined;
+    const fit = () => { const c = chartRef.current?.chart; const h = el.clientHeight; if (c && h > 0 && Math.round(c.chartHeight) !== Math.round(h)) c.setSize(null, h, false); };
+    const ro = new ResizeObserver(fit);
+    ro.observe(el);
+    fit();
+    return () => ro.disconnect();
+  }, []);
+  return (
+    <div className="dts-chart" ref={boxRef}>
+      <HighchartsReact highcharts={Highcharts} options={options} ref={chartRef} containerProps={{ style: { height: '100%' } }} />
+    </div>
+  );
 }
 
 export default function DowntimeStats({ rows, equipments, query, onClose }) {
@@ -173,8 +194,8 @@ export default function DowntimeStats({ rows, equipments, query, onClose }) {
   const equipChart = useMemo(() => ({
     ...BASE,
     chart: { ...BASE.chart, type: 'bar' },
-    xAxis: { ...BASE.xAxis, categories: st.equipCodes, labels: { style: { fontSize: '12px', fontWeight: '700', color: '#1b1f24' } } },
-    yAxis: { ...BASE.yAxis, labels: { ...BASE.yAxis.labels, format: '{value}h' }, stackLabels: { enabled: true, formatter() { return this.total > 0 ? `${this.total.toFixed(1)}h` : ''; }, style: { fontSize: '11px', fontWeight: '700', color: '#57606a', textOutline: 'none' } } },
+    xAxis: { ...BASE.xAxis, categories: st.equipCodes, labels: { style: { fontSize: '12px', fontWeight: '500', color: '#1d2733' } } },
+    yAxis: { ...BASE.yAxis, labels: { ...BASE.yAxis.labels, format: '{value}h' }, stackLabels: { enabled: true, formatter() { return this.total > 0 ? `${this.total.toFixed(1)}h` : ''; }, style: { fontSize: '11px', fontWeight: '500', color: '#4d5966', textOutline: 'none' } } },
     tooltip: { ...BASE.tooltip, shared: true, formatter: stackTip },
     plotOptions: { ...BASE.plotOptions, bar: { stacking: 'normal', pointPadding: 0.12, groupPadding: 0.12, maxPointWidth: 22 } },
     series: TYPES.map((t) => ({ name: t.value, color: t.color, data: st.equipCodes.map((c) => hrs(st.byEquip[c]?.[t.value] ?? 0)) })),
@@ -193,13 +214,13 @@ export default function DowntimeStats({ rows, equipments, query, onClose }) {
   const reasonChart = useMemo(() => ({
     ...BASE,
     chart: { ...BASE.chart, type: 'bar', spacing: [8, 90, 4, 0] },
-    xAxis: { ...BASE.xAxis, categories: st.reasons.map((r) => r.name), labels: { style: { fontSize: '12px', fontWeight: '600', color: '#1b1f24' } } },
+    xAxis: { ...BASE.xAxis, categories: st.reasons.map((r) => r.name), labels: { style: { fontSize: '12px', fontWeight: '400', color: '#1d2733' } } },
     yAxis: { ...BASE.yAxis, visible: false },
     tooltip: {
       ...BASE.tooltip,
       formatter() {
         const r = st.reasons[this.point.index];
-        return `<b style="color:#1b1f24">${r.name}</b> <span style="color:#7d858f">${r.type}</span><br/>${fmtDur(r.min)} · ${r.count}건 · 건당 ${fmtDur(r.min / r.count)}`;
+        return `<b style="font-weight:600;color:#1b1f24">${r.name}</b> <span style="color:#7d858f">${r.type}</span><br/>${fmtDur(r.min)} · ${r.count}건 · 건당 ${fmtDur(r.min / r.count)}`;
       },
     },
     plotOptions: {
@@ -208,7 +229,7 @@ export default function DowntimeStats({ rows, equipments, query, onClose }) {
         pointPadding: 0.14, groupPadding: 0.06, maxPointWidth: 18,
         dataLabels: {
           enabled: true, crop: false, overflow: 'allow', useHTML: true,
-          formatter() { const r = st.reasons[this.point.index]; return `<span style="font-size:11.5px;font-weight:700;color:#1b1f24">${fmtDur(r.min)}</span> <span style="font-size:11px;color:#8a929c">· ${r.count}건</span>`; },
+          formatter() { const r = st.reasons[this.point.index]; return `<span style="font-size:11.5px;font-weight:500;color:#1b1f24">${fmtDur(r.min)}</span> <span style="font-size:11px;color:#8a929c">· ${r.count}건</span>`; },
         },
       },
     },
@@ -222,10 +243,10 @@ export default function DowntimeStats({ rows, equipments, query, onClose }) {
       chart: { ...BASE.chart, type: 'column' },
       xAxis: { ...BASE.xAxis, categories: st.byHour.map((_, h) => `${h}`), labels: { ...BASE.xAxis.labels, step: 3, format: '{value}시' } },
       yAxis: { ...BASE.yAxis, allowDecimals: false },
-      tooltip: { ...BASE.tooltip, formatter() { return `<b style="color:#1b1f24">${this.x}시대</b> 발생 ${this.y}건`; } },
+      tooltip: { ...BASE.tooltip, formatter() { return `<b style="font-weight:600;color:#1b1f24">${this.x}시대</b> 발생 ${this.y}건`; } },
       plotOptions: { ...BASE.plotOptions, column: { pointPadding: 0.06, groupPadding: 0.04 } },
-      // 많이 발생한 시간대일수록 진하게
-      series: [{ name: '발생', data: st.byHour.map((v) => ({ y: v, color: `rgba(95, 128, 198, ${0.25 + (v / max) * 0.75})` })) }],
+      // 한 가지 색 — 많고 적음은 막대 높이로만 읽는다
+      series: [{ name: '발생', color: '#b9c1ca', data: st.byHour.map((v) => ({ y: v, color: v === max && v > 0 ? '#343b45' : '#b9c1ca' })) }],
     };
   }, [st]);
 
@@ -234,10 +255,9 @@ export default function DowntimeStats({ rows, equipments, query, onClose }) {
   return (
     <Modal title="비가동 통계" onClose={onClose} xl className="dtm-stats-modal">
       <div className="dts">
-        <div className="dts-cond">
+        <div className="dts-cond" title="수동 등록 비가동 기준 · 기간 밖으로 걸친 시간은 잘라서 계산">
           <span>{query.from} ~ {query.to}</span>
           {filters.length > 0 && <span>· {filters.join(' · ')}</span>}
-          <em>수동 등록 비가동 기준 · 기간 밖으로 걸친 시간은 잘라서 계산</em>
         </div>
 
         {st.count === 0 ? (
@@ -246,32 +266,32 @@ export default function DowntimeStats({ rows, equipments, query, onClose }) {
           <>
             <div className="dts-kpis">
               <div className="dts-kpi is-main">
-                <span><IconClockPause size={14} />총 비가동 시간</span>
+                <span>총 비가동 시간</span>
                 <b>{fmtDur(st.total)}</b>
                 <small>{st.count}건</small>
               </div>
               <div className="dts-kpi">
-                <span><IconPercentage size={14} />비가동률</span>
+                <span>비가동률</span>
                 <b>{(st.lossRate * 100).toFixed(1)}<i>%</i></b>
                 <small>설비 {st.equipCodes.length}대 가능 시간 대비</small>
               </div>
               <div className="dts-kpi">
-                <span><IconHourglass size={14} />건당 평균</span>
+                <span>건당 평균</span>
                 <b>{fmtDur(st.avg)}</b>
                 <small>비가동 1건 평균 시간</small>
               </div>
               <div className="dts-kpi is-fail">
-                <span><IconTool size={14} />고장정지</span>
+                <span>고장정지</span>
                 <b>{st.failCount}<i>건</i></b>
                 <small>평균 복구 {st.mttr == null ? '-' : fmtDur(st.mttr)}</small>
               </div>
               <div className={`dts-kpi${st.running ? ' is-running' : ''}`}>
-                <span><IconPlayerPlay size={14} />진행 중</span>
+                <span>진행 중</span>
                 <b>{st.running}<i>건</i></b>
                 <small>종료 시각 미입력</small>
               </div>
               <div className="dts-kpi">
-                <span><IconAlertTriangle size={14} />최장 비가동</span>
+                <span>최장 비가동</span>
                 <b>{st.longest ? fmtDur(st.longest.min) : '-'}</b>
                 <small>{st.longest ? `${st.longest.code} · ${st.longest.reason}${st.longest.running ? ' (진행 중)' : ''}` : ''}</small>
               </div>
@@ -294,43 +314,21 @@ export default function DowntimeStats({ rows, equipments, query, onClose }) {
               </div>
             </div>
 
+            {/* 3칸 × 2줄 — 팝업 안에서 스크롤 없이 한 화면에 */}
             <div className="dts-grid">
               <section className="dts-card">
                 <h4>설비별 비가동 시간 <small>구분별 누적</small></h4>
-                <div className="dts-chart" style={{ height: Math.max(200, st.equipCodes.length * 38) }}>
-                  <HighchartsReact highcharts={Highcharts} options={equipChart} containerProps={{ style: { height: '100%' } }} />
-                </div>
+                <FitChart options={equipChart} />
               </section>
               <section className="dts-card">
                 <h4>비가동 사유 TOP {st.reasons.length} <small>시간 순</small></h4>
-                <div className="dts-chart" style={{ height: Math.max(200, st.reasons.length * 32) }}>
-                  <HighchartsReact highcharts={Highcharts} options={reasonChart} containerProps={{ style: { height: '100%' } }} />
-                </div>
+                <FitChart options={reasonChart} />
               </section>
-              <section className="dts-card is-wide">
+              <section className="dts-card">
                 <h4>일별 비가동 추이 <small>구분별 누적 · 시간</small></h4>
-                <div className="dts-chart" style={{ height: 220 }}>
-                  <HighchartsReact highcharts={Highcharts} options={dayChart} containerProps={{ style: { height: '100%' } }} />
-                </div>
+                <FitChart options={dayChart} />
               </section>
               <section className="dts-card">
-                <h4>시간대별 발생 건수 <small>비가동 시작 시각 기준</small></h4>
-                <div className="dts-chart" style={{ height: 200 }}>
-                  <HighchartsReact highcharts={Highcharts} options={hourChart} containerProps={{ style: { height: '100%' } }} />
-                </div>
-              </section>
-              <section className="dts-card">
-                <h4>등록·수정자</h4>
-                <table className="dts-table">
-                  <thead><tr><th>사용자 (ID)</th><th className="is-num">등록</th><th className="is-num">수정</th></tr></thead>
-                  <tbody>
-                    {st.users.map((u) => (
-                      <tr key={u.who}><td>{u.who}</td><td className="is-num">{u.reg}</td><td className="is-num">{u.upd || '-'}</td></tr>
-                    ))}
-                  </tbody>
-                </table>
-              </section>
-              <section className="dts-card is-wide">
                 <h4>설비 × 구분 <small>비가동 시간 표</small></h4>
                 <div className="dts-table-wrap">
                   <table className="dts-table is-matrix">
@@ -361,6 +359,23 @@ export default function DowntimeStats({ rows, equipments, query, onClose }) {
                         <td className="is-num is-sum">{fmtDur(st.total)}</td>
                       </tr>
                     </tfoot>
+                  </table>
+                </div>
+              </section>
+              <section className="dts-card">
+                <h4>시간대별 발생 건수 <small>비가동 시작 시각 기준</small></h4>
+                <FitChart options={hourChart} />
+              </section>
+              <section className="dts-card">
+                <h4>등록·수정자</h4>
+                <div className="dts-card-scroll">
+                  <table className="dts-table">
+                    <thead><tr><th>사용자 (ID)</th><th className="is-num">등록</th><th className="is-num">수정</th></tr></thead>
+                    <tbody>
+                      {st.users.map((u) => (
+                        <tr key={u.who}><td>{u.who}</td><td className="is-num">{u.reg}</td><td className="is-num">{u.upd || '-'}</td></tr>
+                      ))}
+                    </tbody>
                   </table>
                 </div>
               </section>

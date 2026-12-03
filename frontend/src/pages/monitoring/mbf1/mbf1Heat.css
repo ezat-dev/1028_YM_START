@@ -1,0 +1,60 @@
+/* 1호기 설비 그림 — 제품 온도 경로 시안(Mbf1HeatScene). 흰 점토 모형 + 아래 온도 꺾은선 */
+
+.m1h-wrap .m3-canvas { border: 1px solid #d6dce1; border-radius: 4px; background: #eef1f3; }
+/* 1호기 외 look(4 · 5호기)은 mbf4/board.css에서 바탕 · 이름판 색을 덮는다 */
+
+/* 위 줄 — 온도 색 범례 */
+.m1h-key { display: inline-flex; align-items: center; gap: 6px; padding-left: 10px; border-left: 1px solid var(--mes-border); font-weight: 600; color: var(--mes-text-sub); }
+.m1h-key i { width: 72px; height: 6px; border-radius: 3px; }
+.m1h-key small { font-size: calc(11px * var(--itg-k, 1)); font-weight: 600; color: var(--mes-text-faint); font-variant-numeric: tabular-nums; }
+
+/* 온도 꺾은선 위 값 — 이름은 작게, 숫자는 굵게(밑줄 없음) */
+.m1h-val {
+  display: inline-flex; align-items: baseline; gap: 4px;
+  padding: 1px 7px 2px; border-radius: 2px;
+  background: rgba(255, 255, 255, .92);
+  white-space: nowrap; pointer-events: none;
+}
+.m1h-val span { font-size: calc(11px * var(--itg-k, 1)); font-weight: 600; color: #5d6772; }
+.m1h-val b { font-size: calc(15px * var(--itg-k, 1)); font-weight: 800; color: #1f2830; font-variant-numeric: tabular-nums; }
+.m1h-val small { font-size: calc(10.5px * var(--itg-k, 1)); font-weight: 600; color: #6d7782; }
+
+/* 바닥 줄 아래 구간 이름 */
+.m1h-stage { font-size: calc(11.5px * var(--itg-k, 1)); font-weight: 600; color: #6a737d; white-space: nowrap; pointer-events: none; }
+
+/* 로 앞면 존 온도 · 계량기 — 흰 모형에 맞춰 밝은 이름판 */
+.m1h-wrap .m3-ctl { gap: 4px; padding: 2px 8px; border: 1px solid #a9b1b8; border-radius: 2px; background: #fff; }
+.m1h-wrap .m3-ctl span { font-size: calc(11px * var(--itg-k, 1)); color: #6a737d; }
+.m1h-wrap .m3-ctl b { font-size: calc(18px * var(--itg-k, 1)); font-weight: 700; letter-spacing: 0; color: #b4361f; }
+.m1h-wrap .m3-ctl small { color: #8a939c; }
+.m1h-wrap .m3-scale-num { border: 1px solid #a9b1b8; background: #fff; color: #1f2830; }
+.m1h-wrap .m3-scale-num small { color: #6d7782; }
+
+/* 1호기(점토) — 온도판 · 경로 값도 4호기처럼: 흰 판 대신 바탕보다 한 단계 짙은 회청색 판, 경로 값은 바탕색에 녹임 */
+.m1h-clay .m3-ctl { border-color: #aab4bd; background: #e3e8ec; }
+.m1h-clay .m3-ctl span { color: #56616c; }
+.m1h-clay .m3-ctl b { color: #a8361f; }
+.m1h-clay .m3-ctl small { color: #6f7a85; }
+.m1h-clay .m3-scale-num { border-color: #aab4bd; background: #e3e8ec; color: #1f2830; }
+.m1h-clay .m1h-val { background: rgba(238, 241, 243, .88); }
+.m1h-clay .m1h-val span { color: #56616c; }
+
+/* 재료 투입 계량값 — 온도 경로 값(.m1h-val)과 같은 모양(밑줄 없음). 상태는 옆에 작은 색 글씨 */
+.m1h-kg {
+  display: inline-flex; align-items: baseline; gap: 4px;
+  padding: 1px 7px 2px; border-radius: 2px;
+  background: rgba(255, 255, 255, .92);
+  white-space: nowrap; pointer-events: none;
+}
+.m1h-clay .m1h-kg { background: rgba(238, 241, 243, .88); }
+.m1h-kg span { font-size: calc(11px * var(--itg-k, 1)); font-weight: 600; color: #56616c; }
+.m1h-kg b { min-width: 3ch; font-size: calc(15px * var(--itg-k, 1)); font-weight: 800; color: #1f2830; text-align: right; font-variant-numeric: tabular-nums; }
+.m1h-kg small { font-size: calc(10.5px * var(--itg-k, 1)); font-weight: 600; color: #6d7782; }
+.m1h-kg em { margin-left: 3px; padding-left: 6px; border-left: 1px solid #c3cbd2; font-size: calc(10.5px * var(--itg-k, 1)); font-style: normal; font-weight: 700; color: #6b7684; }
+.m1h-kg.is-weigh em { color: #b45309; }
+.m1h-kg.is-done em { color: #15803d; }
+.m1h-kg.is-feed em { color: #2f6fbf; }
+@media (prefers-reduced-motion: no-preference) {
+  .m1h-kg.is-wait b { animation: m1h-kg-blink 1s steps(2, start) infinite; }
+}
+@keyframes m1h-kg-blink { to { opacity: .35; } }

@@ -31,6 +31,7 @@ public class Vendor {
     private String regUserName; // 등록자
     private LocalDateTime regDt;
     private LocalDateTime updDt;
+    private String rowRef; // 엑셀 업로드 때 어느 시트 · 몇 행인지(오류 안내용, DB 칸 아님)
 
     public Long getVendorId() {
         return vendorId;
@@ -198,5 +199,13 @@ public class Vendor {
 
     public void setUpdDt(LocalDateTime updDt) {
         this.updDt = updDt;
+    }
+
+    public String getRowRef() {
+        return rowRef;
+    }
+
+    public void setRowRef(String rowRef) {
+        this.rowRef = rowRef;
     }
 }

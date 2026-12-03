@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import * as XLSX from 'xlsx';
-import { IconBuilding, IconPlus, IconTrash, IconFileSpreadsheet } from '@tabler/icons-react';
 import SimpleTable from '../../components/ui/SimpleTable';
 import Modal from '../../components/ui/Modal';
 import Toast from '../../components/ui/Toast';
@@ -8,6 +7,8 @@ import { useToast } from '../../hooks/useToast';
 import { usePermission } from '../../hooks/usePermission';
 import { useAuth } from '../../context/AuthContext';
 import { getList, createVendor, updateVendor, deleteVendors } from '../../api/base/vendorApi';
+import '../../styles/baseList.css';
+import '../../styles/formSheet.css';
 import './VendorPage.css';
 
 const VENDOR_TYPES = ['매출처', '매입처', '외주처', '겸용'];
@@ -60,14 +61,9 @@ function MetaText({ value }) {
   return value ? <span className="vnd-meta-text" title={value}>{value}</span> : <span className="vnd-empty">-</span>;
 }
 
+// 구분은 상태가 아니라 분류라 색 없이 글씨만
 function TypeTag({ value }) {
-  const cls = { 매출처: 'sales', 매입처: 'purchase', 외주처: 'outsource', 겸용: 'both' }[value] ?? 'both';
-  return (
-    <span className="vnd-type-tag">
-      <span className={`vnd-type-dot ${cls}`} />
-      {value}
-    </span>
-  );
+  return <span className="vnd-type-tag">{value || '-'}</span>;
 }
 
 function ManagerCell({ name, phone }) {
@@ -75,7 +71,7 @@ function ManagerCell({ name, phone }) {
   return (
     <span className="vnd-manager">
       <span className="vnd-manager-name">{name || '-'}</span>
-      {phone && <span className="vnd-manager-phone">{phone}</span>}
+      <span className="vnd-manager-phone">{phone || ''}</span>
     </span>
   );
 }
@@ -201,15 +197,15 @@ export default function VendorPage() {
     { key: 'no', title: 'No', width: 46, align: 'center', render: (r, idx) => idx + 1 },
     { key: 'vendorCode', title: '거래처코드', width: 100, align: 'center', sortValue: (r) => r.vendorCode, render: (r) => <span className="vnd-code">{r.vendorCode}</span> },
     { key: 'vendorName', title: '거래처명', width: 190, sortValue: (r) => r.vendorName, render: (r) => <span className="vnd-name" title={r.vendorName}>{r.vendorName}</span> },
-    { key: 'vendorType', title: '구분', width: 90, align: 'center', sortValue: (r) => r.vendorType, render: (r) => <TypeTag value={r.vendorType} /> },
-    { key: 'ceoName', title: '대표자', width: 90, align: 'center', render: (r) => <MetaText value={r.ceoName} /> },
+    { key: 'vendorType', title: '구분', width: 80, sortValue: (r) => r.vendorType, render: (r) => <TypeTag value={r.vendorType} /> },
+    { key: 'ceoName', title: '대표자', width: 90, render: (r) => <MetaText value={r.ceoName} /> },
     { key: 'bizNo', title: '사업자번호', width: 120, align: 'center', render: (r) => <span className="vnd-num">{r.bizNo || '-'}</span> },
     { key: 'tel', title: '대표전화', width: 120, align: 'center', render: (r) => <span className="vnd-num">{r.tel || '-'}</span> },
-    { key: 'manager', title: '담당자', width: 130, sortValue: (r) => r.managerName, render: (r) => <ManagerCell name={r.managerName} phone={r.managerPhone} /> },
+    { key: 'manager', title: '담당자', width: 140, sortValue: (r) => r.managerName, render: (r) => <ManagerCell name={r.managerName} phone={r.managerPhone} /> },
     {
       key: 'useYn', title: '사용', width: 70, align: 'center', sortValue: (r) => r.useYn,
       render: (r) => (
-        <span className={`mes-badge ${r.useYn === 'Y' ? 'mes-badge-success' : 'vnd-badge-off'}`}>
+        <span className={`bl-st ${r.useYn === 'Y' ? 'is-green' : 'is-faint'}`}>
           {r.useYn === 'Y' ? '사용' : '미사용'}
         </span>
       ),
@@ -218,18 +214,36 @@ export default function VendorPage() {
   ], []);
 
   return (
-    <div className="mes-page vnd-page mes-page-fill">
-      <div className="vnd-header-card">
-        <div className="vnd-header-top">
-          <div className="mes-page-heading">
-            <div className="mes-page-icon">
-              <IconBuilding size={20} />
-            </div>
-            <div>
-              <h2 className="mes-page-title">거래처관리</h2>
-              <p className="mes-page-desc">매출처·매입처·외주처 정보를 등록하고 관리합니다. 행을 더블클릭하면 수정할 수 있습니다.</p>
-            </div>
-          </div>
+    <div className="mes-page vnd-page bl-page mes-page-fill">
+      <header className="bl-top">
+        <h2 className="mes-page-title">거래처관리</h2>
+        <div className="bl-count"><span><b>{rows.length}</b>건</span></div>
+      </header>
+
+      <div className="bl-bar">
+        <select className="mes-field-inline" value={typeSel} onChange={(e) => setTypeSel(e.target.value)} aria-label="구분">
+          <option value="">전체 구분</option>
+          {VENDOR_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
+        </select>
+        <select className="mes-field-inline" value={useYnSel} onChange={(e) => setUseYnSel(e.target.value)} aria-label="사용여부">
+          <option value="">전체 (사용/미사용)</option>
+          <option value="Y">사용</option>
+          <option value="N">미사용</option>
+        </select>
+        <input
+          className="mes-field-inline bl-search"
+          placeholder="거래처명·코드·사업자번호"
+          value={keywordSel}
+          onChange={(e) => setKeywordSel(e.target.value)}
+          onKeyDown={(e) => { if (e.key === 'Enter') handleSearch(); }}
+          aria-label="검색어"
+        />
+        <button type="button" className="mes-btn mes-btn-secondary" onClick={handleSearch}>조회</button>
+        <div className="bl-actions bl-bar-actions">
+          <button type="button" className="mes-btn mes-btn-secondary" onClick={handleExportExcel} disabled={rows.length === 0}>엑셀</button>
+          {permission.canDelete && (
+            <button type="button" className="mes-btn mes-btn-secondary" onClick={handleDeleteSelected}>선택 삭제</button>
+          )}
           <button
             type="button"
             className="mes-btn mes-btn-primary"
@@ -237,44 +251,12 @@ export default function VendorPage() {
             title={!permission.canCreate ? '등록 권한이 없습니다' : undefined}
             onClick={openCreate}
           >
-            <IconPlus size={15} /> 거래처 등록
-          </button>
-        </div>
-
-        <div className="vnd-header-sep" />
-
-        <div className="vnd-header-controls">
-          <select className="mes-field-inline" value={typeSel} onChange={(e) => setTypeSel(e.target.value)} aria-label="구분">
-            <option value="">전체 구분</option>
-            {VENDOR_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
-          </select>
-          <select className="mes-field-inline" value={useYnSel} onChange={(e) => setUseYnSel(e.target.value)} aria-label="사용여부">
-            <option value="">전체 (사용/미사용)</option>
-            <option value="Y">사용</option>
-            <option value="N">미사용</option>
-          </select>
-          <input
-            className="mes-field-inline vnd-keyword"
-            placeholder="거래처명·코드·사업자번호"
-            value={keywordSel}
-            onChange={(e) => setKeywordSel(e.target.value)}
-            onKeyDown={(e) => { if (e.key === 'Enter') handleSearch(); }}
-          />
-          <button type="button" className="mes-btn mes-btn-secondary" onClick={handleSearch}>조회</button>
-          <span className="vnd-count">총 {rows.length}건</span>
-          <div className="vnd-header-spacer" />
-          {permission.canDelete && (
-            <button type="button" className="mes-btn mes-btn-danger" onClick={handleDeleteSelected}>
-              <IconTrash size={15} /> 선택 삭제
-            </button>
-          )}
-          <button type="button" className="mes-btn mes-btn-secondary" onClick={handleExportExcel} disabled={rows.length === 0}>
-            <IconFileSpreadsheet size={15} /> 엑셀
+            거래처 등록
           </button>
         </div>
       </div>
 
-      <div className="mes-card mes-card-fill vnd-table-card">
+      <div className="mes-card mes-card-fill bl-sheet">
         <div className="vnd-table-wrap">
           <SimpleTable
             data={rows}
@@ -291,113 +273,96 @@ export default function VendorPage() {
       </div>
 
       {formOpen && (
-        <Modal title={editing ? `거래처 수정 — ${editing.vendorCode}` : '거래처 등록'} onClose={() => setFormOpen(false)} large>
-          <form onSubmit={handleSubmit} className="vnd-form">
-            <h4 className="vnd-form-section">기본 정보</h4>
-            <div className="mes-form-grid">
-              <div className="mes-field">
-                <label>거래처코드</label>
-                <input
-                  value={form.vendorCode}
-                  onChange={(e) => setField('vendorCode', e.target.value.toUpperCase())}
-                  placeholder={editing ? '' : '비워두면 자동 채번 (V0001)'}
-                  disabled={!!editing}
-                  maxLength={20}
-                />
-              </div>
-              <div className="mes-field">
-                <label>거래처명 *</label>
-                <input value={form.vendorName} onChange={(e) => setField('vendorName', e.target.value)} maxLength={100} autoFocus />
-              </div>
-              <div className="mes-field">
-                <label>구분</label>
-                <select value={form.vendorType} onChange={(e) => setField('vendorType', e.target.value)}>
-                  {VENDOR_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
-                </select>
-              </div>
-              <div className="mes-field">
-                <label>사용여부</label>
-                <select value={form.useYn} onChange={(e) => setField('useYn', e.target.value)}>
-                  <option value="Y">사용</option>
-                  <option value="N">미사용</option>
-                </select>
-              </div>
-              <div className="mes-field">
-                <label>대표자</label>
-                <input value={form.ceoName} onChange={(e) => setField('ceoName', e.target.value)} maxLength={50} />
-              </div>
-              <div className="mes-field">
-                <label>사업자번호</label>
-                <input
-                  value={form.bizNo}
-                  onChange={(e) => setField('bizNo', formatBizNo(e.target.value))}
-                  placeholder="000-00-00000"
-                  inputMode="numeric"
-                />
-              </div>
-              <div className="mes-field">
-                <label>업태</label>
-                <input value={form.bizType} onChange={(e) => setField('bizType', e.target.value)} placeholder="예) 제조업" maxLength={50} />
-              </div>
-              <div className="mes-field">
-                <label>종목</label>
-                <input value={form.bizItem} onChange={(e) => setField('bizItem', e.target.value)} placeholder="예) 금속열처리" maxLength={100} />
-              </div>
-            </div>
+        <Modal title={editing ? `거래처 수정 — ${editing.vendorCode}` : '거래처 등록'} onClose={() => setFormOpen(false)} large className="vnd-modal">
+          <form onSubmit={handleSubmit} className="fs-form">
+            <table className="fs-sheet">
+              <colgroup><col className="fs-th" /><col /><col className="fs-th" /><col /></colgroup>
+              <tbody>
+                <tr>
+                  <th><label htmlFor="vd-code">거래처코드</label></th>
+                  <td>
+                    <input
+                      id="vd-code"
+                      value={form.vendorCode}
+                      onChange={(e) => setField('vendorCode', e.target.value.toUpperCase())}
+                      placeholder={editing ? '' : '비우면 자동 채번'}
+                      disabled={!!editing}
+                      maxLength={20}
+                    />
+                  </td>
+                  <th><label htmlFor="vd-name">거래처명<em>*</em></label></th>
+                  <td><input id="vd-name" value={form.vendorName} onChange={(e) => setField('vendorName', e.target.value)} maxLength={100} autoFocus /></td>
+                </tr>
+                <tr>
+                  <th><label htmlFor="vd-type">구분</label></th>
+                  <td>
+                    <select id="vd-type" value={form.vendorType} onChange={(e) => setField('vendorType', e.target.value)}>
+                      {VENDOR_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
+                    </select>
+                  </td>
+                  <th><label htmlFor="vd-use">사용</label></th>
+                  <td>
+                    <select id="vd-use" value={form.useYn} onChange={(e) => setField('useYn', e.target.value)}>
+                      <option value="Y">사용</option>
+                      <option value="N">미사용</option>
+                    </select>
+                  </td>
+                </tr>
+                <tr>
+                  <th><label htmlFor="vd-ceo">대표자</label></th>
+                  <td><input id="vd-ceo" value={form.ceoName} onChange={(e) => setField('ceoName', e.target.value)} maxLength={50} /></td>
+                  <th><label htmlFor="vd-biz">사업자번호</label></th>
+                  <td>
+                    <input id="vd-biz" value={form.bizNo} onChange={(e) => setField('bizNo', formatBizNo(e.target.value))} placeholder="000-00-00000" inputMode="numeric" />
+                  </td>
+                </tr>
+                <tr>
+                  <th><label htmlFor="vd-btype">업태</label></th>
+                  <td><input id="vd-btype" value={form.bizType} onChange={(e) => setField('bizType', e.target.value)} placeholder="예) 제조업" maxLength={50} /></td>
+                  <th><label htmlFor="vd-bitem">종목</label></th>
+                  <td><input id="vd-bitem" value={form.bizItem} onChange={(e) => setField('bizItem', e.target.value)} placeholder="예) 금속열처리" maxLength={100} /></td>
+                </tr>
+                <tr>
+                  <th><label htmlFor="vd-tel">대표전화</label></th>
+                  <td><input id="vd-tel" value={form.tel} onChange={(e) => setField('tel', formatPhone(e.target.value))} placeholder="055-000-0000" inputMode="tel" /></td>
+                  <th><label htmlFor="vd-fax">팩스</label></th>
+                  <td><input id="vd-fax" value={form.fax} onChange={(e) => setField('fax', formatPhone(e.target.value))} inputMode="tel" /></td>
+                </tr>
+                <tr>
+                  <th><label htmlFor="vd-zip">주소</label></th>
+                  <td colSpan={3}>
+                    <div className="vnd-addr">
+                      <input
+                        id="vd-zip"
+                        value={form.zipCode}
+                        onChange={(e) => setField('zipCode', e.target.value.replace(/\D/g, '').slice(0, 5))}
+                        inputMode="numeric"
+                        placeholder="우편번호"
+                        aria-label="우편번호"
+                      />
+                      <input value={form.address} onChange={(e) => setField('address', e.target.value)} maxLength={200} placeholder="기본주소" aria-label="기본주소" />
+                      <input value={form.addressDetail} onChange={(e) => setField('addressDetail', e.target.value)} maxLength={200} placeholder="상세주소" aria-label="상세주소" />
+                    </div>
+                  </td>
+                </tr>
+                <tr>
+                  <th><label htmlFor="vd-mgr">담당자</label></th>
+                  <td><input id="vd-mgr" value={form.managerName} onChange={(e) => setField('managerName', e.target.value)} maxLength={50} /></td>
+                  <th><label htmlFor="vd-mphone">담당자 연락처</label></th>
+                  <td><input id="vd-mphone" value={form.managerPhone} onChange={(e) => setField('managerPhone', formatPhone(e.target.value))} placeholder="010-0000-0000" inputMode="tel" /></td>
+                </tr>
+                <tr>
+                  <th><label htmlFor="vd-mail">담당자 이메일</label></th>
+                  <td><input id="vd-mail" type="email" value={form.managerEmail} onChange={(e) => setField('managerEmail', e.target.value)} maxLength={100} /></td>
+                  <th><label htmlFor="vd-remark">비고</label></th>
+                  <td><input id="vd-remark" value={form.remark} onChange={(e) => setField('remark', e.target.value)} maxLength={300} /></td>
+                </tr>
+              </tbody>
+            </table>
 
-            <h4 className="vnd-form-section">연락처 · 주소</h4>
-            <div className="mes-form-grid">
-              <div className="mes-field">
-                <label>대표전화</label>
-                <input value={form.tel} onChange={(e) => setField('tel', formatPhone(e.target.value))} placeholder="055-000-0000" inputMode="tel" />
-              </div>
-              <div className="mes-field">
-                <label>팩스</label>
-                <input value={form.fax} onChange={(e) => setField('fax', formatPhone(e.target.value))} inputMode="tel" />
-              </div>
-              <div className="mes-field">
-                <label>우편번호</label>
-                <input
-                  value={form.zipCode}
-                  onChange={(e) => setField('zipCode', e.target.value.replace(/\D/g, '').slice(0, 5))}
-                  inputMode="numeric"
-                  className="vnd-zip"
-                />
-              </div>
-              <div className="mes-field" />
-              <div className="mes-field mes-field-full">
-                <label>기본주소</label>
-                <input value={form.address} onChange={(e) => setField('address', e.target.value)} maxLength={200} />
-              </div>
-              <div className="mes-field mes-field-full">
-                <label>상세주소</label>
-                <input value={form.addressDetail} onChange={(e) => setField('addressDetail', e.target.value)} maxLength={200} />
-              </div>
-            </div>
-
-            <h4 className="vnd-form-section">담당자</h4>
-            <div className="mes-form-grid vnd-grid-3">
-              <div className="mes-field">
-                <label>담당자</label>
-                <input value={form.managerName} onChange={(e) => setField('managerName', e.target.value)} maxLength={50} />
-              </div>
-              <div className="mes-field">
-                <label>연락처</label>
-                <input value={form.managerPhone} onChange={(e) => setField('managerPhone', formatPhone(e.target.value))} placeholder="010-0000-0000" inputMode="tel" />
-              </div>
-              <div className="mes-field">
-                <label>이메일</label>
-                <input type="email" value={form.managerEmail} onChange={(e) => setField('managerEmail', e.target.value)} maxLength={100} />
-              </div>
-            </div>
-
-            <div className="mes-field">
-              <label>비고</label>
-              <textarea rows={2} value={form.remark} onChange={(e) => setField('remark', e.target.value)} maxLength={300} />
-            </div>
-
-            {formError && <div className="mes-error" style={{ marginTop: 4 }}>{formError}</div>}
+            {formError && <div className="mes-error">{formError}</div>}
             <div className="mes-modal-footer">
+              <span className="fs-foot-note">거래가 끊긴 업체는 삭제 대신 사용을 '미사용'으로 바꿉니다.</span>
               <button type="button" className="mes-btn mes-btn-secondary" onClick={() => setFormOpen(false)}>취소</button>
               <button type="submit" className="mes-btn mes-btn-primary" disabled={saving}>{saving ? '저장 중...' : '저장'}</button>
             </div>

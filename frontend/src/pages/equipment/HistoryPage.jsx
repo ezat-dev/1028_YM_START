@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import * as XLSX from 'xlsx';
-import { IconTool, IconPlus, IconTrash, IconFileSpreadsheet, IconHammer, IconEdit, IconListDetails } from '@tabler/icons-react';
 import SimpleTable from '../../components/ui/SimpleTable';
 import Modal from '../../components/ui/Modal';
 import Toast from '../../components/ui/Toast';
@@ -14,8 +13,9 @@ import {
   daysAgo, nextDay, toLocalInput, fmtDt, inputDt, who, QUICK,
   FormAudit, AttachEditor, AttachList, ClipCount, applyAttachChanges,
 } from './equipHistShared';
-import '../../styles/downtime.css';
-import '../../styles/equipHist.css';
+import '../../styles/baseList.css';
+import '../../styles/formSheet.css';
+import './equipRecords.css';
 
 /*
  * 설비관리 > 설비이력관리 — 설비 생애주기(점검·교체·변경·설치·개조·수리·기타)를 남긴다.
@@ -32,12 +32,12 @@ export const HIST_TYPES = [
   { value: '수리', tone: 'repair' },
   { value: '기타', tone: 'etc' },
 ];
-const TONE = Object.fromEntries(HIST_TYPES.map((t) => [t.value, t.tone]));
 // 직접 등록할 때 고르는 유형 — '수리'는 수리이력관리에서 완료하면 자동으로 생긴다
 const MANUAL_TYPES = HIST_TYPES.filter((t) => t.value !== '수리');
 
+// 유형은 글자만(색 · 점 없음)
 function HistType({ value }) {
-  return <span className={`eqh-type is-${TONE[value] ?? 'etc'}`}><i />{value}</span>;
+  return <span className="eqr-st">{value}</span>;
 }
 
 export default function HistoryPage() {
@@ -109,6 +109,8 @@ export default function HistoryPage() {
     rows.forEach((r) => { if (c[r.histType] != null) c[r.histType] += 1; });
     return c;
   }, [rows]);
+  // 제목 옆 요약 — 있는 유형만 글자로
+  const typeSummary = HIST_TYPES.filter((t) => counts[t.value]).map((t) => `${t.value} ${counts[t.value]}`).join(' · ');
 
   const handleDeleteSelected = async () => {
     if (selectedKeys.size === 0) { showToast('삭제할 이력을 선택해주세요.', 'error'); return; }
@@ -143,96 +145,73 @@ export default function HistoryPage() {
 
   const columns = useMemo(() => [
     { key: 'no', title: 'No', width: 46, align: 'center', render: (r, idx) => idx + 1 },
-    { key: 'histNo', title: '이력번호', width: 124, fixed: true, align: 'center', sortValue: (r) => r.histNo, render: (r) => <span className="eqh-no">{r.histNo}</span> },
-    { key: 'workDt', title: '발생일시', width: 128, align: 'center', sortValue: (r) => r.workDt, render: (r) => <span className="dtm-num">{fmtDt(r.workDt)}</span> },
-    { key: 'equipName', title: '설비명', width: 150, fixed: true, align: 'center', sortValue: (r) => r.equipName, render: (r) => <span className="eqh-ellipsis" title={r.equipName}>{r.equipName}</span> },
+    { key: 'histNo', title: '이력번호', width: 124, fixed: true, align: 'center', sortValue: (r) => r.histNo, render: (r) => <span className="eqr-no">{r.histNo}</span> },
+    { key: 'workDt', title: '발생일시', width: 128, align: 'center', sortValue: (r) => r.workDt, render: (r) => <span className="eqr-num">{fmtDt(r.workDt)}</span> },
+    { key: 'equipName', title: '설비명', width: 150, fixed: true, align: 'center', sortValue: (r) => r.equipName, render: (r) => <span className="eqr-ell" title={r.equipName}>{r.equipName}</span> },
     { key: 'histType', title: '이력유형', width: 120, fixed: true, align: 'center', sortValue: (r) => r.histType, render: (r) => <HistType value={r.histType} /> },
     {
       key: 'title', title: '이력제목', width: 200, sortValue: (r) => r.title,
       render: (r) => (
-        <span className="eqh-title-cell">
-          <span className="eqh-ellipsis" title={r.title}>{r.title}</span>
+        <span className="eqr-title">
+          <span className="eqr-ell eqr-strong" title={r.title}>{r.title}</span>
           <ClipCount n={r.attachCount} />
         </span>
       ),
     },
-    { key: 'content', title: '작업내용', width: 270, render: (r) => (r.content ? <span className="eqh-ellipsis eqh-sub" title={r.content}>{r.content.replace(/\n/g, ' · ')}</span> : <span className="dtm-empty">-</span>) },
-    { key: 'workerName', title: '작업자', width: 110, sortValue: (r) => r.workerName, render: (r) => r.workerName || <span className="dtm-empty">-</span> },
-    {
-      key: 'detail', title: '상세', width: 64, align: 'center', fixed: true,
-      render: (r) => <button type="button" className="eqh-detail-btn" onClick={() => setDetailId(r.histId)} aria-label={`${r.histNo} 상세`}><IconListDetails size={15} /></button>,
-    },
+    { key: 'content', title: '작업내용', width: 300, render: (r) => (r.content ? <span className="eqr-ell eqr-sub" title={r.content}>{r.content.replace(/\n/g, ' · ')}</span> : <span className="eqr-faint">-</span>) },
+    { key: 'workerName', title: '작업자', width: 110, sortValue: (r) => r.workerName, render: (r) => r.workerName || <span className="eqr-faint">-</span> },
   ], []);
 
   return (
-    <div className="mes-page dtm-page eqh-page mes-page-fill">
-      <div className="dtm-header-card">
-        <div className="dtm-header-top">
-          <div className="mes-page-heading">
-            <div className="mes-page-icon"><IconTool size={20} /></div>
-            <div>
-              <h2 className="mes-page-title">설비이력관리</h2>
-              <p className="mes-page-desc">설비 점검·교체·변경·설치·개조 이력을 남깁니다. 수리이력관리에서 완료된 수리는 &lsquo;수리&rsquo; 이력으로 자동 등록됩니다. 행을 더블클릭하면 상세를 봅니다.</p>
-            </div>
-          </div>
-          <div className="dtm-header-right">
-            <button type="button" className="mes-btn mes-btn-primary" disabled={!permission.canCreate} title={!permission.canCreate ? '등록 권한이 없습니다' : undefined} onClick={() => setForm({ editing: null })}>
-              <IconPlus size={15} /> 이력 등록
-            </button>
-          </div>
+    <div className="mes-page bl-page eqr mes-page-fill">
+      <header className="bl-top">
+        <h2 className="mes-page-title">설비이력관리</h2>
+        <div className="bl-count">
+          <span><b>{rows.length}</b>건</span>
+          {!query.histType && typeSummary && <span>{typeSummary}</span>}
         </div>
+      </header>
 
-        <div className="dtm-header-sep" />
-
-        <div className="dtm-header-controls">
-          <div className="dtm-quick" role="group" aria-label="기간 빠른 선택">
-            {QUICK.map((q) => (
-              <button key={q.key} type="button" className={activeQuick === q.key ? 'is-on' : ''} onClick={() => applyQuick(q)}>{q.label}</button>
-            ))}
-          </div>
-          <div className="dtm-dates">
-            <input type="date" className="mes-field-inline" value={fromSel} max={toSel} onChange={(e) => setFromSel(e.target.value)} aria-label="시작일" />
-            <span aria-hidden="true">~</span>
-            <input type="date" className="mes-field-inline" value={toSel} min={fromSel} onChange={(e) => setToSel(e.target.value)} aria-label="종료일" />
-          </div>
-          <select className="mes-field-inline" value={equipSel} onChange={(e) => setEquipSel(e.target.value)} aria-label="설비">
-            <option value="">전체 설비</option>
-            {equipments.map((e) => <option key={e.equipId} value={e.equipId}>{e.equipName}</option>)}
-          </select>
-          <input
-            className="mes-field-inline dtm-keyword"
-            placeholder="번호·제목·내용·작업자"
-            value={keywordSel}
-            onChange={(e) => setKeywordSel(e.target.value)}
-            onKeyDown={(e) => { if (e.key === 'Enter') handleSearch(); }}
-          />
-          <button type="button" className="mes-btn mes-btn-secondary" onClick={() => handleSearch()}>조회</button>
-          <div className="dtm-header-spacer" />
-          {permission.canDelete && (
-            <button type="button" className="mes-btn mes-btn-danger" onClick={handleDeleteSelected}>
-              <IconTrash size={15} /> 선택 삭제
-            </button>
-          )}
-          <button type="button" className="mes-btn mes-btn-secondary" onClick={handleExportExcel} disabled={rows.length === 0}>
-            <IconFileSpreadsheet size={15} /> 엑셀
-          </button>
-        </div>
-
-        {/* 유형 칩 — 누르면 그 유형만 */}
-        <div className="eqh-chips" role="group" aria-label="이력 유형">
-          <button type="button" className={`eqh-chip${!query.histType ? ' is-on' : ''}`} onClick={() => pickType('')}>
-            전체 <b>{query.histType ? '' : rows.length}</b>
-          </button>
-          {HIST_TYPES.map((t) => (
-            <button key={t.value} type="button" className={`eqh-chip is-${t.tone}${query.histType === t.value ? ' is-on' : ''}`} onClick={() => pickType(query.histType === t.value ? '' : t.value)}>
-              <i />{t.value} {!query.histType && <b>{counts[t.value]}</b>}
-            </button>
+      <div className="bl-bar">
+        <div className="eqr-quick" role="group" aria-label="기간 빠른 선택">
+          {QUICK.map((q) => (
+            <button key={q.key} type="button" className={activeQuick === q.key ? 'is-on' : ''} onClick={() => applyQuick(q)}>{q.label}</button>
           ))}
+        </div>
+        <div className="eqr-dates">
+          <input type="date" className="mes-field-inline" value={fromSel} max={toSel} onChange={(e) => setFromSel(e.target.value)} aria-label="시작일" />
+          <span aria-hidden="true">~</span>
+          <input type="date" className="mes-field-inline" value={toSel} min={fromSel} onChange={(e) => setToSel(e.target.value)} aria-label="종료일" />
+        </div>
+        <select className="mes-field-inline" value={equipSel} onChange={(e) => setEquipSel(e.target.value)} aria-label="설비">
+          <option value="">전체 설비</option>
+          {equipments.map((e) => <option key={e.equipId} value={e.equipId}>{e.equipName}</option>)}
+        </select>
+        <select className="mes-field-inline" value={query.histType} onChange={(e) => pickType(e.target.value)} aria-label="이력 유형">
+          <option value="">전체 유형</option>
+          {HIST_TYPES.map((t) => <option key={t.value} value={t.value}>{t.value}</option>)}
+        </select>
+        <input
+          className="mes-field-inline eqr-search"
+          placeholder="번호·제목·내용·작업자"
+          value={keywordSel}
+          onChange={(e) => setKeywordSel(e.target.value)}
+          onKeyDown={(e) => { if (e.key === 'Enter') handleSearch(); }}
+        />
+        <button type="button" className="mes-btn mes-btn-secondary" onClick={() => handleSearch()}>조회</button>
+        <div className="bl-actions bl-bar-actions">
+          <button type="button" className="mes-btn mes-btn-secondary" onClick={handleExportExcel} disabled={rows.length === 0}>엑셀</button>
+          {permission.canDelete && (
+            <button type="button" className="mes-btn mes-btn-secondary" onClick={handleDeleteSelected}>선택 삭제</button>
+          )}
+          <button type="button" className="mes-btn mes-btn-primary" disabled={!permission.canCreate} title={!permission.canCreate ? '등록 권한이 없습니다' : undefined} onClick={() => setForm({ editing: null })}>
+            이력 등록
+          </button>
         </div>
       </div>
 
-      <div className="mes-card mes-card-fill dtm-table-card">
-        <div className="dtm-table-wrap">
+      <div className="mes-card mes-card-fill bl-sheet">
+        <div className="eqr-table">
           <SimpleTable
             data={rows}
             columns={columns}
@@ -300,46 +279,52 @@ function HistoryDetail({ histId, permission, onClose, onEdit, onDeleted, showToa
   const fromRepair = h?.attachments?.filter((a) => a.refType === 'REPAIR') ?? [];
 
   return (
-    <Modal title={h ? `설비이력 상세 — ${h.histNo}` : '설비이력 상세'} onClose={onClose} large className="eqh-modal">
+    <Modal title={h ? `설비이력 상세 — ${h.histNo}` : '설비이력 상세'} onClose={onClose} large className="eqr-modal">
       {!h ? (
-        <div className="eqh-detail-loading">{error || '불러오는 중…'}</div>
+        <div className="eqr-loading">{error || '불러오는 중…'}</div>
       ) : (
-        <div className="eqh-detail">
-          <div className="eqh-detail-head">
-            <HistType value={h.histType} />
-            <h4>{h.title}</h4>
-          </div>
+        <div className="fs-form">
           {linked && (
-            <div className="eqh-linked-note">
-              <IconHammer size={14} />
-              <span>수리이력 <b>{h.repairNo}</b>에서 자동 등록된 이력입니다. 수정·삭제는 수리이력관리에서 합니다.</span>
-              <Link to={`/equipment/repairHist?open=${h.repairId}`}>수리이력 열기 →</Link>
-            </div>
+            <p className="eqr-linked">
+              수리이력 {h.repairNo}에서 자동 등록된 이력입니다. 수정 · 삭제는 수리이력관리에서 합니다.
+              <Link to={`/equipment/repairHist?open=${h.repairId}`}>수리이력 열기</Link>
+            </p>
           )}
-          <dl className="eqh-dl">
-            <div><dt>설비</dt><dd>{h.equipName}</dd></div>
-            <div><dt>발생일시</dt><dd className="dtm-num">{fmtDt(h.workDt)}</dd></div>
-            <div><dt>작업자</dt><dd>{h.workerName || '-'}</dd></div>
-            <div><dt>등록</dt><dd>{who(h.regUserName, h.regUserId) || '-'} · {fmtDt(h.regDt)}</dd></div>
-            {(h.updUserName || h.updUserId) && <div><dt>마지막 수정</dt><dd>{who(h.updUserName, h.updUserId)} · {fmtDt(h.updDt)}</dd></div>}
-          </dl>
-          <section className="eqh-sec">
-            <h5>작업 내용</h5>
-            {h.content ? <p className="eqh-pre">{h.content}</p> : <p className="eqh-detail-empty">입력된 내용이 없습니다.</p>}
-          </section>
-          <section className="eqh-sec">
-            <h5>첨부파일 <small>{own.length + fromRepair.length}</small></h5>
-            <AttachList items={[...own, ...fromRepair]} tagOf={(a) => (a.refType === 'REPAIR' ? '수리' : null)} />
-          </section>
+          <table className="fs-sheet">
+            <colgroup><col className="fs-th" /><col /><col className="fs-th" /><col /></colgroup>
+            <tbody>
+              <tr><th>이력 제목</th><td colSpan={3} className="fs-ro"><b>{h.title}</b></td></tr>
+              <tr>
+                <th>설비</th><td className="fs-ro">{h.equipName}</td>
+                <th>이력 유형</th><td className="fs-ro"><HistType value={h.histType} /></td>
+              </tr>
+              <tr>
+                <th>발생일시</th><td className="fs-ro">{fmtDt(h.workDt)}</td>
+                <th>작업자</th><td className="fs-ro">{h.workerName || '-'}</td>
+              </tr>
+              <tr>
+                <th className="eqr-top">작업 내용</th>
+                <td colSpan={3} className="eqr-top">{h.content ? <p className="eqr-pre">{h.content}</p> : <span className="fs-faint">입력된 내용이 없습니다</span>}</td>
+              </tr>
+              <tr>
+                <th className="eqr-top">첨부파일 {own.length + fromRepair.length}</th>
+                <td colSpan={3}><AttachList items={[...own, ...fromRepair]} tagOf={(a) => (a.refType === 'REPAIR' ? '수리' : null)} /></td>
+              </tr>
+            </tbody>
+          </table>
+          <p className="fs-note">
+            등록 {who(h.regUserName, h.regUserId) || '-'} {fmtDt(h.regDt)}
+            {(h.updUserName || h.updUserId) && ` · 마지막 수정 ${who(h.updUserName, h.updUserId)} ${fmtDt(h.updDt)}`}
+          </p>
         </div>
       )}
       <div className="mes-modal-footer">
         {h && !linked && permission.canDelete && (
-          <button type="button" className="mes-btn mes-btn-danger eqh-footer-left" onClick={remove}><IconTrash size={15} /> 삭제</button>
+          <button type="button" className="mes-btn mes-btn-secondary eqr-footer-left" onClick={remove}>삭제</button>
         )}
         <button type="button" className="mes-btn mes-btn-secondary" onClick={onClose}>닫기</button>
         {h && !linked && permission.canUpdate && (
-          <button type="button" className="mes-btn mes-btn-primary" onClick={() => onEdit(h)}><IconEdit size={15} /> 수정</button>
+          <button type="button" className="mes-btn mes-btn-primary" onClick={() => onEdit(h)}>수정</button>
         )}
       </div>
     </Modal>
@@ -395,62 +380,54 @@ function HistoryForm({ editing, equipments, user, onClose, onSaved }) {
   };
 
   return (
-    <Modal title={editing ? `설비이력 수정 — ${editing.histNo}` : '설비이력 등록'} onClose={onClose} large className="eqh-modal">
-      <form onSubmit={submit} className="dtm-form">
-        <div className="eqh-grid-2">
-          <div className="dtm-form-row">
-            <label className="dtm-form-label" htmlFor="eqh-equip">설비 *</label>
-            <select id="eqh-equip" className="dtm-input" value={equipId} onChange={(e) => setEquipId(e.target.value)}>
-              <option value="">설비를 선택하세요</option>
-              {equipOptions.map((e) => <option key={e.equipId} value={e.equipId}>{e.equipName}</option>)}
-            </select>
-          </div>
-          <div className="dtm-form-row">
-            <label className="dtm-form-label" htmlFor="eqh-dt">발생일시 *</label>
-            <input id="eqh-dt" type="datetime-local" className="dtm-input" value={workDt} onChange={(e) => setWorkDt(e.target.value)} />
-          </div>
-        </div>
-
-        <div className="dtm-form-row">
-          <div className="dtm-form-label">
-            이력 유형 *
-            <span className="dtm-form-hint">&lsquo;수리&rsquo;는 수리이력관리에서 완료하면 자동 등록됩니다</span>
-          </div>
-          <div className="eqh-pick" role="radiogroup" aria-label="이력 유형">
-            {MANUAL_TYPES.map((t) => (
-              <button key={t.value} type="button" role="radio" aria-checked={histType === t.value} className={`eqh-pick-opt is-${t.tone}${histType === t.value ? ' is-on' : ''}`} onClick={() => setHistType(t.value)}>
-                <i />{t.value}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <div className="eqh-grid-2 eqh-grid-title">
-          <div className="dtm-form-row">
-            <label className="dtm-form-label" htmlFor="eqh-title">이력 제목 *</label>
-            <input id="eqh-title" className="dtm-input" value={title} maxLength={200} onChange={(e) => setTitle(e.target.value)} placeholder="예) 3존 열전대 교체" />
-          </div>
-          <div className="dtm-form-row">
-            <label className="dtm-form-label" htmlFor="eqh-worker">작업자</label>
-            <input id="eqh-worker" className="dtm-input" value={workerName} maxLength={50} onChange={(e) => setWorkerName(e.target.value)} />
-          </div>
-        </div>
-
-        <div className="dtm-form-row">
-          <label className="dtm-form-label" htmlFor="eqh-content">작업 내용</label>
-          <textarea id="eqh-content" className="dtm-input" rows={5} value={content} onChange={(e) => setContent(e.target.value)} placeholder="작업 내용, 측정값, 교체 부품, 특이사항 등" />
-        </div>
-
-        <div className="dtm-form-row">
-          <div className="dtm-form-label">첨부파일 <span className="dtm-form-hint">점검표·사진·성적서·도면 등 여러 개</span></div>
-          <AttachEditor state={attach} setState={setAttach} onError={setAttachMsg} />
-          {attachMsg && <p className="dtm-form-empty">{attachMsg}</p>}
-        </div>
+    <Modal title={editing ? `설비이력 수정 — ${editing.histNo}` : '설비이력 등록'} onClose={onClose} large className="eqr-modal">
+      <form onSubmit={submit} className="fs-form">
+        <table className="fs-sheet">
+          <colgroup><col className="fs-th" /><col /><col className="fs-th" /><col /></colgroup>
+          <tbody>
+            <tr>
+              <th><label htmlFor="eqh-equip">설비<em>*</em></label></th>
+              <td>
+                <select id="eqh-equip" value={equipId} onChange={(e) => setEquipId(e.target.value)}>
+                  <option value="">선택</option>
+                  {equipOptions.map((e) => <option key={e.equipId} value={e.equipId}>{e.equipName}</option>)}
+                </select>
+              </td>
+              <th><label htmlFor="eqh-dt">발생일시<em>*</em></label></th>
+              <td><input id="eqh-dt" type="datetime-local" value={workDt} onChange={(e) => setWorkDt(e.target.value)} /></td>
+            </tr>
+            <tr>
+              <th><label htmlFor="eqh-type">이력 유형<em>*</em></label></th>
+              <td>
+                <select id="eqh-type" value={histType} onChange={(e) => setHistType(e.target.value)}>
+                  {MANUAL_TYPES.map((t) => <option key={t.value} value={t.value}>{t.value}</option>)}
+                </select>
+              </td>
+              <th><label htmlFor="eqh-worker">작업자</label></th>
+              <td><input id="eqh-worker" value={workerName} maxLength={50} onChange={(e) => setWorkerName(e.target.value)} /></td>
+            </tr>
+            <tr>
+              <th><label htmlFor="eqh-title">이력 제목<em>*</em></label></th>
+              <td colSpan={3}><input id="eqh-title" value={title} maxLength={200} onChange={(e) => setTitle(e.target.value)} placeholder="예) 3존 열전대 교체" /></td>
+            </tr>
+            <tr>
+              <th className="eqr-top"><label htmlFor="eqh-content">작업 내용</label></th>
+              <td colSpan={3}><textarea id="eqh-content" rows={5} value={content} onChange={(e) => setContent(e.target.value)} placeholder="작업 내용, 측정값, 교체 부품, 특이사항 등" /></td>
+            </tr>
+            <tr>
+              <th className="eqr-top">첨부파일</th>
+              <td colSpan={3}>
+                <AttachEditor state={attach} setState={setAttach} onError={setAttachMsg} />
+                {attachMsg && <span className="fs-hint">{attachMsg}</span>}
+              </td>
+            </tr>
+          </tbody>
+        </table>
 
         <FormAudit editing={editing} user={user} />
-
-        {error && <div className="mes-error" style={{ marginTop: 4 }}>{error}</div>}
+        {error && <div className="mes-error">{error}</div>}
         <div className="mes-modal-footer">
+          <span className="fs-foot-note">&lsquo;수리&rsquo; 이력은 수리이력관리에서 완료하면 자동으로 등록됩니다.</span>
           <button type="button" className="mes-btn mes-btn-secondary" onClick={onClose}>취소</button>
           <button type="submit" className="mes-btn mes-btn-primary" disabled={saving}>{saving ? '저장 중...' : editing ? '저장' : '등록'}</button>
         </div>

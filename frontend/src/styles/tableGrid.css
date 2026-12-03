@@ -1,0 +1,58 @@
+/* ── 전 화면 표 공통(2026-12-02): 칸 선 + 아주 약한 입체감 ─────────────────────
+   기준정보에서 맞춘 두 가지를 표가 있는 모든 화면에 —
+   ① 칸마다 세로·가로 선(border: 1px solid var(--line)), 머리글 아랫선은 진하게(#b3bcc6)
+   ② 표를 담은 패널 바닥에 옅은 그림자, 머리글 아래 옅은 음영
+   바깥 칸 선은 패널 테두리와 겹쳐 두 줄로 보이지 않게 지운다.
+   팝업 입력표(.fs-sheet) · 인쇄용 표 · 이미 격자인 표(점검표 등)는 건드리지 않는다.
+   main.jsx에서 tableHead.css 다음에 불러온다(같은 html 접두어로 우선순위를 맞춘다). */
+:root {
+  --line: #d9dee3;
+  --line-frame: #c7cdd4;
+  --line-head: #b3bcc6;
+  --lift: 0 1px 2px rgba(20, 28, 38, .06), 0 2px 6px rgba(20, 28, 38, .04);
+  --lift-head: 0 1px 2px rgba(20, 28, 38, .06);
+}
+
+/* ── 패널: 표를 담은 시트 · 표 틀 ── */
+html .bl-sheet:has(.stbl-wrap, table, .tabulator) {
+  border: 1px solid var(--line-frame);
+  box-shadow: var(--lift);
+}
+html .bl-sheet .stbl-wrap { border: 0; box-shadow: none; }
+html .stbl-wrap { border-color: var(--line-frame); box-shadow: var(--lift); }
+html .mes-table-wrap .tabulator { border-color: var(--line-frame); box-shadow: var(--lift); }
+html .bl-sheet .mes-table-wrap .tabulator { border: 0; box-shadow: none; }
+
+/* ── ① 격자 표(SimpleTable) ── */
+html .stbl-cell + .stbl-cell { border-left: 1px solid var(--line); }
+html .stbl-row { border-bottom: 1px solid var(--line); }
+html .stbl-header-row { border-bottom: 1px solid var(--line-head); box-shadow: var(--lift-head); }
+
+/* ── ① 일반 표(mes-plain-table) ── */
+html .mes-plain-table th,
+html .mes-plain-table td { border: 1px solid var(--line); }
+html .mes-plain-table th { border-bottom-color: var(--line-head); box-shadow: var(--lift-head); }
+html .mes-plain-table tr > :first-child { border-left: 0; }
+html .mes-plain-table tr > :last-child { border-right: 0; }
+html .mes-plain-table thead tr:first-child > th { border-top: 0; }
+
+/* ── ① Tabulator 표 ── */
+html .mes-table-wrap .tabulator .tabulator-header .tabulator-col,
+html .mes-table-wrap .tabulator-row .tabulator-cell { border-right: 1px solid var(--line) !important; }
+html .mes-table-wrap .tabulator .tabulator-header .tabulator-col:last-child,
+html .mes-table-wrap .tabulator-row .tabulator-cell:last-child { border-right: 0 !important; }
+html .mes-table-wrap .tabulator .tabulator-header .tabulator-col.tabulator-col-group > .tabulator-col-content { border-bottom: 1px solid var(--line); }
+html .mes-table-wrap .tabulator-row { border-bottom: 1px solid var(--line); }
+html .mes-table-wrap .tabulator .tabulator-header { border-bottom: 1px solid var(--line-head); box-shadow: var(--lift-head); position: relative; z-index: 2; }
+
+/* ── ① 화면별 표: 전력량 · CPK/PPK · 비가동 통계 ── */
+html :is(.pw-table, .hd-table, .dts-table) th,
+html :is(.pw-table, .hd-table, .dts-table) td { border: 1px solid var(--line); }
+html :is(.pw-table, .hd-table, .dts-table) th { border-bottom-color: var(--line-head); box-shadow: var(--lift-head); }
+html :is(.pw-table, .hd-table, .dts-table) tr > :first-child { border-left: 0; }
+html :is(.pw-table, .hd-table, .dts-table) tr > :last-child { border-right: 0; }
+html :is(.pw-table, .hd-table, .dts-table) thead tr:first-child > th { border-top: 0; }
+html .pw-table tr:last-child td { border-bottom: 0; }
+
+/* 표를 담은 화면별 카드(전력량 표 카드)도 같은 입체감 */
+html .pw-sheet:has(.pw-table) { box-shadow: var(--lift); }

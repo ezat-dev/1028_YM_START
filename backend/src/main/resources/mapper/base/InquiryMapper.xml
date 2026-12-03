@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="InquiryMapper">
+
+    <!-- 로그인 화면 > 요청 · 문의 (base_inquiry). 넣기만 한다 — 확인은 DB에서 직접 -->
+
+    <insert id="insert" parameterType="com.mes.domain.base.Inquiry" useGeneratedKeys="true" keyProperty="inquiryId">
+        INSERT INTO base_inquiry (page_name, content, login_id, client_ip, handled_yn, created_dt)
+        VALUES (#{pageName}, #{content}, #{loginId}, #{clientIp}, 'N', NOW())
+    </insert>
+
+</mapper>

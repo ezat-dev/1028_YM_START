@@ -119,7 +119,10 @@ public class StringTagMonitorService : BackgroundService
     private bool IsDue(string plcId, DateTime tick)
     {
         if (_nextDue.TryGetValue(plcId, out var due) && tick < due.AddMilliseconds(-50)) return false;
-        _nextDue[plcId] = tick.AddMilliseconds(PlcPollSettings.StringMs(plcId, _defaultMs));
+        // 다음 차례는 그 PLC 주기의 시각 경계(30초면 :00/:30)에 맞춘다 — 처음 읽은 시각(서버 시작·태그 추가 시점)에
+        // 끌려가지 않고 온도·더블워드와 같은 경계에서 돌게 하려는 것. (+50ms는 경계 바로 앞 tick 보정)
+        int ms = PlcPollSettings.StringMs(plcId, _defaultMs);
+        _nextDue[plcId] = RoundDownToInterval(tick.AddMilliseconds(50), ms).AddMilliseconds(ms);
         return true;
     }
 

@@ -178,9 +178,9 @@ public class HardnessDaoImpl implements HardnessDao {
     }
 
     @Override
-    public List<Map<String, Object>> selectCapabilityRows(Long specId, LocalDateTime from, LocalDateTime to) {
+    public List<Map<String, Object>> selectCapabilityRows(List<Long> specIds, LocalDateTime from, LocalDateTime to) {
         Map<String, Object> p = new HashMap<>();
-        p.put("specId", specId);
+        p.put("specIds", specIds);
         p.put("from", from);
         p.put("to", to);
         return sqlSession.selectList(NS + "selectCapabilityRows", p);

@@ -1,5 +1,30 @@
 import { useEffect, useRef } from 'react';
 import { TabulatorFull as Tabulator } from 'tabulator-tables';
+// 원래 fitColumns(배포 패키지가 src/js/*.js를 내보냄 — 아래에서 배율만 보정해 감싼다)
+import fitColumnsOrig from 'tabulator-tables/src/js/modules/Layout/defaults/modes/fitColumns.js';
+
+// 화면 배율(html zoom)이 1이 아닐 때 fitColumns가 표 폭을 getBoundingClientRect(배율이 곱해진 값)로 재서
+// 칸 폭 합이 실제 폭보다 커지고 오른쪽 끝 칸이 잘렸다(큰 모니터 · '크게' 설정, 2026-12-01).
+// 폭을 잴 때만 배율로 나눠 CSS 픽셀로 돌려준다 — 그 밖의 동작은 원래 fitColumns 그대로.
+if (fitColumnsOrig && !fitColumnsOrig.zoomSafe) {
+  const fitColumnsZoomSafe = function fitColumnsZoomSafe(columns, forced) {
+    const el = this.table.rowManager.element;
+    const zoom = parseFloat(getComputedStyle(document.documentElement).zoom) || 1;
+    if (zoom === 1 || !el) return fitColumnsOrig.call(this, columns, forced);
+    const own = Object.prototype.hasOwnProperty.call(el, 'getBoundingClientRect');
+    el.getBoundingClientRect = function zoomed() {
+      const r = Element.prototype.getBoundingClientRect.call(el);
+      return new DOMRect(r.x / zoom, r.y / zoom, r.width / zoom, r.height / zoom);
+    };
+    try {
+      return fitColumnsOrig.call(this, columns, forced);
+    } finally {
+      if (!own) delete el.getBoundingClientRect;
+    }
+  };
+  fitColumnsZoomSafe.zoomSafe = true;
+  Tabulator.extendModule('layout', 'modes', { fitColumns: fitColumnsZoomSafe });
+}
 
 // 하단 페이지 영역이 기본값이면 "Showing 1-7 of 7 rows / Page Size / First Prev" 영어로 나온다
 const LANGS = {

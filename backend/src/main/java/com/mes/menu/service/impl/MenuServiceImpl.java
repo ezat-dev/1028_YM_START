@@ -35,7 +35,8 @@ public class MenuServiceImpl implements MenuService {
                         new MenuItem("경보모니터링", "/monitoring/alarm"),
                         new MenuItem("경보랭킹", "/monitoring/alarmRank"),
                         new MenuItem("TREND", "/monitoring/trend"),
-                        new MenuItem("LOT 현황", "/monitoring/lotStatus"),
+                        // LOT 현황 — 메뉴에서 숨김(2026-12-03, LOT 트래킹 오른쪽 '최근 배출'로 대신). 주소로는 그대로 열린다
+                        // new MenuItem("LOT 현황", "/monitoring/lotStatus"),
                         new MenuItem("LOT 트래킹", "/monitoring/lotTracking"))),
                 new MenuGroup("생산관리", "/production", List.of(
                         new MenuItem("작업지시관리", "/production/workOrder"),

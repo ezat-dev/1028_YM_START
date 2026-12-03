@@ -35,7 +35,7 @@
                      OR t.pattern_name LIKE CONCAT('%', #{keyword}, '%'))
             </if>
         </where>
-        ORDER BY v.vendor_name ASC, p.part_no ASC, t.pattern_code ASC
+        ORDER BY v.vendor_name ASC, p.part_no ASC, t.equip_code ASC, t.pattern_code ASC
     </select>
 
     <select id="selectById" parameterType="long" resultType="com.mes.domain.base.Pattern">
@@ -68,12 +68,12 @@
 
     <insert id="insert" parameterType="com.mes.domain.base.Pattern" useGeneratedKeys="true" keyProperty="patternId">
         INSERT INTO base_pattern (
-            pattern_code, pattern_name, product_id, charge_weight_kg,
+            pattern_code, pattern_name, product_id, equip_code, charge_weight_kg,
             q1_zone, q2_zone, q3_zone, q4_zone, q5_zone, quench_speed, cp,
             t1_zone, t2_zone, t3_zone, t4_zone, t5_zone, temper_speed,
             speed_unit, remark, use_yn, reg_user_name, upd_user_name
         ) VALUES (
-            #{patternCode}, #{patternName}, #{productId}, #{chargeWeightKg},
+            #{patternCode}, #{patternName}, #{productId}, #{equipCode}, #{chargeWeightKg},
             #{q1Zone}, #{q2Zone}, #{q3Zone}, #{q4Zone}, #{q5Zone}, #{quenchSpeed}, #{cp},
             #{t1Zone}, #{t2Zone}, #{t3Zone}, #{t4Zone}, #{t5Zone}, #{temperSpeed},
             #{speedUnit}, #{remark}, #{useYn}, #{regUserName}, #{regUserName}
@@ -85,6 +85,7 @@
         UPDATE base_pattern SET
             pattern_name = #{patternName},
             product_id = #{productId},
+            equip_code = #{equipCode},
             charge_weight_kg = #{chargeWeightKg},
             q1_zone = #{q1Zone},
             q2_zone = #{q2Zone},
@@ -109,6 +110,18 @@
     <delete id="delete" parameterType="long">
         DELETE FROM base_pattern WHERE pattern_id = #{patternId}
     </delete>
+
+    <!-- 호기 칸 — 예전 DB에 없으면 서버가 켜질 때 한 번 추가한다(빈 값 = 공통) -->
+    <select id="countEquipColumn" resultType="int">
+        SELECT COUNT(*) FROM information_schema.columns
+        WHERE table_schema = DATABASE() AND table_name = 'base_pattern' AND column_name = 'equip_code'
+    </select>
+
+    <update id="addEquipColumn" statementType="STATEMENT">
+        ALTER TABLE base_pattern
+            ADD COLUMN equip_code VARCHAR(20) NOT NULL DEFAULT '' COMMENT '호기(설비코드). 빈 값이면 공통(모든 호기)' AFTER product_id,
+            ADD INDEX idx_base_pattern_equip (equip_code)
+    </update>
 
     <!-- ───────── 변경 이력 ───────── -->
 

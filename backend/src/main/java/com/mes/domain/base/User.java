@@ -15,6 +15,12 @@ public class User {
     private String phone;
     private String email;
     private String useYn;
+    /** 권한 그룹 — 한 사용자는 한 그룹에만 속한다. 저장 때 0을 보내면 '그룹 없음' */
+    private Long groupId;
+    /** 조회 전용 — 권한 그룹 이름 */
+    private String groupName;
+    /** 저장 전용(서비스가 채움) — true면 group_id를 NULL로 비운다 */
+    private boolean clearGroup;
     private LocalDateTime regDt;
     private LocalDateTime updDt;
 
@@ -96,5 +102,29 @@ public class User {
 
     public void setUpdDt(LocalDateTime updDt) {
         this.updDt = updDt;
+    }
+
+    public Long getGroupId() {
+        return groupId;
+    }
+
+    public void setGroupId(Long groupId) {
+        this.groupId = groupId;
+    }
+
+    public String getGroupName() {
+        return groupName;
+    }
+
+    public void setGroupName(String groupName) {
+        this.groupName = groupName;
+    }
+
+    public boolean isClearGroup() {
+        return clearGroup;
+    }
+
+    public void setClearGroup(boolean clearGroup) {
+        this.clearGroup = clearGroup;
     }
 }

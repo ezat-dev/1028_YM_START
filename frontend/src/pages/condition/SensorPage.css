@@ -54,14 +54,13 @@
   flex: 1;
 }
 
+/* 글자 뒤 배경 없음 — 건수는 글자로만 */
 .sen-doc-count {
-  font-size: 11.5px;
-  font-weight: 700;
-  color: var(--mes-accent-dark);
-  background: var(--mes-accent-soft);
-  padding: 4px 11px;
-  border-radius: 20px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--mes-text-sub);
   white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 
 /* ── 그리드 셀 렌더링 (배지 남발 대신 절제된 타이포로) ── */
@@ -149,7 +148,7 @@
 
 /* ── 교체이력 등록/수정 팝업 ── */
 .sen-modal.mes-modal-lg {
-  max-width: 620px;
+  max-width: 760px;
 }
 
 .sen-form-grid {
@@ -190,33 +189,40 @@
   gap: 6px;
 }
 
+/* 구분 고르기 — 입력칸과 같은 높이 · 테두리. 고른 쪽은 테두리와 글자만 파랗게(배경 없음) */
+.sen-pick {
+  gap: 0;
+}
+
 .sen-pick-opt {
   flex: 1;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
   height: 36px;
   border: 1px solid var(--mes-border-strong);
-  border-radius: var(--mes-radius);
   background: var(--mes-surface);
   font: inherit;
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 500;
   color: var(--mes-text-sub);
   cursor: pointer;
-  transition: border-color .15s, background .15s, color .15s;
+  transition: border-color .15s, color .15s;
 }
 
+.sen-pick-opt:first-child { border-radius: var(--mes-radius) 0 0 var(--mes-radius); }
+.sen-pick-opt:last-child { border-radius: 0 var(--mes-radius) var(--mes-radius) 0; margin-left: -1px; }
+
 .sen-pick-opt:hover {
-  border-color: var(--mes-accent);
+  color: var(--mes-text);
 }
 
 .sen-pick-opt.is-on {
+  position: relative;
+  z-index: 1;
   border-color: var(--mes-accent);
-  background: var(--mes-accent-soft);
+  font-weight: 700;
   color: var(--mes-accent-dark);
-  box-shadow: inset 0 0 0 1px var(--mes-accent);
 }
 
 .sen-pick-opt:focus-visible,
@@ -225,32 +231,34 @@
   outline-offset: 2px;
 }
 
+/* 차기교체일자 빠른 채우기 — 라벨 오른쪽의 글자 버튼(둥근 칩 없음) */
 .sen-cycle {
   display: inline-flex;
-  gap: 4px;
+  gap: 12px;
   margin-left: auto;
 }
 
 .sen-cycle button {
-  height: 20px;
-  padding: 0 7px;
-  border: 1px solid var(--mes-border);
-  border-radius: 999px;
-  background: var(--mes-surface);
+  padding: 0;
+  border: 0;
+  background: none;
   font: inherit;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
-  color: var(--mes-text-sub);
+  color: var(--mes-accent);
+  text-decoration: underline;
+  text-decoration-color: transparent;
+  text-underline-offset: 3px;
   cursor: pointer;
+  transition: text-decoration-color .15s;
 }
 
 .sen-cycle button:hover:not(:disabled) {
-  border-color: var(--mes-accent);
-  color: var(--mes-accent);
+  text-decoration-color: currentColor;
 }
 
 .sen-cycle button:disabled {
-  opacity: .45;
+  color: var(--mes-text-faint);
   cursor: not-allowed;
 }
 
@@ -270,30 +278,18 @@
 }
 
 .sen-due-btn.has-due {
-  border-color: rgba(207, 59, 50, .35);
   color: var(--mes-danger);
 }
 
-.sen-due-btn.has-due:hover {
-  background: var(--mes-danger-soft);
-}
-
+/* 알림 건수 — 버튼 글자 뒤에 붙는 숫자(빨간 동그라미 배지 없음) */
 .sen-due-count {
-  min-width: 18px;
-  height: 18px;
-  padding: 0 5px;
-  border-radius: 999px;
-  background: var(--mes-danger);
-  font-size: 11px;
   font-weight: 700;
-  line-height: 18px;
-  text-align: center;
-  color: #fff;
+  font-variant-numeric: tabular-nums;
 }
 
-/* ── 교체 시기 알림 팝업 ── */
+/* ── 교체 시기 알림 팝업 — 한 줄 안내 + 표 하나(머리줄 · 가는 선). 색은 남은 날 글자에만 ── */
 .sda-modal.mes-modal {
-  max-width: 520px;
+  max-width: 560px;
 }
 
 .sda {
@@ -302,131 +298,85 @@
   gap: 14px;
 }
 
-.sda-hero {
-  display: flex;
-  align-items: flex-start;
-  gap: 12px;
-  padding: 14px 16px;
-  border-radius: var(--mes-radius-lg);
-  background: linear-gradient(135deg, rgba(229, 115, 115, .12), rgba(235, 189, 104, .14));
+.sda-lead {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--mes-text-sub);
 }
 
-.sda-hero-icon {
-  flex-shrink: 0;
-  display: grid;
-  place-items: center;
-  width: 40px;
-  height: 40px;
-  border-radius: 50%;
-  background: var(--mes-surface);
-  color: var(--mes-danger);
-  box-shadow: 0 1px 3px rgba(207, 59, 50, .18);
-  animation: sda-ring 2.4s ease-in-out 2;
-}
-
-@keyframes sda-ring {
-  0%, 60%, 100% { transform: rotate(0); }
-  10%, 30% { transform: rotate(-12deg); }
-  20%, 40% { transform: rotate(12deg); }
-}
-
-.sda-hero-title {
-  margin: 1px 0 3px;
-  font-size: 14px;
+.sda-lead b {
   font-weight: 700;
   color: var(--mes-text);
-}
-
-.sda-hero-title b {
-  color: var(--mes-danger);
-}
-
-.sda-hero-desc {
-  margin: 0;
-  font-size: 12px;
-  line-height: 1.5;
-  color: var(--mes-text-sub);
-}
-
-.sda-sum {
-  display: flex;
-  gap: 8px;
-}
-
-.sda-sum span {
-  flex: 1;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 8px 12px;
-  border: 1px solid var(--mes-border);
-  border-radius: var(--mes-radius);
-  font-size: 12.5px;
-  font-weight: 600;
-  color: var(--mes-text-sub);
-}
-
-.sda-sum b {
-  margin-left: auto;
-  font-size: 16px;
-  font-weight: 800;
   font-variant-numeric: tabular-nums;
 }
 
-.sda-sum .is-over svg,
-.sda-sum .is-over b { color: var(--mes-danger); }
-.sda-sum .is-soon svg,
-.sda-sum .is-soon b { color: #b7791f; }
-
 .sda-lists {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
   max-height: 46vh;
   overflow-y: auto;
-  margin-right: -6px;
-  padding-right: 6px;
+  border-top: 1px solid var(--mes-border-strong);
+  border-bottom: 1px solid var(--mes-border-strong);
+}
+
+/* 머리줄과 행이 같은 칸 나눔을 쓴다 */
+.sda-cols,
+.sda-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 92px 72px 16px;
+  align-items: center;
+  column-gap: 12px;
+}
+
+.sda-cols {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 7px 4px;
+  border-bottom: 1px solid var(--mes-border);
+  background: var(--mes-surface);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--mes-text-faint);
+}
+
+.sda-cols span:nth-child(2),
+.sda-cols span:nth-child(3) {
+  text-align: right;
 }
 
 .sda-lists h4 {
   display: flex;
-  align-items: center;
+  align-items: baseline;
   gap: 6px;
-  margin: 0 0 6px;
+  margin: 0;
+  padding: 10px 4px 4px;
   font-size: 12px;
   font-weight: 700;
-  color: var(--mes-text-sub);
 }
 
-.sda-lists h4::before {
-  content: '';
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: currentColor;
+.sda-lists h4 b {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
 }
 
 .sda-lists h4.is-over { color: var(--mes-danger); }
-.sda-lists h4.is-soon { color: #b7791f; }
+.sda-lists h4.is-soon { color: var(--mes-warning); }
 
 .sda-lists ul {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
+.sda-lists li + li {
+  border-top: 1px solid var(--mes-line);
+}
+
 .sda-item {
-  display: flex;
-  align-items: center;
-  gap: 12px;
   width: 100%;
-  padding: 9px 12px;
-  border: 1px solid var(--mes-border);
-  border-radius: var(--mes-radius);
-  background: var(--mes-surface);
+  padding: 8px 4px;
+  border: 0;
+  background: none;
   font: inherit;
   text-align: left;
   color: inherit;
@@ -434,61 +384,39 @@
 
 button.sda-item {
   cursor: pointer;
-  transition: border-color .15s, background .15s, box-shadow .15s;
 }
 
-button.sda-item:hover {
-  border-color: var(--mes-accent);
-  background: var(--mes-surface-sub);
+button.sda-item:hover .sda-item-main strong {
+  color: var(--mes-accent-dark);
+}
+
+button.sda-item:hover .sda-item-go {
+  color: var(--mes-accent);
 }
 
 button.sda-item:focus-visible {
   outline: 2px solid var(--mes-accent);
-  outline-offset: 1px;
-}
-
-.sda-dday {
-  flex-shrink: 0;
-  min-width: 52px;
-  padding: 3px 0;
-  border-radius: 6px;
-  font-size: 12px;
-  font-weight: 800;
-  text-align: center;
-  font-variant-numeric: tabular-nums;
-}
-
-.sda-dday.is-over {
-  background: var(--mes-danger-soft);
-  color: var(--mes-danger);
-}
-
-.sda-dday.is-soon {
-  background: rgba(235, 189, 104, .22);
-  color: #9a6212;
+  outline-offset: -2px;
 }
 
 .sda-item-main {
-  flex: 1;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 1px;
   min-width: 0;
 }
 
 .sda-item-main strong {
   overflow: hidden;
   font-size: 13px;
-  font-weight: 700;
+  font-weight: 600;
   color: var(--mes-text);
   white-space: nowrap;
   text-overflow: ellipsis;
+  transition: color .15s;
 }
 
 .sda-item-sub {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
   overflow: hidden;
   font-size: 12px;
   color: var(--mes-text-sub);
@@ -497,25 +425,27 @@ button.sda-item:focus-visible {
 }
 
 .sda-item-date {
-  flex-shrink: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
   font-size: 12.5px;
-  font-weight: 600;
   color: var(--mes-text);
+  text-align: right;
   font-variant-numeric: tabular-nums;
 }
 
-.sda-item-date small {
-  font-size: 10.5px;
-  font-weight: 500;
-  color: var(--mes-text-faint);
+/* 남은 날 — 배경 없이 글자 색만 */
+.sda-dday {
+  font-size: 12.5px;
+  font-weight: 700;
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 
+.sda-dday.is-over { color: var(--mes-danger); }
+.sda-dday.is-soon { color: var(--mes-warning); }
+
 .sda-item-go {
-  flex-shrink: 0;
   color: var(--mes-text-faint);
+  transition: color .15s;
 }
 
 .sda-footer {
@@ -533,6 +463,29 @@ button.sda-item:focus-visible {
   cursor: pointer;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .sda-hero-icon { animation: none; }
-}
+
+/* ── 2026-12-01 팝업을 패턴관리 서식으로 — 표 칸 안에 맞춘 구분 고르기 · 차기교체 빠른 채우기 ── */
+.sen-form .sen-label { display: inline; min-height: 0; font-size: 13px; font-weight: 600; color: var(--mes-text-sub); }
+.sen-form .sen-label em { margin-left: 2px; font-style: normal; color: var(--mes-danger); }
+.sen-form .sen-pick-opt { height: 30px; border-color: #d8dde4; font-weight: 400; border-radius: 0 !important; }
+.sen-form .sen-pick-opt.is-on { border-color: #4d5966; background: #f1f3f6; font-weight: 600; color: var(--mes-text); }
+.sen-form .sen-next { display: flex; align-items: center; gap: 8px; }
+.sen-form .sen-next input { flex: 1; min-width: 0; }
+.sen-form .sen-cycle { flex-shrink: 0; gap: 4px; margin-left: 0; }
+.sen-form .sen-cycle button { height: 30px; padding: 0 8px; border: 1px solid #d8dde4; background: #fff; font-weight: 400; color: var(--mes-text); text-decoration: none; }
+.sen-form .sen-cycle button:hover:not(:disabled) { border-color: #4d5966; }
+.sen-form .sen-cycle button:disabled { color: var(--mes-text-faint); }
+.sen-form .sen-prev { padding-left: 10px; color: var(--mes-text-sub); font-variant-numeric: tabular-nums; }
+.sen-form .mes-error { margin-top: 8px; }
+
+/* 2026-12-01 기준정보 목록 틀(bl-*)로 바꾼 뒤 — 칸 글자는 먹색 · 보통 굵기, 설비명만 500 */
+.sen-page .sen-text { overflow: hidden; color: var(--mes-text); text-overflow: ellipsis; white-space: nowrap; }
+.sen-page .sen-equip-name { overflow: hidden; font-weight: 500; color: var(--mes-text); text-overflow: ellipsis; white-space: nowrap; }
+.sen-page .sen-date { font-variant-numeric: tabular-nums; }
+.sen-page .sen-date small { margin-left: 4px; font-size: 12px; }
+
+/* 교체 시기 알림 팝업 — 빨강 · 주황 글자 대신 먹색 + 굵기(지남 700 · 곧 600) */
+.sda-lists h4.is-over,
+.sda-dday.is-over { color: var(--mes-text); font-weight: 700; }
+.sda-lists h4.is-soon,
+.sda-dday.is-soon { color: var(--mes-text); font-weight: 600; }

@@ -1,11 +1,17 @@
 import { useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { IconLock, IconUser, IconHexagon, IconShieldCheck, IconEye, IconEyeOff, IconAlertTriangle } from '@tabler/icons-react';
 import { useAuth } from '../context/AuthContext';
 import { login as loginApi } from '../api/authClient';
-import LoginNetworkDiagram from '../components/LoginNetworkDiagram';
+import InquiryDialog from './InquiryDialog';
 import './LoginPage.css';
 
+/*
+ * 로그인 — 한 칸 가운데(2026-12-03 시안 2안).
+ *   [위 줄: SMART MES] [가운데: 옅은 회색 바탕 위 테두리 상자 하나 = 로그인 폼] [아래 줄: 요청 · 문의 단추 · 버전 'V x.y.z  Build yyMMdd']
+ *   요청 · 문의는 팝업(InquiryDialog)으로 받아 base_inquiry에 저장. 버전은 package.json version + 빌드 날짜(vite define).
+ *   폰: 상자 테두리 없이 폼만, 위 · 아래 줄은 그대로.
+ * 애니메이션 · transition · 그림자 · 안내 문구 없이 정적으로.
+ */
 export default function LoginPage() {
   const [loginId, setLoginId] = useState('');
   const [password, setPassword] = useState('');
@@ -14,6 +20,7 @@ export default function LoginPage() {
   const [submitting, setSubmitting] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [capsLockOn, setCapsLockOn] = useState(false);
+  const [inquiryOpen, setInquiryOpen] = useState(false);
 
   // Caps Lock 상태는 키 이벤트에서만 읽을 수 있어서, 비밀번호 칸에서 키를 누르거나 뗄 때마다 갱신한다.
   const updateCapsLock = (e) => setCapsLockOn(e.getModifierState?.('CapsLock') ?? false);
@@ -43,118 +50,78 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="login-screen">
-      <div className="login-card">
-        {/* 좌측 브랜드 패널 — 회사 로고/사진 전달되면 이 영역만 교체 */}
-        <div className="login-brand">
-          <div className="login-brand-top">
-            <div className="login-logo-slot">
-              <IconHexagon size={22} />
+    <div className="lg-screen">
+      <header className="lg-top">
+        <span className="lg-brand">
+          <span className="lg-mark" aria-hidden="true" />
+          <span className="lg-name">SMART MES</span>
+        </span>
+      </header>
+
+      <main className="lg-center">
+        <div className="lg-box">
+          <form className="lg-form" onSubmit={handleSubmit} noValidate>
+            <h1 className="lg-title">로그인</h1>
+
+            <label className="lg-field">
+              <span className="lg-label">아이디</span>
+              <input
+                className="lg-input"
+                value={loginId}
+                onChange={(e) => setLoginId(e.target.value)}
+                autoFocus
+                autoComplete="username"
+                autoCapitalize="none"
+                spellCheck={false}
+              />
+            </label>
+
+            <div className="lg-field">
+              <label className="lg-label" htmlFor="lg-password">비밀번호</label>
+              <div className="lg-pw">
+                <input
+                  id="lg-password"
+                  className="lg-input"
+                  type={showPassword ? 'text' : 'password'}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  onKeyDown={updateCapsLock}
+                  onKeyUp={updateCapsLock}
+                  onBlur={() => setCapsLockOn(false)}
+                  autoComplete="current-password"
+                />
+                <button
+                  type="button"
+                  className="lg-pw-toggle"
+                  onClick={() => setShowPassword((v) => !v)}
+                  aria-pressed={showPassword}
+                >
+                  {showPassword ? '숨기기' : '보기'}
+                </button>
+              </div>
+              {capsLockOn && <p className="lg-hint" role="status">Caps Lock이 켜져 있습니다.</p>}
             </div>
-            <span className="login-brand-name">SMART MES</span>
-          </div>
 
-          <div className="login-brand-middle">
-            <LoginNetworkDiagram />
-          </div>
+            <label className="lg-remember">
+              <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} />
+              로그인 상태 유지
+            </label>
 
-          <div className="login-brand-bottom">© 2026 회사명이 들어갈 자리. All rights reserved.</div>
+            {error && <p className="lg-error" role="alert">{error}</p>}
+
+            <button type="submit" className="lg-submit login-submit" disabled={submitting}>
+              {submitting ? '로그인 중…' : '로그인'}
+            </button>
+          </form>
         </div>
+      </main>
 
-        {/* 우측 로그인 폼 */}
-        <div className="login-form-panel">
-          <div className="login-form-box">
-            <div className="login-mobile-brand">
-              <div className="login-logo-slot" style={{ borderColor: 'var(--mes-border)', color: 'var(--mes-accent)' }}>
-                <IconHexagon size={20} />
-              </div>
-              <span style={{ fontWeight: 700, color: 'var(--mes-text)' }}>SMART MES</span>
-            </div>
+      <footer className="lg-bottom">
+        <button type="button" className="lg-inquiry" onClick={() => setInquiryOpen(true)}>요청 · 문의</button>
+        <span className="lg-ver">V {__APP_VERSION__}<span>Build {__BUILD_DATE__}</span></span>
+      </footer>
 
-            <span className="login-form-badge">사용자 로그인</span>
-            <h2 className="login-form-title">로그인</h2>
-            <p className="login-form-desc">
-              등록된 계정으로 로그인 후 시스템에 접속하세요.
-              <br />
-              권한에 따라 메뉴와 기능이 자동으로 적용됩니다.
-            </p>
-
-            <form onSubmit={handleSubmit}>
-              <div className="login-field">
-                <label className="login-field-label">아이디</label>
-                <div className="login-field-control">
-                  <IconUser size={16} />
-                  <input
-                    placeholder="아이디를 입력하세요"
-                    value={loginId}
-                    onChange={(e) => setLoginId(e.target.value)}
-                    autoFocus
-                    autoComplete="username"
-                  />
-                </div>
-              </div>
-              <div className="login-field">
-                <label className="login-field-label">비밀번호</label>
-                <div className="login-field-control has-toggle">
-                  <IconLock size={16} />
-                  <input
-                    type={showPassword ? 'text' : 'password'}
-                    placeholder="비밀번호를 입력하세요"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    onKeyDown={updateCapsLock}
-                    onKeyUp={updateCapsLock}
-                    onBlur={() => setCapsLockOn(false)}
-                    autoComplete="current-password"
-                  />
-                  <button
-                    type="button"
-                    className="login-password-toggle"
-                    onClick={() => setShowPassword((v) => !v)}
-                    aria-label={showPassword ? '비밀번호 숨기기' : '비밀번호 보기'}
-                    aria-pressed={showPassword}
-                    title={showPassword ? '비밀번호 숨기기' : '비밀번호 보기'}
-                  >
-                    {showPassword ? <IconEyeOff size={17} /> : <IconEye size={17} />}
-                  </button>
-                </div>
-                {capsLockOn && (
-                  <div className="login-capslock" role="status">
-                    <IconAlertTriangle size={14} />
-                    Caps Lock이 켜져 있습니다.
-                  </div>
-                )}
-              </div>
-
-              <label className="login-remember">
-                <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} />
-                로그인 상태 유지
-              </label>
-
-              {error && <div className="login-error">{error}</div>}
-
-              <button type="submit" className="login-submit" disabled={submitting}>
-                {submitting ? '로그인 중...' : 'MES 로그인'}
-              </button>
-            </form>
-
-            <div className="login-security-notice">
-              <IconShieldCheck size={18} />
-              <div>
-                <div className="login-security-notice-title">보안 안내</div>
-                <div className="login-security-notice-desc">
-                  인증된 사용자만 접근할 수 있으며 로그인 기록이 자동으로 저장됩니다. 로그인 실패가 반복되면 시스템관리팀에 문의하세요.
-                </div>
-              </div>
-            </div>
-
-            <div className="login-footer">
-              <span>문의: 시스템관리팀 · 사내 폐쇄망 전용</span>
-              <span className="login-footer-tag">Confidential</span>
-            </div>
-          </div>
-        </div>
-      </div>
+      {inquiryOpen && <InquiryDialog loginId={loginId} onClose={() => setInquiryOpen(false)} />}
     </div>
   );
 }

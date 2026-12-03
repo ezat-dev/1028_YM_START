@@ -1,0 +1,31 @@
+/* 설비 그림 '흉내 전체 화면'(아이폰 등 requestFullscreen이 없는 브라우저) — utils/fullscreen.js */
+.fs-able.is-pseudo-full,
+.mb-wrap.m3-wrap.is-pseudo-full,
+.mb-wrap.m3-wrap.is-full.is-pseudo-full {
+  position: fixed;
+  inset: 0;
+  z-index: 3000;
+  width: 100vw;
+  height: 100vh;
+  height: 100dvh;
+  margin: 0;
+  padding: 10px 12px 12px;
+  border: 0;
+  border-radius: 0;
+  background: #fff;
+}
+/* 세로로 들고 있으면 90° 돌려 가로처럼 꽉 채운다 */
+@media (orientation: portrait) {
+  .fs-able.is-pseudo-full,
+  .mb-wrap.m3-wrap.is-pseudo-full,
+  .mb-wrap.m3-wrap.is-full.is-pseudo-full {
+    inset: auto;
+    top: 0;
+    left: 100vw;
+    width: 100vh;
+    width: 100dvh;
+    height: 100vw;
+    transform: rotate(90deg);
+    transform-origin: top left;
+  }
+}

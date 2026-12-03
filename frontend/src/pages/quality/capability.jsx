@@ -63,27 +63,45 @@ export function useSpecs(useYn = 'Y') {
 }
 
 export function SpecSelect({ specs, value, onChange, id, className = 'mes-field-inline hd-spec-select' }) {
-  // 호기별로 묶어서 보여 준다(같은 품번도 호기마다 규격이 다르다)
-  const groups = useMemo(() => {
-    const m = new Map();
-    (specs ?? []).forEach((s) => {
-      const k = `${equipLabel(s.equipCode, s.equipName)} (${s.equipCode})`;
-      if (!m.has(k)) m.set(k, []);
-      m.get(k).push(s);
-    });
-    return [...m.entries()];
-  }, [specs]);
+  // 규격은 호기 구분 없이 품번 · 검사 항목으로 하나(2026-12-01)
   return (
     <select id={id} className={className} value={value ?? ''} onChange={(e) => onChange(e.target.value ? Number(e.target.value) : null)} aria-label="경도 규격">
-      <option value="">호기 · 품번 · 검사 항목 선택</option>
-      {groups.map(([label, list]) => (
-        <optgroup key={label} label={label}>
-          {list.map((s) => <option key={s.specId} value={s.specId}>{equipLabel(s.equipCode, s.equipName)} · {s.partNo}{s.productName ? ` ${s.productName}` : ''} · {s.itemName} ({fmtSpecRange(s)}){s.useYn === 'N' ? ' · 미사용' : ''}</option>)}
-        </optgroup>
-      ))}
+      <option value="">품번 · 검사 항목 선택</option>
+      {(specs ?? []).map((s) => <option key={s.specId} value={s.specId}>{s.partNo}{s.productName ? ` ${s.productName}` : ''} · {s.itemName} ({fmtSpecRange(s)}){s.useYn === 'N' ? ' · 미사용' : ''}</option>)}
     </select>
   );
 }
+
+/**
+ * 호기별 규격을 제품(품번 · 검사 항목 · 단위) 하나로 묶는다 — CPK · PPK는 설비로 나누지 않고 제품으로만 본다.
+ * 묶음 대표는 가장 최근에 측정한 규격(specId로 서버에 '같은 제품 전체'를 묻는다). specIds에 묶인 규격 전부.
+ */
+export const productKey = (s) => `${s.partNo}|${s.itemName}|${s.unit ?? ''}`;
+export function groupByProduct(specs) {
+  if (!specs) return null;
+  const m = new Map();
+  specs.forEach((s) => {
+    const k = productKey(s);
+    const g = m.get(k);
+    if (!g) {
+      m.set(k, { ...s, byProduct: true, specIds: [s.specId], equipCodes: [s.equipCode], ranges: new Set([fmtSpecRange(s)]) });
+      return;
+    }
+    g.specIds.push(s.specId);
+    if (!g.equipCodes.includes(s.equipCode)) g.equipCodes.push(s.equipCode);
+    g.ranges.add(fmtSpecRange(s));
+    g.measCount = (g.measCount ?? 0) + (s.measCount ?? 0);
+    if (String(s.lastMeasDt ?? '') > String(g.lastMeasDt ?? '')) {
+      // 대표를 최근 측정 규격으로 바꾸되, 모은 값은 유지
+      const keep = { specIds: g.specIds, equipCodes: g.equipCodes, ranges: g.ranges, measCount: g.measCount };
+      Object.assign(g, s, keep, { byProduct: true });
+    }
+    if (s.useYn === 'Y') g.useYn = 'Y';
+  });
+  return [...m.values()];
+}
+/** 제품 묶음의 규격 글씨 — 호기마다 다르면 '호기별 규격 다름' */
+const rangeText = (s) => (s.byProduct && s.ranges?.size > 1 ? '호기별 규격 다름' : fmtSpecRange(s));
 
 const lastMeasText = (v) => {
   if (!v) return '측정 없음';
@@ -111,15 +129,17 @@ export function SpecCombo({ specs, value, onChange }) {
   const filtered = useMemo(() => {
     const k = q.trim().toLowerCase();
     if (!k) return sorted;
-    return sorted.filter((s) => [s.partNo, s.productName, s.itemName, s.unit, s.equipCode, s.equipName, equipLabel(s.equipCode, s.equipName)]
+    return sorted.filter((s) => [s.partNo, s.productName, s.itemName, s.unit, s.equipCode, s.equipName, equipLabel(s.equipCode, s.equipName), ...(s.equipCodes ?? [])]
       .some((x) => String(x ?? '').toLowerCase().includes(k)));
   }, [sorted, q]);
-  const cur = (specs ?? []).find((s) => s.specId === value);
+  // 제품 묶음이면 묶인 규격 중 아무 것이나 value여도 그 제품으로 본다(주소 ?specId= 호환)
+  const isCur = (s) => s.specId === value || (s.specIds ?? []).includes(value);
+  const cur = (specs ?? []).find(isCur);
 
   useEffect(() => {
     if (!open) return undefined;
     setQ('');
-    setActive(Math.max(0, sorted.findIndex((s) => s.specId === value)));
+    setActive(Math.max(0, sorted.findIndex(isCur)));
     setTimeout(() => inputRef.current?.focus(), 0);
     const onDown = (e) => { if (!boxRef.current?.contains(e.target)) setOpen(false); };
     document.addEventListener('mousedown', onDown);
@@ -138,12 +158,11 @@ export function SpecCombo({ specs, value, onChange }) {
       <button type="button" className={`hd-combo-btn${open ? ' is-open' : ''}`} aria-haspopup="listbox" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
         {cur ? (
           <span className="hd-combo-cur">
-            <span className="hd-combo-eq">{equipLabel(cur.equipCode, cur.equipName)}</span>
             <b>{cur.partNo}</b>
             <span>{cur.itemName}</span>
-            <em>{fmtSpecRange(cur)}</em>
+            <em>{rangeText(cur)}</em>
           </span>
-        ) : <span className="hd-combo-ph">호기 · 품번 · 검사 항목 선택</span>}
+        ) : <span className="hd-combo-ph">품번 · 검사 항목 선택</span>}
         <IconChevronDown size={15} className="hd-combo-caret" />
       </button>
       {open && (
@@ -153,7 +172,7 @@ export function SpecCombo({ specs, value, onChange }) {
             <input
               ref={inputRef}
               value={q}
-              placeholder="호기 · 품번 · 품명 · 검사 항목 검색"
+              placeholder="품번 · 품명 · 검사 항목 검색"
               role="combobox"
               aria-expanded="true"
               aria-controls="hd-combo-list"
@@ -163,7 +182,7 @@ export function SpecCombo({ specs, value, onChange }) {
                 if (e.key === 'ArrowDown') { e.preventDefault(); setActive((i) => Math.min(filtered.length - 1, i + 1)); }
                 else if (e.key === 'ArrowUp') { e.preventDefault(); setActive((i) => Math.max(0, i - 1)); }
                 else if (e.key === 'Enter') { e.preventDefault(); if (filtered[active]) pick(filtered[active]); }
-                else if (e.key === 'Escape') setOpen(false);
+                else if (e.key === 'Escape') { e.preventDefault(); setOpen(false); } // 목록만 닫고 팝업은 그대로
               }}
             />
             <span className="hd-combo-count">{filtered.length}건</span>
@@ -176,21 +195,20 @@ export function SpecCombo({ specs, value, onChange }) {
                 id={`hd-combo-opt-${s.specId}`}
                 data-i={i}
                 role="option"
-                aria-selected={s.specId === value}
-                className={`hd-combo-opt${i === active ? ' is-active' : ''}${s.specId === value ? ' is-cur' : ''}`}
+                aria-selected={isCur(s)}
+                className={`hd-combo-opt${i === active ? ' is-active' : ''}${isCur(s) ? ' is-cur' : ''}`}
                 onMouseEnter={() => setActive(i)}
                 onMouseDown={(e) => { e.preventDefault(); pick(s); }}
               >
                 <span className="hd-combo-l1">
-                  <span className="hd-combo-eq">{equipLabel(s.equipCode, s.equipName)}</span>
                   <b>{s.partNo}</b>
                   {s.productName && <span className="hd-combo-name">{s.productName}</span>}
                   <span className="hd-combo-item">{s.itemName}</span>
                   {s.useYn === 'N' && <span className="hd-combo-off">미사용</span>}
-                  {s.specId === value && <IconCheck size={14} className="hd-combo-check" />}
+                  {isCur(s) && <IconCheck size={14} className="hd-combo-check" />}
                 </span>
                 <span className="hd-combo-l2">
-                  <span>{fmtSpecRange(s)}</span>
+                  <span>{rangeText(s)}</span>
                   <span className={s.lastMeasDt ? '' : 'is-none'}>{lastMeasText(s.lastMeasDt)}{s.measCount ? ` · ${s.measCount}건` : ''}</span>
                 </span>
               </li>
@@ -528,11 +546,11 @@ export function LotTrendChart({ cap, current, height = 220, last = 15 }) {
 }
 
 /** X̄ 관리도 + R 관리도 (크게 보기 포함) */
-export function XbarRCharts({ cap }) {
+export function XbarRCharts({ cap, height = 260 }) {
   return (
     <div className="hd-xr">
-      <ChartCard title="X̄ 관리도" sub="부분군 평균" height={260} render={(h) => <XbarChart cap={cap} height={h} />} />
-      <ChartCard title="R 관리도" sub="부분군 범위(최대 − 최소)" height={260} render={(h) => <RChart cap={cap} height={h} />} />
+      <ChartCard title="X̄ 관리도" sub="부분군 평균" height={height} render={(h) => <XbarChart cap={cap} height={h} />} />
+      <ChartCard title="R 관리도" sub="부분군 범위(최대 − 최소)" height={height} render={(h) => <RChart cap={cap} height={h} />} />
     </div>
   );
 }

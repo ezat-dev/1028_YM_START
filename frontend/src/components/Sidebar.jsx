@@ -14,6 +14,8 @@ import {
 import MENU_DATA from '../constants/menuData';
 import { useAuth } from '../context/AuthContext';
 import { useSidebar } from '../context/SidebarContext';
+import { usePermissions } from '../context/PermissionContext';
+import { SCALE_CHOICES, getScaleChoice, setScaleChoice, currentZoom } from '../utils/uiScale';
 import './Sidebar.css';
 
 // 대분류 아이콘
@@ -75,7 +77,12 @@ const MENU_ICONS = {
 const MOBILE_QUERY = '(max-width: 768px)';
 const isActivePath = (pathname, path) => pathname === path || pathname.startsWith(`${path}/`);
 
-export default function Sidebar({ menuData = MENU_DATA, mobileOpen = false, onCloseMobile }) {
+export default function Sidebar({ menuData: allMenus = MENU_DATA, mobileOpen = false, onCloseMobile }) {
+  // 조회 권한이 있는 메뉴만 보인다(권한은 소속 권한 그룹 기준). 메뉴가 하나도 없는 분류는 통째로 숨긴다.
+  const { loading: permLoading, byPath } = usePermissions();
+  const menuData = useMemo(() => (permLoading ? [] : allMenus
+    .map((g) => ({ ...g, menus: g.menus.filter((m) => byPath.get(m.path)?.canRead) }))
+    .filter((g) => g.menus.length > 0)), [allMenus, permLoading, byPath]);
   const { collapsed, setCollapsed } = useSidebar();
   const navigate = useNavigate();
   const { pathname } = useLocation();
@@ -287,6 +294,9 @@ export default function Sidebar({ menuData = MENU_DATA, mobileOpen = false, onCl
             </button>
           </div>
 
+          {/* 화면 크기 — 큰 모니터는 자동으로 키우고, 여기서 이 PC만 더 작게 · 크게 고를 수 있다 */}
+          {!isCollapsed && <ScaleSelect />}
+
           {!isMobile && (
             <button
               type="button"
@@ -310,5 +320,29 @@ export default function Sidebar({ menuData = MENU_DATA, mobileOpen = false, onCl
         </div>
       )}
     </>
+  );
+}
+
+/** 사이드바 아래 '화면 크기' — 작게 · 보통 · 크게 · 아주 크게(창 폭에 따른 자동 배율에 곱한다) */
+function ScaleSelect() {
+  const [choice, setChoice] = useState(getScaleChoice);
+  const [zoom, setZoom] = useState(currentZoom);
+  useEffect(() => {
+    const on = (e) => setZoom(e.detail);
+    window.addEventListener('mes-zoom', on);
+    return () => window.removeEventListener('mes-zoom', on);
+  }, []);
+  return (
+    <label className="sb-scale" title={`지금 화면 배율 ${Math.round(zoom * 100)}% — 큰 모니터는 자동으로 키웁니다. 이 PC에만 저장됩니다.`}>
+      <span>화면 크기</span>
+      <select
+        value={choice}
+        onChange={(e) => { setChoice(e.target.value); setScaleChoice(e.target.value); }}
+        aria-label="화면 크기"
+      >
+        {SCALE_CHOICES.map((c) => <option key={c.key} value={c.key}>{c.label}</option>)}
+      </select>
+      <em>{Math.round(zoom * 100)}%</em>
+    </label>
   );
 }

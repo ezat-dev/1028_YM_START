@@ -1,8 +1,8 @@
 /*
  * 모니터링 > TREND '예시 데이터 보기' — 실제 스냅샷(tb_temp_snapshot) 대신 화면에서 만드는 예시 값.
  *
- * - 태그: 1~6호기마다 퀜칭로 1~5존 PV, 퀜칭로 3존 SP(점선), 템퍼링로 1~3존 PV, CP PV, RX 가스 유량, C3H8 유량
- * - 승온 구간을 보여준다: 보온(퀜칭로 약 300℃) → 일정 속도로 승온 → 설정값 근처에서 살짝 넘쳤다가 안정
+ * - 태그: 1~6호기마다 소입로 1~5존 PV, 소입로 3존 SP(점선), 소려로 1~3존 PV, CP PV, RX 가스 유량, C3H8 유량
+ * - 승온 구간을 보여준다: 보온(소입로 약 300℃) → 일정 속도로 승온 → 설정값 근처에서 살짝 넘쳤다가 안정
  *   온도가 다 오르면 C3H8를 넣고 CP가 설정값까지 올라온다
  * - 승온 시작 시각(anchor)은 '예시 데이터 보기'를 켠 시각 기준으로 잡아 기본 6시간 화면에 승온~안정이 다 들어오게 한다
  * - 값은 시각(ts)과 anchor만으로 정해지는 함수라, 15초마다 기간이 밀려도 선이 끊기지 않고 이어진다
@@ -23,7 +23,7 @@ export const DEMO_RAMP_LEAD = 4.8 * HOUR;
 
 const Q_HOLD = 300; // 보온 온도
 const T_HOLD = 60;
-const Q_RATE = 4.2; // ℃/분 — 퀜칭로 승온 속도
+const Q_RATE = 4.2; // ℃/분 — 소입로 승온 속도
 const T_RATE = 1.3;
 const APPROACH = 28; // 설정값 이 만큼 아래부터는 천천히 다가가며 살짝 넘친다
 
@@ -32,14 +32,22 @@ function tag(equip, key, trendName, demoDefault) {
   return { tempId: `demo-${equip}-${key}`, colName: `demo_${equip.toLowerCase()}_${key}`, tagName: `${equip} ${trendName}`, trendName, equipId: equip, scale: '*1', enabled: 1, demoDefault };
 }
 
-// 켰을 때 처음 선택되는 태그(demoDefault): 퀜칭 1~3존 PV, 템퍼링 1~3존 PV, CP PV, RX 가스 유량
+// 켰을 때 처음 선택되는 태그(demoDefault): 소입 1~3존 PV, 소려 1~3존 PV, CP PV, RX 가스 유량
 export const DEMO_TAGS = EQUIPS.flatMap((eq) => [
-  ...[1, 2, 3, 4, 5].map((z) => tag(eq, `q${z}_pv`, `퀜칭 ${z}존 PV`, z <= 3)),
-  tag(eq, 'q3_sp', '퀜칭 3존 SP', false),
-  ...[1, 2, 3].map((z) => tag(eq, `t${z}_pv`, `템퍼링 ${z}존 PV`, true)),
+  ...[1, 2, 3, 4, 5].map((z) => tag(eq, `q${z}_pv`, `소입 ${z}존 PV`, z <= 3)),
+  tag(eq, 'q3_sp', '소입 3존 SP', false),
+  ...[1, 2, 3].map((z) => tag(eq, `t${z}_pv`, `소려 ${z}존 PV`, true)),
   tag(eq, 'cp_pv', 'CP PV', true),
   tag(eq, 'rx_flow', 'RX 가스 유량', true),
   tag(eq, 'c3h8_flow', 'C3H8 유량', false),
+]);
+
+// 존별 SP — 모바일 TREND가 PV 옆에 설정값을 보여 줄 때만 쓴다(값은 makeDemoRows 행에 같이 들어간다).
+// DEMO_TAGS에 넣지 않는 이유: PC TREND 태그 목록 · 선 색 순서가 바뀌지 않게. 소입 3존 SP는 이미 DEMO_TAGS에 있다.
+export const DEMO_SP_TAGS = EQUIPS.flatMap((eq) => [
+  ...[1, 2, 4, 5].map((z) => tag(eq, `q${z}_sp`, `소입 ${z}존 SP`, false)),
+  ...[1, 2, 3].map((z) => tag(eq, `t${z}_sp`, `소려 ${z}존 SP`, false)),
+  tag(eq, 'cp_sp', 'CP SP', false),
 ]);
 
 function hashStr(s) {
@@ -92,15 +100,19 @@ function valueOf(t, ts, anchor) {
     const hold = Q_HOLD - (3 - zoneNo) * 6;
     return +(rampCurve(m - (5 - zoneNo) * 2, hold, sv, rate) + wob * 0.8).toFixed(1);
   }
-  if (key === 'q3_sp') {
-    // SP는 승온 시작 때 한 번에 설정값으로
-    return m < 0 ? Q_HOLD : Q_SV[eq];
+  if (/^q\d_sp$/.test(key)) {
+    // SP는 승온 시작 때 한 번에 설정값으로(존마다 PV가 다가가는 값과 같게)
+    return m < 0 ? Q_HOLD - (3 - zoneNo) * 6 : Q_SV[eq] - (3 - zoneNo) * 3;
   }
+  if (/^t\d_sp$/.test(key)) {
+    return m - 10 - zoneNo * 3 < 0 ? T_HOLD + zoneNo * 2 : T_SV[eq] + (zoneNo - 2) * 3;
+  }
+  if (key === 'cp_sp') return CP_SV[eq];
   if (key.startsWith('t')) {
     const sv = T_SV[eq] + (zoneNo - 2) * 3;
     return +(rampCurve(m - 10 - zoneNo * 3, T_HOLD + zoneNo * 2, sv, T_RATE, 12) + wob * 0.5).toFixed(1);
   }
-  // 가스·CP는 퀜칭로가 설정 온도에 닿은 뒤부터
+  // 가스·CP는 소입로가 설정 온도에 닿은 뒤부터
   const g = m - qReach; // 가스 투입 후 경과(분)
   if (key === 'cp_pv') {
     const base = 0.22;
@@ -133,6 +145,7 @@ export function makeDemoRows(from, to, anchor) {
   for (let ts = Math.ceil(a / step) * step; ts <= b; ts += step) {
     const row = { record_time: fmt(new Date(ts)) };
     DEMO_TAGS.forEach((t) => { row[t.colName] = valueOf(t, ts, anchor); });
+    DEMO_SP_TAGS.forEach((t) => { row[t.colName] = valueOf(t, ts, anchor); });
     rows.push(row);
   }
   return rows;

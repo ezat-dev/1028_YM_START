@@ -1,0 +1,89 @@
+/*
+ * 기준정보 · 목록 화면(bl-page) 글씨 크기 — 화면 폭에 비례(2026-12-01 요청).
+ * 예전엔 12~13px 고정이라 1366 노트북에서 작아 보였다. 창 폭에 맞춰 커지되 작은 화면에서도 아래 값 밑으로는 줄지 않는다.
+ *   본문(표 칸 · 입력칸 · 버튼): 1366 → 13px · 1600 → 13.4px · 1920 이상 → 14px (너무 크다는 의견으로 낮춤)
+ *   머리(표 머리 · 항목칸): 본문보다 1px 작게 · 보조 글씨(두 번째 줄 · 건수): 11.5 ~ 12.5px
+ * 큰 모니터는 여기에 uiScale.js의 화면 배율이 한 번 더 곱해진다. vw는 vhZoom 플러그인이 배율로 나눠 준다.
+ */
+.bl-page {
+  /* 2026-12-01: 사용자권한 화면과 같게 고정 크기로(창 폭에 따라 커지지 않음). 큰 모니터는 uiScale.js 배율이 키운다 */
+  --bt-body: 13px;
+  --bt-head: 12px;
+  --bt-sub: 12px; /* 경도관리 기준 12px */
+  --bt-title: 18px;
+  font-size: var(--bt-body);
+  line-height: 1.45;
+  letter-spacing: -0.005em;
+}
+
+/* 제목 줄 */
+.bl-page .mes-page-title { font-size: var(--bt-title); }
+.bl-page .bl-count { font-size: var(--bt-sub); }
+.bl-page .bl-count b { font-size: var(--bt-body); }
+
+/* 조회 줄 — 입력칸 · 버튼 · 안내 글자 */
+.bl-page .bl-bar,
+.bl-page .bl-bar .mes-field-inline,
+.bl-page .bl-bar input,
+.bl-page .bl-bar select,
+.bl-page .bl-bar .bl-text { font-size: var(--bt-body); }
+
+/* 표 — SimpleTable · 일반 table · Tabulator */
+.bl-page .stbl-cell,
+.bl-page .mes-plain-table td,
+.bl-page .tabulator-row .tabulator-cell { font-size: var(--bt-body); }
+.bl-page .stbl-head-cell,
+.bl-page .mes-plain-table th,
+.bl-page .tabulator .tabulator-header .tabulator-col-title { font-size: var(--bt-head); }
+
+/* 두 번째 줄 · 보조 글씨 */
+.bl-page .mes-identity-sub,
+.bl-page .eqp-two-sub,
+.bl-page .hss-two small,
+.bl-page .bp-contact-mail,
+.bl-page .pat-sub,
+.bl-page .sl-sub,
+.bl-page .sl-main em,
+.bl-page .sl-head h3 span,
+.bl-page .mes-scroll-status,
+.bl-page .stbl-empty { font-size: var(--bt-sub); }
+.bl-page .mes-identity-name,
+.bl-page .bp-contact-phone,
+.bl-page .sl-main b { font-size: var(--bt-body); }
+.bl-page .sl-head h3 { font-size: var(--bt-head); }
+.bl-page .sl-find { font-size: var(--bt-sub); }
+
+/* 팝업 서식 — 항목칸은 머리 크기, 값 · 입력칸은 본문 크기 */
+.bl-page .fs-sheet,
+.bl-page .fs-sheet td,
+.bl-page .fs-sheet input:not([type='checkbox']):not([type='radio']),
+.bl-page .fs-sheet select,
+.bl-page .fs-sheet textarea { font-size: var(--bt-body); }
+.bl-page .fs-sheet th { font-size: var(--bt-head); }
+.bl-page .mes-modal-header h3 { font-size: calc(var(--bt-body) + 2px); }
+
+/* 사용자권한 표도 같은 크기 */
+.bl-page .au-table td { font-size: var(--bt-body); }
+
+/* ── 경도관리 화면 기준으로 통일(2026-12-01) ──
+   본문 13 / 400, 두 번째 줄 · 보조 12 / 400, 칸의 대표 값(코드 · 이름) 하나만 500, 상태 글자(사용 · 가동 등)는 본문보다 0.5px 작게 · 보통 굵기.
+   고장(700) · 점검(600)처럼 의미가 있는 상태 굵기는 그대로 둔다. */
+.bl-page .vnd-name,
+.bl-page .prd-name,
+.bl-page .dtm-reason,
+.bl-page .eqp-code,
+.bl-page .pat-name,
+.bl-page .hss-two > b { font-weight: 500; }
+.bl-page .eqp-name { font-weight: 400; }
+.bl-page .bl-st:not(.is-red):not(.is-amber) { font-weight: 400; }
+.bl-page .bl-st,
+.bl-page .hss-use,
+.bl-page .hss-off,
+.bl-page .dtr-use,
+.bl-page .lh-ok,
+.bl-page .lh-fail { font-size: calc(var(--bt-body) - 0.5px); }
+.bl-page .au-cat th { font-size: var(--bt-body); }
+.bl-page .lh-fail { font-weight: 500; }
+.bl-page .eqp-two-sub,
+.bl-page .pat-sub,
+.bl-page .prd-meta-text em { font-size: var(--bt-sub); }

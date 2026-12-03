@@ -320,3 +320,27 @@
     grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
   }
 }
+
+
+/* 2026-12-01 팝업 서식 — 파일 고르기 칸은 글자 높이에 맞춘다 */
+.fs-form .fs-sheet input.std-file[type='file'] { height: auto; padding: 4px 0; border: 0; }
+
+/* ── 2026-12-02: 아이콘 회색 고정 · 둥근 느낌 없음 · 글씨 뒤 배경 없음 ── */
+.std-page .std-header-card,
+.std-page .std-card { border-radius: 2px; }
+.std-page .std-card:hover { transform: none; border-color: var(--mes-border-strong); }
+/* 파일 아이콘 — 확장자별 색 · 배경 칸 없이 회색 한 가지 */
+.std-page .std-card-icon { width: auto; height: auto; background: none; border-radius: 0; color: #7d8793; justify-content: flex-start; }
+/* 분류 · 확장자 · 총 건수 — 알약 배경 없이 글자만 */
+.std-page .std-cat-badge,
+.std-page .std-cat-badge.plan { padding: 0; border-radius: 0; background: none; color: #4d5966; font-size: 12px; font-weight: 500; letter-spacing: 0; }
+.std-page .std-card-ext { padding: 0; border-radius: 0; background: none; color: #4d5966; font-size: 11.5px; font-weight: 500; }
+.std-page .std-doc-count { padding: 0; border-radius: 0; background: none; color: #4d5966; font-size: 12px; font-weight: 400; }
+/* 분류 탭 — 둥근 알약 대신 각진 칸, 선택은 글자 진하게 + 아랫선 */
+.std-page .std-tabs { gap: 0; padding: 0; background: none; border-radius: 0; border: 1px solid var(--mes-border-strong); }
+.std-page .std-tab { padding: 6px 14px; border-radius: 0; font-weight: 500; color: #4d5966; }
+.std-page .std-tab + .std-tab { border-left: 1px solid var(--mes-border-strong); }
+.std-page .std-tab.active { background: none; box-shadow: inset 0 -2px 0 #343b45; color: #1d2530; font-weight: 600; }
+/* 수정 · 삭제 아이콘 버튼 — 회색, 눌러도 배경 없음 */
+.std-page .std-card-manage-btn { border-radius: 2px; color: #7d8793; }
+.std-page .std-card-manage-btn:hover { background: none; color: #1d2530; }

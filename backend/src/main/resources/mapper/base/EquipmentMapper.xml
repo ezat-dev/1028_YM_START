@@ -4,7 +4,8 @@
 
     <!-- 기준정보 > 설비관리 (base_equipment) — 설비는 수십 대 이하라 페이징 없이 한 번에 -->
     <select id="selectList" parameterType="map" resultType="com.mes.domain.base.Equipment">
-        SELECT *
+        SELECT base_equipment.*,
+               (SELECT COUNT(*) FROM base_equipment_unit u WHERE u.equip_id = base_equipment.equip_id) AS unit_count
         FROM base_equipment
         <where>
             <if test="equipStatus != null and equipStatus != ''">

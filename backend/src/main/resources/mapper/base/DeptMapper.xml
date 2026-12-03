@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="DeptMapper">
+
+    <!-- 기준정보 > 사용자관리 — 부서 목록 (base_dept). 사용자의 부서는 base_user.dept_name 글자로 잇는다 -->
+
+    <select id="selectList" resultType="com.mes.domain.base.Dept">
+        SELECT d.dept_id, d.dept_name, d.sort_order, d.use_yn,
+               (SELECT COUNT(*) FROM base_user u WHERE u.dept_name = d.dept_name) AS user_count
+        FROM base_dept d
+        ORDER BY d.sort_order, d.dept_name
+    </select>
+
+    <select id="selectById" resultType="com.mes.domain.base.Dept">
+        SELECT d.dept_id, d.dept_name, d.sort_order, d.use_yn,
+               (SELECT COUNT(*) FROM base_user u WHERE u.dept_name = d.dept_name) AS user_count
+        FROM base_dept d
+        WHERE d.dept_id = #{deptId}
+    </select>
+
+    <select id="selectByName" resultType="com.mes.domain.base.Dept">
+        SELECT dept_id, dept_name, sort_order, use_yn
+        FROM base_dept
+        WHERE dept_name = #{deptName}
+    </select>
+
+    <insert id="insert" parameterType="com.mes.domain.base.Dept" useGeneratedKeys="true" keyProperty="deptId">
+        INSERT INTO base_dept (dept_name, sort_order, use_yn, reg_dt, upd_dt)
+        VALUES (#{deptName}, #{sortOrder}, #{useYn}, NOW(), NOW())
+    </insert>
+
+    <update id="update" parameterType="com.mes.domain.base.Dept">
+        UPDATE base_dept
+        SET dept_name = #{deptName},
+            sort_order = #{sortOrder},
+            use_yn = #{useYn},
+            upd_dt = NOW()
+        WHERE dept_id = #{deptId}
+    </update>
+
+    <!-- 부서 이름을 바꾸면 그 이름을 쓰던 사용자도 같이 바꾼다 -->
+    <update id="renameUsers" parameterType="map">
+        UPDATE base_user SET dept_name = #{newName}, upd_dt = NOW() WHERE dept_name = #{oldName}
+    </update>
+
+    <delete id="delete">
+        DELETE FROM base_dept WHERE dept_id = #{deptId}
+    </delete>
+
+</mapper>

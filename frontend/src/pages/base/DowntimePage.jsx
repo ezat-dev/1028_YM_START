@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { IconTags, IconPlus, IconTrash } from '@tabler/icons-react';
 import SimpleTable from '../../components/ui/SimpleTable';
 import Modal from '../../components/ui/Modal';
 import Toast from '../../components/ui/Toast';
@@ -8,6 +7,9 @@ import { usePermission } from '../../hooks/usePermission';
 import { useAuth } from '../../context/AuthContext';
 import { getReasonList, createReason, updateReason, deleteReasons } from '../../api/base/downtimeApi';
 import '../../styles/downtime.css';
+import '../../styles/baseList.css';
+import '../../styles/formSheet.css';
+import './DowntimePage.css';
 
 /*
  * 기준정보 > 비가동관리 — 비가동 사유 기준정보(계획정지/고장정지/대기/기타).
@@ -15,11 +17,12 @@ import '../../styles/downtime.css';
  */
 
 const REASON_TYPES = [
-  { value: '계획정지', tone: 'plan' },
-  { value: '고장정지', tone: 'fail' },
-  { value: '대기', tone: 'wait' },
-  { value: '기타', tone: 'etc' },
+  { value: '계획정지', tone: '' },
+  { value: '고장정지', tone: '' },
+  { value: '대기', tone: ' is-faint' },
+  { value: '기타', tone: ' is-faint' },
 ];
+// 구분 글씨 — 색 없이: 계획 · 고장정지는 보통 먹색, 대기 · 기타는 옅게(점 · 칩 · 빨강 없음)
 const TONE = Object.fromEntries(REASON_TYPES.map((t) => [t.value, t.tone]));
 const EMPTY_REASON = { reasonCode: '', reasonName: '', reasonType: '계획정지', reasonGroup: '', sortOrder: 0, useYn: 'Y', remark: '' };
 // CHECK SHEET 코드표 그룹
@@ -31,20 +34,23 @@ const fmtDt = (v) => (v ? String(v).replace('T', ' ').slice(0, 16) : '');
 const who = (name, id) => (name || id ? `${name || '-'}${id ? ` (${id})` : ''}` : '');
 const shortDt = (v) => (v ? String(v).replace('T', ' ').slice(5, 16).replace('-', '/') : '');
 
-/** 표 셀 — 1줄 등록, (수정됐으면) 2줄 수정 */
+/** 표 셀 — 마지막으로 손댄 시각 · 사람 한 줄(다른 화면과 같은 줄 높이). 등록/수정 자세한 내용은 툴팁 */
 function AuditCell({ row }) {
   const reg = who(row.regUserName, row.regUserId) || '-';
   const upd = who(row.updUserName, row.updUserId);
+  const dt = upd ? row.updDt : row.regDt;
+  const name = upd ? (row.updUserName || row.updUserId) : (row.regUserName || row.regUserId || '-');
+  const title = [`등록 ${reg} · ${fmtDt(row.regDt)}`, upd ? `수정 ${upd} · ${fmtDt(row.updDt)}` : ''].filter(Boolean).join('\n');
   return (
-    <span className="dtm-audit">
-      <span title={`등록 ${reg} · ${fmtDt(row.regDt)}`}><em>등록</em>{reg}<small>{shortDt(row.regDt)}</small></span>
-      {upd && <span className="is-upd" title={`수정 ${upd} · ${fmtDt(row.updDt)}`}><em>수정</em>{upd}<small>{shortDt(row.updDt)}</small></span>}
+    <span className="dtr-audit" title={title}>
+      <span>{shortDt(dt)}</span>
+      <small>{name}</small>
     </span>
   );
 }
 
-function TypeBadge({ value }) {
-  return <span className={`dtm-type is-${TONE[value] ?? 'etc'}`}><i />{value}</span>;
+function TypeText({ value }) {
+  return <span className={`bl-st${TONE[value] ?? ' is-faint'}`}>{value}</span>;
 }
 
 export default function DowntimePage() {
@@ -66,24 +72,9 @@ export default function DowntimePage() {
   useEffect(() => { load(); }, [load]);
 
   return (
-    <div className="mes-page dtm-page mes-page-fill">
+    <div className="mes-page dtm-page bl-page dtr-page mes-page-fill">
       <ReasonList reasons={reasons} loading={loading} permission={permission} user={user} showToast={showToast} onChanged={load} />
       <Toast toast={toast} />
-    </div>
-  );
-}
-
-function Header({ action }) {
-  return (
-    <div className="dtm-header-top">
-      <div className="mes-page-heading">
-        <div className="mes-page-icon"><IconTags size={20} /></div>
-        <div>
-          <h2 className="mes-page-title">비가동관리</h2>
-          <p className="mes-page-desc">비가동 사유 기준정보를 관리합니다. 설비비가동현황에서 비가동을 등록할 때 이 목록에서 고릅니다. 행을 더블클릭하면 수정할 수 있습니다.</p>
-        </div>
-      </div>
-      <div className="dtm-header-right">{action}</div>
     </div>
   );
 }
@@ -91,6 +82,9 @@ function Header({ action }) {
 function ReasonList({ reasons, loading, permission, user, showToast, onChanged }) {
   const [typeSel, setTypeSel] = useState('');
   const [useYnSel, setUseYnSel] = useState('');
+  // 검색어 — 입력 후 Enter 또는 [조회]로 적용(다른 기준정보 화면과 같은 방식)
+  const [keywordSel, setKeywordSel] = useState('');
+  const [keyword, setKeyword] = useState('');
   const [selectedKeys, setSelectedKeys] = useState(new Set());
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState(null);
@@ -98,7 +92,9 @@ function ReasonList({ reasons, loading, permission, user, showToast, onChanged }
   const [formError, setFormError] = useState('');
   const [saving, setSaving] = useState(false);
 
-  const rows = reasons.filter((r) => (!typeSel || r.reasonType === typeSel) && (!useYnSel || r.useYn === useYnSel));
+  const kw = keyword.trim().toLowerCase();
+  const rows = reasons.filter((r) => (!typeSel || r.reasonType === typeSel) && (!useYnSel || r.useYn === useYnSel)
+    && (!kw || [r.reasonCode, r.reasonName, r.reasonGroup, r.remark].some((v) => String(v ?? '').toLowerCase().includes(kw))));
   const setField = (k, v) => setForm((f) => ({ ...f, [k]: v }));
 
   const openCreate = () => {
@@ -158,51 +154,55 @@ function ReasonList({ reasons, loading, permission, user, showToast, onChanged }
     { key: 'no', title: 'No', width: 46, align: 'center', render: (r, idx) => idx + 1 },
     { key: 'reasonCode', title: '사유코드', width: 90, align: 'center', sortValue: (r) => r.reasonCode, render: (r) => <span className="dtm-num">{r.reasonCode}</span> },
     { key: 'reasonName', title: '사유명', width: 170, sortValue: (r) => r.reasonName, render: (r) => <span className="dtm-reason">{r.reasonName}</span> },
-    { key: 'reasonType', title: '구분', width: 100, align: 'center', sortValue: (r) => r.reasonType, render: (r) => <TypeBadge value={r.reasonType} /> },
-    { key: 'reasonGroup', title: '그룹(CHECK SHEET)', width: 130, sortValue: (r) => r.reasonGroup ?? '', render: (r) => (r.reasonGroup ? <span>{r.reasonGroup}</span> : <span className="dtm-empty">-</span>) },
+    { key: 'reasonType', title: '구분', width: 100, align: 'center', sortValue: (r) => r.reasonType, render: (r) => <TypeText value={r.reasonType} /> },
+    { key: 'reasonGroup', title: <span title="CHECK SHEET 비가동 코드표의 큰 분류">점검 그룹</span>, width: 130, sortValue: (r) => r.reasonGroup ?? '', render: (r) => (r.reasonGroup ? <span>{r.reasonGroup}</span> : <span className="dtm-empty">-</span>) },
     { key: 'sortOrder', title: '정렬', width: 64, align: 'center', sortValue: (r) => r.sortOrder, render: (r) => <span className="dtm-num">{r.sortOrder}</span> },
     { key: 'useCount', title: '사용 건수', width: 84, align: 'right', sortValue: (r) => r.useCount, render: (r) => <span className="dtm-num">{(r.useCount ?? 0).toLocaleString()}건</span> },
     {
       key: 'useYn', title: '사용', width: 70, align: 'center', sortValue: (r) => r.useYn,
-      render: (r) => <span className={`mes-badge ${r.useYn === 'Y' ? 'mes-badge-success' : 'dtm-badge-off'}`}>{r.useYn === 'Y' ? '사용' : '미사용'}</span>,
+      render: (r) => <span className={r.useYn === 'Y' ? 'dtr-use' : 'dtr-off'}>{r.useYn === 'Y' ? '사용' : '미사용'}</span>,
     },
-    { key: 'remark', title: '비고', width: 200, render: (r) => (r.remark ? <span className="dtm-memo" title={r.remark}>{r.remark}</span> : <span className="dtm-empty">-</span>) },
-    { key: 'audit', title: '등록 / 수정', width: 190, sortValue: (r) => r.updDt ?? r.regDt, render: (r) => <AuditCell row={r} /> },
+    { key: 'remark', title: '비고', width: 180, render: (r) => (r.remark ? <span className="dtm-memo" title={r.remark}>{r.remark}</span> : <span className="dtm-empty">-</span>) },
+    { key: 'audit', title: '최근 변경', width: 170, sortValue: (r) => r.updDt ?? r.regDt, render: (r) => <AuditCell row={r} /> },
   ], []);
 
   return (
     <>
-      <div className="dtm-header-card">
-        <Header
-          action={(
-            <button type="button" className="mes-btn mes-btn-primary" disabled={!permission.canCreate} onClick={openCreate}>
-              <IconPlus size={15} /> 사유 등록
-            </button>
-          )}
+      <header className="bl-top">
+        <h2 className="mes-page-title">비가동관리</h2>
+        <div className="bl-count">
+          <span><b>{rows.length}</b>건</span>
+          {rows.length !== reasons.length && <span>전체 {reasons.length}건</span>}
+        </div>
+      </header>
+      <div className="bl-bar">
+        <select className="mes-field-inline" value={typeSel} onChange={(e) => setTypeSel(e.target.value)} aria-label="구분">
+          <option value="">전체 구분</option>
+          {REASON_TYPES.map((t) => <option key={t.value} value={t.value}>{t.value}</option>)}
+        </select>
+        <select className="mes-field-inline" value={useYnSel} onChange={(e) => setUseYnSel(e.target.value)} aria-label="사용여부">
+          <option value="">전체 (사용/미사용)</option>
+          <option value="Y">사용</option>
+          <option value="N">미사용</option>
+        </select>
+        <input
+          className="mes-field-inline bl-search"
+          placeholder="사유코드 · 사유명 · 그룹 · 비고"
+          value={keywordSel}
+          onChange={(e) => setKeywordSel(e.target.value)}
+          onKeyDown={(e) => { if (e.key === 'Enter') setKeyword(keywordSel); }}
+          aria-label="검색어"
         />
-        <div className="dtm-header-sep" />
-        <div className="dtm-header-controls">
-          <select className="mes-field-inline" value={typeSel} onChange={(e) => setTypeSel(e.target.value)} aria-label="구분">
-            <option value="">전체 구분</option>
-            {REASON_TYPES.map((t) => <option key={t.value} value={t.value}>{t.value}</option>)}
-          </select>
-          <select className="mes-field-inline" value={useYnSel} onChange={(e) => setUseYnSel(e.target.value)} aria-label="사용여부">
-            <option value="">전체 (사용/미사용)</option>
-            <option value="Y">사용</option>
-            <option value="N">미사용</option>
-          </select>
-          <span className="dtm-count">총 {rows.length}건</span>
-          <span className="dtm-help">등록 화면의 사유 목록은 정렬 순서대로 보입니다.</span>
-          <div className="dtm-header-spacer" />
+        <button type="button" className="mes-btn mes-btn-secondary" onClick={() => setKeyword(keywordSel)}>조회</button>
+        <div className="bl-actions bl-bar-actions">
           {permission.canDelete && (
-            <button type="button" className="mes-btn mes-btn-danger" onClick={handleDeleteSelected}>
-              <IconTrash size={15} /> 선택 삭제
-            </button>
+            <button type="button" className="mes-btn mes-btn-secondary" onClick={handleDeleteSelected}>선택 삭제</button>
           )}
+          <button type="button" className="mes-btn mes-btn-primary" disabled={!permission.canCreate} onClick={openCreate}>사유 등록</button>
         </div>
       </div>
 
-      <div className="mes-card mes-card-fill dtm-table-card">
+      <div className="mes-card mes-card-fill bl-sheet">
         <div className="dtm-table-wrap">
           <SimpleTable
             data={rows}
@@ -219,50 +219,58 @@ function ReasonList({ reasons, loading, permission, user, showToast, onChanged }
       </div>
 
       {formOpen && (
-        <Modal title={editing ? `비가동 사유 수정 — ${editing.reasonCode}` : '비가동 사유 등록'} onClose={() => setFormOpen(false)}>
-          <form onSubmit={submit} className="dtm-form">
-            <div className="mes-form-grid">
-              <div className="mes-field">
-                <label>사유코드</label>
-                <input value={form.reasonCode} onChange={(e) => setField('reasonCode', e.target.value.toUpperCase())} placeholder={editing ? '' : '비워두면 자동 채번 (DR011)'} disabled={!!editing} maxLength={20} />
-              </div>
-              <div className="mes-field">
-                <label>사유명 *</label>
-                <input value={form.reasonName} onChange={(e) => setField('reasonName', e.target.value)} maxLength={100} autoFocus />
-              </div>
-              <div className="mes-field mes-field-full">
-                <label>구분</label>
-                <div className="dtm-type-pick" role="radiogroup" aria-label="구분">
-                  {REASON_TYPES.map((t) => (
-                    <button key={t.value} type="button" role="radio" aria-checked={form.reasonType === t.value} className={`dtm-type-opt is-${t.tone}${form.reasonType === t.value ? ' is-on' : ''}`} onClick={() => setField('reasonType', t.value)}>
-                      <i />{t.value}
-                    </button>
-                  ))}
-                </div>
-              </div>
-              <div className="mes-field">
-                <label>그룹 <small>CHECK SHEET 코드표</small></label>
-                <input list="dtm-reason-groups" value={form.reasonGroup ?? ''} onChange={(e) => setField('reasonGroup', e.target.value)} maxLength={30} placeholder="없으면 비움" />
-                <datalist id="dtm-reason-groups">{REASON_GROUPS.map((g) => <option key={g} value={g} />)}</datalist>
-              </div>
-              <div className="mes-field">
-                <label>정렬 순서</label>
-                <input type="number" min={0} value={form.sortOrder} onChange={(e) => setField('sortOrder', e.target.value)} />
-              </div>
-              <div className="mes-field">
-                <label>사용여부</label>
-                <select value={form.useYn} onChange={(e) => setField('useYn', e.target.value)}>
-                  <option value="Y">사용</option>
-                  <option value="N">미사용</option>
-                </select>
-              </div>
-            </div>
-            <div className="mes-field">
-              <label>비고</label>
-              <textarea rows={2} value={form.remark} onChange={(e) => setField('remark', e.target.value)} maxLength={300} />
-            </div>
-            {formError && <div className="mes-error" style={{ marginTop: 4 }}>{formError}</div>}
+        <Modal title={editing ? `비가동 사유 수정 — ${editing.reasonCode}` : '비가동 사유 등록'} onClose={() => setFormOpen(false)} large className="dtr-modal">
+          <form onSubmit={submit} className="fs-form">
+            <table className="fs-sheet">
+              <colgroup><col className="fs-th" /><col /><col className="fs-th" /><col /></colgroup>
+              <tbody>
+                <tr>
+                  <th><label htmlFor="dtr-code">사유코드</label></th>
+                  <td>
+                    <input id="dtr-code" value={form.reasonCode} onChange={(e) => setField('reasonCode', e.target.value.toUpperCase())} placeholder={editing ? '' : '비우면 자동 채번'} disabled={!!editing} maxLength={20} />
+                  </td>
+                  <th><label htmlFor="dtr-name">사유명<em>*</em></label></th>
+                  <td>
+                    <input id="dtr-name" value={form.reasonName} onChange={(e) => setField('reasonName', e.target.value)} maxLength={100} autoFocus />
+                  </td>
+                </tr>
+                <tr>
+                  <th><label htmlFor="dtr-type">구분</label></th>
+                  <td>
+                    <select id="dtr-type" value={form.reasonType} onChange={(e) => setField('reasonType', e.target.value)}>
+                      {REASON_TYPES.map((t) => <option key={t.value} value={t.value}>{t.value}</option>)}
+                    </select>
+                  </td>
+                  <th><label htmlFor="dtr-group" title="CHECK SHEET 코드표의 큰 분류">그룹</label></th>
+                  <td>
+                    <input id="dtr-group" list="dtm-reason-groups" value={form.reasonGroup ?? ''} onChange={(e) => setField('reasonGroup', e.target.value)} maxLength={30} title="CHECK SHEET 코드표의 큰 분류 — 없으면 비움" />
+                    <datalist id="dtm-reason-groups">{REASON_GROUPS.map((g) => <option key={g} value={g} />)}</datalist>
+                  </td>
+                </tr>
+                <tr>
+                  <th><label htmlFor="dtr-sort">정렬 순서</label></th>
+                  <td>
+                    <input id="dtr-sort" type="number" min={0} value={form.sortOrder} onChange={(e) => setField('sortOrder', e.target.value)} />
+                  </td>
+                  <th><label htmlFor="dtr-use">사용</label></th>
+                  <td>
+                    <select id="dtr-use" value={form.useYn} onChange={(e) => setField('useYn', e.target.value)}>
+                      <option value="Y">사용</option>
+                      <option value="N">미사용</option>
+                    </select>
+                  </td>
+                </tr>
+                <tr>
+                  <th><label htmlFor="dtr-remark">비고</label></th>
+                  <td colSpan={3}>
+                    <textarea id="dtr-remark" rows={2} value={form.remark} onChange={(e) => setField('remark', e.target.value)} maxLength={300} />
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+            {formError && <div className="mes-error">{formError}</div>}
             <div className="mes-modal-footer">
+              <span className="fs-foot-note">설비비가동현황 등록 화면의 사유 목록은 정렬 순서대로 보입니다.</span>
               <button type="button" className="mes-btn mes-btn-secondary" onClick={() => setFormOpen(false)}>취소</button>
               <button type="submit" className="mes-btn mes-btn-primary" disabled={saving}>{saving ? '저장 중...' : '저장'}</button>
             </div>

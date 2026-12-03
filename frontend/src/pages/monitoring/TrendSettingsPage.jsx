@@ -3,6 +3,7 @@ import { IconPlus, IconSearch, IconChartLine, IconDatabase } from '@tabler/icons
 import DataTable from '../../components/ui/DataTable';
 import Modal from '../../components/ui/Modal';
 import Toast from '../../components/ui/Toast';
+import '../../styles/formSheet.css';
 import { useToast } from '../../hooks/useToast';
 import { getFullList, createTag, updateTag, deleteTag, getSnapshots } from '../../api/monitoring/trendSettingsApi';
 
@@ -293,44 +294,41 @@ export default function TrendSettingsPage() {
 
       {modalOpen && (
         <Modal title={editing ? '태그 수정' : '태그 등록'} onClose={() => setModalOpen(false)} large>
-          <form onSubmit={handleSubmit}>
-            <div className="mes-form-grid">
-              <div className="mes-field">
-                <label>태그 이름 *</label>
-                <input value={form.tagName} onChange={(e) => setForm({ ...form, tagName: e.target.value })} />
-              </div>
-              <div className="mes-field">
-                <label>트렌드 표시명</label>
-                <input value={form.trendName} onChange={(e) => setForm({ ...form, trendName: e.target.value })} placeholder="예) 침탄_PV_1" />
-              </div>
-              <div className="mes-field">
-                <label>PLC 주소 *</label>
-                <input value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} placeholder="예) D0" />
-              </div>
-              <div className="mes-field">
-                <label>PLC ID *</label>
-                <input value={form.plcId} onChange={(e) => setForm({ ...form, plcId: e.target.value })} />
-              </div>
-              <div className="mes-field">
-                <label>설비</label>
-                <input value={form.equipId} onChange={(e) => setForm({ ...form, equipId: e.target.value })} placeholder="예) MBF1" />
-              </div>
-              <div className="mes-field">
-                <label>컬럼명 (비워두면 자동 생성)</label>
-                <input value={form.colName} onChange={(e) => setForm({ ...form, colName: e.target.value })} />
-              </div>
-              <div className="mes-field">
-                <label>보정식</label>
-                <input value={form.scale} onChange={(e) => setForm({ ...form, scale: e.target.value })} placeholder="+50 / -100 / *0.01 / /2" />
-              </div>
-              <div className="mes-field">
-                <label>사용 여부</label>
-                <select value={form.enabled} onChange={(e) => setForm({ ...form, enabled: Number(e.target.value) })}>
-                  <option value={1}>사용</option>
-                  <option value={0}>중지</option>
-                </select>
-              </div>
-            </div>
+          <form onSubmit={handleSubmit} className="fs-form">
+            <table className="fs-sheet">
+              <colgroup><col className="fs-th" /><col /><col className="fs-th" /><col /></colgroup>
+              <tbody>
+                <tr>
+                  <th><label htmlFor="ts-tag-name">태그 이름<em>*</em></label></th>
+                  <td><input id="ts-tag-name" value={form.tagName} onChange={(e) => setForm({ ...form, tagName: e.target.value })} /></td>
+                  <th><label htmlFor="ts-tag-trend">트렌드 표시명</label></th>
+                  <td><input id="ts-tag-trend" value={form.trendName} onChange={(e) => setForm({ ...form, trendName: e.target.value })} placeholder="예) 침탄_PV_1" /></td>
+                </tr>
+                <tr>
+                  <th><label htmlFor="ts-tag-addr">PLC 주소<em>*</em></label></th>
+                  <td><input id="ts-tag-addr" value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} placeholder="예) D0" /></td>
+                  <th><label htmlFor="ts-tag-plc">PLC ID<em>*</em></label></th>
+                  <td><input id="ts-tag-plc" value={form.plcId} onChange={(e) => setForm({ ...form, plcId: e.target.value })} /></td>
+                </tr>
+                <tr>
+                  <th><label htmlFor="ts-tag-equip">설비</label></th>
+                  <td><input id="ts-tag-equip" value={form.equipId} onChange={(e) => setForm({ ...form, equipId: e.target.value })} placeholder="예) MBF1" /></td>
+                  <th><label htmlFor="ts-tag-col">컬럼명</label></th>
+                  <td><input id="ts-tag-col" value={form.colName} onChange={(e) => setForm({ ...form, colName: e.target.value })} placeholder="비우면 자동 생성" /></td>
+                </tr>
+                <tr>
+                  <th><label htmlFor="ts-tag-scale">보정식</label></th>
+                  <td><input id="ts-tag-scale" value={form.scale} onChange={(e) => setForm({ ...form, scale: e.target.value })} placeholder="+50 / -100 / *0.01 / /2" /></td>
+                  <th><label htmlFor="ts-tag-use">사용 여부</label></th>
+                  <td>
+                    <select id="ts-tag-use" value={form.enabled} onChange={(e) => setForm({ ...form, enabled: Number(e.target.value) })}>
+                      <option value={1}>사용</option>
+                      <option value={0}>중지</option>
+                    </select>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
             {formError && <div className="mes-error" style={{ marginTop: 4 }}>{formError}</div>}
             <div className="mes-modal-footer">
               <button type="button" className="mes-btn mes-btn-secondary" onClick={() => setModalOpen(false)}>

@@ -1,13 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import {
-  IconBooks, IconPlus, IconSearch, IconEye, IconDownload, IconEdit, IconTrash,
-  IconFileTypePdf, IconFileTypeDoc, IconFileTypeXls, IconPhoto, IconFile,
-} from '@tabler/icons-react';
+import { IconPlus, IconSearch, IconEye, IconDownload, IconEdit, IconTrash, IconFileTypePdf, IconFileTypeDoc, IconFileTypeXls, IconPhoto, IconFile } from '@tabler/icons-react';
 import Modal from '../../components/ui/Modal';
 import Toast from '../../components/ui/Toast';
 import { useToast } from '../../hooks/useToast';
 import { usePermission } from '../../hooks/usePermission';
 import { getList, createDoc, updateDoc, deleteDoc, previewUrl, downloadUrl } from '../../api/condition/standardApi';
+import '../../styles/formSheet.css';
 import './StandardPage.css';
 
 const CATEGORY_TABS = [
@@ -156,12 +154,8 @@ export default function StandardPage() {
       <div className="std-header-card">
         <div className="std-header-top">
           <div className="mes-page-heading">
-            <div className="mes-page-icon std-page-icon">
-              <IconBooks size={20} />
-            </div>
             <div>
               <h2 className="mes-page-title">관리계획서 및 작업표준서</h2>
-              <p className="mes-page-desc">설비별 관리계획서·작업표준서 문서를 등록하고 미리보기·다운로드할 수 있습니다.</p>
             </div>
           </div>
           <button
@@ -206,11 +200,11 @@ export default function StandardPage() {
         ) : (
           filteredDocs.map((doc) => {
             const ext = getExt(doc.origFileName);
-            const { Icon, color } = docIcon(ext);
+            const { Icon } = docIcon(ext);
             return (
               <div key={doc.id} className="std-card">
                 <div className="std-card-top">
-                  <div className="std-card-icon" style={{ background: `${color}1a`, color }}>
+                  <div className="std-card-icon">
                     <Icon size={26} />
                   </div>
                   <div className="std-card-top-right">
@@ -264,49 +258,47 @@ export default function StandardPage() {
       </div>
 
       {formOpen && (
-        <Modal title={editing ? '문서 수정' : '문서 등록'} onClose={() => setFormOpen(false)}>
-          <form onSubmit={handleSubmit}>
-            <div className="mes-form-grid">
-              <div className="mes-field mes-field-full">
-                <label>문서명 *</label>
-                <input value={form.docTitle} onChange={(e) => setForm({ ...form, docTitle: e.target.value })} />
-              </div>
-              <div className="mes-field">
-                <label>구분</label>
-                <select value={form.docCategory} onChange={(e) => setForm({ ...form, docCategory: e.target.value })}>
-                  <option value="관리계획서">관리계획서</option>
-                  <option value="작업표준서">작업표준서</option>
-                </select>
-              </div>
-              <div className="mes-field">
-                <label>관련 설비</label>
-                <input value={form.equipName} onChange={(e) => setForm({ ...form, equipName: e.target.value })} placeholder="예) MBF1" />
-              </div>
-              <div className="mes-field">
-                <label>개정번호</label>
-                <input value={form.revNo} onChange={(e) => setForm({ ...form, revNo: e.target.value })} placeholder="예) 3" />
-              </div>
-              <div className="mes-field">
-                <label>적용일자</label>
-                <input type="date" value={form.effectiveDate} onChange={(e) => setForm({ ...form, effectiveDate: e.target.value })} />
-              </div>
-              <div className="mes-field mes-field-full">
-                <label>비고</label>
-                <textarea
-                  rows={3}
-                  value={form.remark}
-                  onChange={(e) => setForm({ ...form, remark: e.target.value })}
-                />
-              </div>
-              <div className="mes-field mes-field-full">
-                <label>{editing ? '파일 교체 (선택)' : '파일 *'}</label>
-                <input type="file" onChange={(e) => setFormFile(e.target.files?.[0] ?? null)} />
-                <span className="mes-hint">
-                  {editing && '파일을 선택하지 않으면 기존 파일이 유지됩니다. '}
-                  미리보기는 이미지·PDF 형식만 지원하며, 그 외 형식은 다운로드로 확인합니다.
-                </span>
-              </div>
-            </div>
+        <Modal title={editing ? '문서 수정' : '문서 등록'} onClose={() => setFormOpen(false)} large>
+          <form onSubmit={handleSubmit} className="fs-form">
+            <table className="fs-sheet">
+              <colgroup><col className="fs-th" /><col /><col className="fs-th" /><col /></colgroup>
+              <tbody>
+                <tr>
+                  <th><label htmlFor="std-title">문서명<em>*</em></label></th>
+                  <td colSpan={3}><input id="std-title" value={form.docTitle} onChange={(e) => setForm({ ...form, docTitle: e.target.value })} /></td>
+                </tr>
+                <tr>
+                  <th><label htmlFor="std-cat">구분</label></th>
+                  <td>
+                    <select id="std-cat" value={form.docCategory} onChange={(e) => setForm({ ...form, docCategory: e.target.value })}>
+                      <option value="관리계획서">관리계획서</option>
+                      <option value="작업표준서">작업표준서</option>
+                    </select>
+                  </td>
+                  <th><label htmlFor="std-equip">관련 설비</label></th>
+                  <td><input id="std-equip" value={form.equipName} onChange={(e) => setForm({ ...form, equipName: e.target.value })} placeholder="예) MBF1" /></td>
+                </tr>
+                <tr>
+                  <th><label htmlFor="std-rev">개정번호</label></th>
+                  <td><input id="std-rev" value={form.revNo} onChange={(e) => setForm({ ...form, revNo: e.target.value })} placeholder="예) 3" /></td>
+                  <th><label htmlFor="std-date">적용일자</label></th>
+                  <td><input id="std-date" type="date" value={form.effectiveDate} onChange={(e) => setForm({ ...form, effectiveDate: e.target.value })} /></td>
+                </tr>
+                <tr>
+                  <th><label htmlFor="std-remark">비고</label></th>
+                  <td colSpan={3}>
+                    <textarea id="std-remark" rows={3} value={form.remark} onChange={(e) => setForm({ ...form, remark: e.target.value })} />
+                  </td>
+                </tr>
+                <tr>
+                  <th><label htmlFor="std-file">{editing ? '파일 교체' : <>파일<em>*</em></>}</label></th>
+                  <td colSpan={3}>
+                    <input id="std-file" type="file" className="std-file" onChange={(e) => setFormFile(e.target.files?.[0] ?? null)} />
+                    {editing && <span className="fs-hint">고르지 않으면 지금 파일을 그대로 둡니다.</span>}
+                  </td>
+                </tr>
+              </tbody>
+            </table>
             {formError && <div className="mes-error" style={{ marginTop: 4 }}>{formError}</div>}
             <div className="mes-modal-footer">
               <button type="button" className="mes-btn mes-btn-secondary" onClick={() => setFormOpen(false)}>취소</button>

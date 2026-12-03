@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
 import { IconPlus, IconTrash, IconAlertTriangle, IconDatabase } from '@tabler/icons-react';
 import Modal from '../../components/ui/Modal';
+import '../../styles/formSheet.css';
 import { useAuth } from '../../context/AuthContext';
 import { createReason, updateReason } from '../../api/base/downtimeApi';
 import { createDefectType, updateDefectType } from '../../api/quality/nonconformApi';
@@ -755,23 +756,35 @@ function ReasonModal({ item, group, onClose, onSaved }) {
   return (
     <Modal title={item ? `비가동 코드 수정 — ${item.reasonCode}` : '비가동 코드 추가'} onClose={onClose}
       footer={<><button type="button" className="mes-btn mes-btn-secondary" onClick={onClose}>취소</button><button type="submit" form="cs-reason-form" className="mes-btn mes-btn-primary">저장</button></>}>
-      <form id="cs-reason-form" className="dtm-form" onSubmit={submit}>
-        <div className="cs-form-2">
-          <label className="mes-field"><span>코드 *</span><input className="dtm-input" value={f.reasonCode} maxLength={20} disabled={Boolean(item)} onChange={set('reasonCode')} placeholder="예) AF" /></label>
-          <label className="mes-field"><span>이름 *</span><input className="dtm-input" value={f.reasonName} maxLength={100} onChange={set('reasonName')} placeholder="예) 설비변성로" /></label>
-        </div>
-        <div className="cs-form-2">
-          <label className="mes-field"><span>그룹</span>
-            <input className="dtm-input" list="cs-groups" value={f.reasonGroup} maxLength={30} onChange={set('reasonGroup')} />
-            <datalist id="cs-groups">{GROUPS.map((g) => <option key={g} value={g} />)}</datalist>
-          </label>
-          <label className="mes-field"><span>비가동 구분 <small>설비비가동현황 통계</small></span>
-            <select className="dtm-input" value={f.reasonType} onChange={set('reasonType')}>{REASON_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}</select>
-          </label>
-        </div>
-        <label className="mes-field"><span>사용</span>
-          <select className="dtm-input" value={f.useYn} onChange={set('useYn')}><option value="Y">사용</option><option value="N">미사용(코드표에서 숨김)</option></select>
-        </label>
+      <form id="cs-reason-form" className="fs-form" onSubmit={submit}>
+        <table className="fs-sheet">
+          <colgroup><col className="fs-th" /><col /></colgroup>
+          <tbody>
+            <tr>
+              <th><label htmlFor="cs-rs-code">코드<em>*</em></label></th>
+              <td><input id="cs-rs-code" value={f.reasonCode} maxLength={20} disabled={Boolean(item)} onChange={set('reasonCode')} placeholder="예) AF" /></td>
+            </tr>
+            <tr>
+              <th><label htmlFor="cs-rs-name">이름<em>*</em></label></th>
+              <td><input id="cs-rs-name" value={f.reasonName} maxLength={100} onChange={set('reasonName')} placeholder="예) 설비변성로" /></td>
+            </tr>
+            <tr>
+              <th><label htmlFor="cs-rs-group">그룹</label></th>
+              <td>
+                <input id="cs-rs-group" list="cs-groups" value={f.reasonGroup} maxLength={30} onChange={set('reasonGroup')} />
+                <datalist id="cs-groups">{GROUPS.map((g) => <option key={g} value={g} />)}</datalist>
+              </td>
+            </tr>
+            <tr>
+              <th><label htmlFor="cs-rs-type">비가동 구분</label></th>
+              <td><select id="cs-rs-type" value={f.reasonType} onChange={set('reasonType')} title="설비비가동현황 통계에 쓰는 구분">{REASON_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}</select></td>
+            </tr>
+            <tr>
+              <th><label htmlFor="cs-rs-use">사용</label></th>
+              <td><select id="cs-rs-use" value={f.useYn} onChange={set('useYn')}><option value="Y">사용</option><option value="N">미사용(코드표에서 숨김)</option></select></td>
+            </tr>
+          </tbody>
+        </table>
         {error && <div className="mes-error">{error}</div>}
       </form>
     </Modal>
@@ -798,17 +811,28 @@ function DefectModal({ item, onClose, onSaved }) {
   return (
     <Modal title={item ? `불량 구분 수정 — ${item.defectCode}` : '불량 구분 추가'} onClose={onClose}
       footer={<><button type="button" className="mes-btn mes-btn-secondary" onClick={onClose}>취소</button><button type="submit" form="cs-defect-form" className="mes-btn mes-btn-primary">저장</button></>}>
-      <form id="cs-defect-form" className="dtm-form" onSubmit={submit}>
-        <div className="cs-form-2">
-          <label className="mes-field"><span>코드 *</span><input className="dtm-input" value={f.defectCode} maxLength={10} disabled={Boolean(item)} onChange={set('defectCode')} placeholder="예) A" /></label>
-          <label className="mes-field"><span>이름 *</span><input className="dtm-input" value={f.defectName} maxLength={50} onChange={set('defectName')} placeholder="예) 경도불량" /></label>
-        </div>
-        <div className="cs-form-2">
-          <label className="mes-field"><span>순서</span><input className="dtm-input" type="number" value={f.sortOrder} onChange={set('sortOrder')} /></label>
-          <label className="mes-field"><span>사용</span>
-            <select className="dtm-input" value={f.useYn} onChange={set('useYn')}><option value="Y">사용</option><option value="N">미사용</option></select>
-          </label>
-        </div>
+      <form id="cs-defect-form" className="fs-form" onSubmit={submit}>
+        <table className="fs-sheet">
+          <colgroup><col className="fs-th" /><col /></colgroup>
+          <tbody>
+            <tr>
+              <th><label htmlFor="cs-df-code">코드<em>*</em></label></th>
+              <td><input id="cs-df-code" value={f.defectCode} maxLength={10} disabled={Boolean(item)} onChange={set('defectCode')} placeholder="예) A" /></td>
+            </tr>
+            <tr>
+              <th><label htmlFor="cs-df-name">이름<em>*</em></label></th>
+              <td><input id="cs-df-name" value={f.defectName} maxLength={50} onChange={set('defectName')} placeholder="예) 경도불량" /></td>
+            </tr>
+            <tr>
+              <th><label htmlFor="cs-df-sort">순서</label></th>
+              <td><input id="cs-df-sort" type="number" value={f.sortOrder} onChange={set('sortOrder')} /></td>
+            </tr>
+            <tr>
+              <th><label htmlFor="cs-df-use">사용</label></th>
+              <td><select id="cs-df-use" value={f.useYn} onChange={set('useYn')}><option value="Y">사용</option><option value="N">미사용</option></select></td>
+            </tr>
+          </tbody>
+        </table>
         {error && <div className="mes-error">{error}</div>}
       </form>
     </Modal>

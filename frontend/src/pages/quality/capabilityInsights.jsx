@@ -240,7 +240,7 @@ export function LotSummary({ cap }) {
   const lo = lsl ?? cap.min;
   const pos = (v) => `${Math.max(0, Math.min(100, ((v - lo) / span) * 100))}%`;
   return (
-    <section className="mes-card hd-card">
+    <section className="mes-card hd-card hd-card-fixed">
       <h4 className="hd-card-title">LOT별 요약 <small>{rows.length}건 · 최신순 · 막대는 규격 범위 안에서 최소~최대</small></h4>
       <div className="hd-table-wrap">
         <table className="hd-table">

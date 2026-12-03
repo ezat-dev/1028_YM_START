@@ -18,7 +18,8 @@ const MENU_DATA = [
     { name: '경보모니터링', path: '/monitoring/alarm' },
     { name: '경보랭킹', path: '/monitoring/alarmRank' },
     { name: 'TREND', path: '/monitoring/trend' },
-    { name: 'LOT 현황', path: '/monitoring/lotStatus' },
+    // LOT 현황 — 메뉴에서 숨김(2026-12-03, LOT 트래킹 오른쪽 '최근 배출'로 대신). 백엔드 MenuServiceImpl과 같이 주석을 풀면 다시 나온다
+    // { name: 'LOT 현황', path: '/monitoring/lotStatus' },
     { name: 'LOT 트래킹', path: '/monitoring/lotTracking' },
   ]},
   { category: '생산관리', path: '/production', menus: [

@@ -6,7 +6,7 @@ import {
 } from '@tabler/icons-react';
 import { getSpecList, getCapability } from '../../api/quality/hardnessApi';
 import {
-  ChartViewContext, XbarChart, RChart, HistogramChart, RunChart, useBoxHeight, verdict, fmt, TARGET, equipLabel, subgroupText,
+  ChartViewContext, XbarChart, RChart, HistogramChart, RunChart, useBoxHeight, verdict, fmt, TARGET, equipLabel, subgroupText, groupByProduct,
 } from './capability';
 import { expectedPpm } from './capabilityInsights';
 import './capabilityMonitor.css';
@@ -66,7 +66,8 @@ export default function CapabilityMonitor() {
     setError('');
     try {
       const res = await getSpecList('', '');
-      const specs = (res.data ?? [])
+      // CPK · PPK는 설비로 나누지 않고 제품(품번 · 검사 항목)으로만 — 같은 제품의 호기 규격을 하나로
+      const specs = (groupByProduct(res.data ?? []) ?? [])
         .filter((s) => s.measCount > 0)
         .sort((a, b) => String(b.lastMeasDt ?? '').localeCompare(String(a.lastMeasDt ?? '')));
       const from = new Date();
@@ -74,7 +75,7 @@ export default function CapabilityMonitor() {
       const to = new Date();
       to.setDate(to.getDate() + 1);
       setPeriod({ from: new Date(from), to: new Date() });
-      const caps = await Promise.all(specs.map((s) => getCapability(s.specId, isoDay(from), isoDay(to))
+      const caps = await Promise.all(specs.map((s) => getCapability(s.specId, isoDay(from), isoDay(to), 'product')
         .then((r) => r.data).catch(() => null)));
       const list = specs
         .map((spec, i) => ({ spec, cap: caps[i] }))
@@ -250,7 +251,7 @@ export default function CapabilityMonitor() {
             return (
               <li key={x.spec.specId}>
                 <button type="button" className={`hm-tile${on ? ' is-on' : ''}`} onClick={() => setIdx(i)}>
-                  <span className="hm-tile-name">{equipLabel(x.spec.equipCode, x.spec.equipName)} · {x.spec.partNo}</span>
+                  <span className="hm-tile-name">{x.spec.partNo}{x.spec.productName ? ` · ${x.spec.productName}` : ''}</span>
                   <span className="hm-tile-item">{x.spec.itemName}</span>
                   <b className={`hm-tone is-${tone}`}>{fmt(v)}</b>
                   {on && count > 1 && (
@@ -311,7 +312,7 @@ function Slide({ item, kind, period, days }) {
         {/* 규격 */}
         <div className="hm-spec">
           <div className="hm-spec-title">
-            <span className="hm-spec-eq">{equipLabel(spec.equipCode, spec.equipName)}</span>
+            <span className="hm-spec-eq">{spec.byProduct ? `호기 ${spec.equipCodes.length}개` : equipLabel(spec.equipCode, spec.equipName)}</span>
             <span className="hm-spec-part">{spec.partNo}</span>
             <span className="hm-spec-item">{spec.itemName}{spec.productName ? ` · ${spec.productName}` : ''}</span>
           </div>

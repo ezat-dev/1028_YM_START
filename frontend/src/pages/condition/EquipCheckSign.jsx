@@ -1,6 +1,6 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react';
-import { IconSignature, IconCursorText, IconEraser, IconCheck } from '@tabler/icons-react';
 import Modal from '../../components/ui/Modal';
+import '../../styles/formSheet.css';
 import { stampName } from './equipCheckShared';
 
 const OUT_MAX_W = 360; // 저장하는 서명 이미지 최대 크기(px)
@@ -93,18 +93,18 @@ export default function SignModal({ title, subtitle, defaultName, current, canCa
             onClick={submit}
             disabled={saving || (mode === 'draw' ? !drawn : !name.trim())}
           >
-            <IconCheck size={15} /> 서명 완료
+            서명 완료
           </button>
         </>
       )}
     >
       {subtitle && <p className="ec-sign-sub">{subtitle}</p>}
-      <div className="ec-sign-tabs" role="tablist" aria-label="서명 방법">
+      <div className="fs-tabs ec-sign-ftabs" role="tablist" aria-label="서명 방법">
         <button type="button" role="tab" aria-selected={mode === 'draw'} className={mode === 'draw' ? 'is-on' : ''} onClick={() => setMode('draw')}>
-          <IconSignature size={16} /> 직접 서명
+          직접 서명
         </button>
         <button type="button" role="tab" aria-selected={mode === 'name'} className={mode === 'name' ? 'is-on' : ''} onClick={() => setMode('name')}>
-          <IconCursorText size={16} /> 이름 입력
+          이름 입력
         </button>
       </div>
 
@@ -114,23 +114,37 @@ export default function SignModal({ title, subtitle, defaultName, current, canCa
           <div className="ec-sign-draw-foot">
             <span>마우스나 손가락으로 서명하세요. 서명자: <b>{defaultName || '-'}</b></span>
             <button type="button" onClick={() => padRef.current?.clear()} disabled={!drawn}>
-              <IconEraser size={15} /> 다시 쓰기
+              다시 쓰기
             </button>
           </div>
         </div>
       ) : (
-        <label className="mes-field ec-sign-name-field">
-          <span>이름</span>
-          <input
-            className="dtm-input"
-            value={name}
-            maxLength={50}
-            autoFocus
-            onChange={(e) => setName(e.target.value)}
-            onKeyDown={(e) => { if (e.key === 'Enter') submit(); }}
-          />
-          {name.trim() && <span className="ec-sign-preview"><span className="ec-stamp is-big">{stampName(name)}</span> 이렇게 표시됩니다</span>}
-        </label>
+        <div className="fs-form ec-sign-name-field">
+          <table className="fs-sheet">
+            <colgroup><col className="fs-th" /><col /></colgroup>
+            <tbody>
+              <tr>
+                <th><label htmlFor="ec-sign-name">이름</label></th>
+                <td>
+                  <input
+                    id="ec-sign-name"
+                    value={name}
+                    maxLength={50}
+                    autoFocus
+                    onChange={(e) => setName(e.target.value)}
+                    onKeyDown={(e) => { if (e.key === 'Enter') submit(); }}
+                  />
+                </td>
+              </tr>
+              {name.trim() && (
+                <tr>
+                  <th>표시</th>
+                  <td><span className="ec-sign-preview"><span className="ec-stamp is-big">{stampName(name)}</span></span></td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
       )}
       {error && <p className="ec-error">{error}</p>}
     </Modal>

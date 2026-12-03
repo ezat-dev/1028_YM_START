@@ -1,0 +1,46 @@
+/* 모바일 > TREND — mobile.css(.mo-*) 위에 이 화면 것만(.mo-tr-*) */
+.mo-tr-equips { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; }
+.mo-tr-equips button { min-width: 0; height: 40px; padding: 0 4px; border: 1px solid #c7cdd4; border-radius: 2px; background: #fff; font: inherit; font-size: var(--mo-fs-body); color: #4d5966; }
+.mo-tr-equips button.is-on { border-color: #343b45; background: #343b45; color: #fff; }
+
+.mo-tr-btn { height: 38px; padding: 0 12px; border: 1px solid #c7cdd4; border-radius: 2px; background: #fff; font: inherit; font-size: var(--mo-fs-body); color: #4d5966; }
+.mo-tr-btn.is-on { border-color: #343b45; color: #1d2530; font-weight: 600; }
+
+.mo-tr-chart { height: 45vh; min-height: 260px; padding: 4px 6px 6px; }
+.mo-tr-chart .mo-empty { height: 100%; display: flex; align-items: center; justify-content: center; }
+.mo-tr-hc { width: 100%; height: 100%; }
+
+.mo-tr-key { flex-shrink: 0; width: 14px; height: 3px; }
+.mo-tr-val { flex-shrink: 0; font-size: var(--mo-fs-hero); font-weight: 600; font-variant-numeric: tabular-nums; color: #1d2530; }
+
+.mo-tr-note { margin: 10px 14px 0; font-size: var(--mo-fs-label); color: #4d5966; }
+.mo-tr-tags { display: flex; flex-wrap: wrap; gap: 6px; padding: 12px 14px 14px; }
+.mo-tr-tag { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 12px; border: 1px solid #c7cdd4; border-radius: 2px; background: #fff; font: inherit; font-size: var(--mo-fs-body); color: #4d5966; }
+.mo-tr-tag i { width: 12px; height: 3px; border: 1px solid #c7cdd4; }
+.mo-tr-tag.is-on { border-color: #343b45; color: #1d2530; font-weight: 500; }
+.mo-tr-tag.is-on i { border-color: transparent; }
+
+/* 2026-12-03: 호기 드롭다운 · 전체 보기(그래프만 화면 가득, 폰은 가로) */
+.mo-tr-select { flex: 1; min-width: 0; }
+.mo-tr-fs.is-full,
+.mo-tr-fs:fullscreen { display: flex; flex-direction: column; border: 0; border-radius: 0; background: #fff; }
+.mo-tr-fs.is-full .mo-tr-chart,
+.mo-tr-fs:fullscreen .mo-tr-chart { flex: 1; height: auto; min-height: 0; }
+/* 현재 값 줄 = 그래프 넣기/빼기 단추. 뺀 태그는 흐리게, 값 글씨는 중간 크기 */
+.mo-row.mo-tr-row { width: 100%; border: 0; border-bottom: 1px solid var(--mo-line); background: #fff; font: inherit; color: inherit; text-align: left; }
+.mo-row.mo-tr-row:last-child { border-bottom: 0; }
+.mo-row.mo-tr-row:active { background: #f1f3f5; }
+.mo-tr-row .mo-tr-key { border: 1px solid #c7cdd4; }
+.mo-tr-row.is-on .mo-tr-key { border-color: transparent; }
+.mo-tr-row:not(.is-on) .mo-row-main b,
+.mo-tr-row:not(.is-on) .mo-tr-val { color: #9aa3ad; }
+.mo-tr-val { font-size: var(--mo-fs-title); font-weight: 500; }
+/* 전체 보기 — 칸 제목 줄에 선 이름(범례). 색 막대 + 이름, 글씨는 보조 크기 */
+.mo-tr-legend { display: flex; flex-wrap: wrap; gap: 2px 12px; min-width: 0; font-size: var(--mo-fs-cap); color: var(--mo-sub); }
+.mo-tr-legend span { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.mo-tr-legend i { width: 14px; height: 3px; }
+/* 현재 값 왼쪽 SP(설정값) — 보조 글씨, 현재 값과 아래 기준선 맞춤 */
+.mo-tr-sp { flex-shrink: 0; font-size: var(--mo-fs-cap); color: var(--mo-faint); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.mo-tr-row:not(.is-on) .mo-tr-sp { color: #b3bac2; }
+/* 그래프 높이 — 폭보다 낮게(폭의 약 60%, 200~280px). 전체 보기에서는 위 규칙대로 화면 가득 */
+.mo-tr-fs:not(.is-full):not(:fullscreen) .mo-tr-chart { height: clamp(200px, 60vw, 280px); min-height: 0; }

@@ -1,478 +1,271 @@
-/* 경보모니터링 대시보드 — 뷰포트 높이에 스크롤 없이 맞추는 게 우선이라, 위쪽 섹션(KPI +
-   3분할 요약)은 고정(축소 불가) 높이로 촘촘하게 예산을 잡고, 맨 아래 "최근 알람 / 현재
-   발생 중인 알람" 가로 2분할 행만 flex:1로 남는 공간을 먹는다.
-   각 카드 내부는 필요하면 자체 스크롤(overflow-y)로 처리 — 카드 자체가 늘어나진 않는다. */
+/* 모니터링 > 경보모니터링 — 표 하나(설비 | 등급 | 내용 | 시작 | 종료 | 조치까지 걸린 시간).
+ * 위: 한 줄 요약, 조회 줄, 그 아래 표가 남는 높이를 모두 쓴다. 글씨는 색 없이(먹색 · 회색과 굵기).
+ * 지금 발생 중인 알람만 줄 바탕이 옅은 빨강으로 천천히 깜빡인다(2026-12-01 사용자 요청 — 이 경우만 바탕색 허용). */
 
-
-.alarm-page .mes-stat-grid {
-  flex-shrink: 0;
-  margin-bottom: 10px;
+.al-page {
+  gap: 0;
+  --ink: #1d2733;
+  --sub: #4d5966;
+  --faint: #7d8793;
+  --rule: #c7cdd4;
+  --hair: #e8ebef;
+  --alarm-bg: #fdecea;
+  --alarm-bg-soft: #fff6f5;
 }
 
-/* ── KPI 카드에 심각도 톤의 상단 악센트 바를 얹어 조금 더 있어 보이게 ── */
-.alarm-kpi-card {
-  position: relative;
-  overflow: hidden;
-}
+/* ── 위 한 줄 ── */
+.al-top { flex-shrink: 0; display: flex; align-items: center; gap: 18px; padding: 0 2px 12px; }
+.al-top .mes-page-title { margin: 0; font-size: 18px; font-weight: 700; letter-spacing: -0.01em; color: var(--ink); white-space: nowrap; }
 
-.alarm-kpi-card::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 3px;
-}
-
-.alarm-kpi-card.accent-danger::before { background: var(--mes-danger); }
-.alarm-kpi-card.accent-accent::before { background: var(--mes-accent); }
-.alarm-kpi-card.accent-warning::before { background: var(--mes-warning); }
-.alarm-kpi-card.accent-success::before { background: var(--mes-success); }
-
-/* ── 상단 3분할(1:1:1) — 설비별 최다 메시지 + 시간별 추이 + 응답시간 추이 ── */
-.alarm-top-row {
-  display: grid;
-  grid-template-columns: 1fr 1fr 1fr;
-  gap: 10px;
-  margin-bottom: 10px;
-  flex-shrink: 0;
-  height: 230px;
-}
-
-.alarm-top-row > .mes-card {
-  min-height: 0;
-  min-width: 0;
-}
-
-.alarm-chart-card {
-  padding: 10px 14px 6px;
-}
-
-.alarm-chart-header {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 2px;
-}
-
-.alarm-chart-title {
-  display: flex;
-  align-items: center;
-  gap: 6px;
+.al-tabs { display: flex; gap: 2px; padding-left: 16px; border-left: 1px solid var(--rule); }
+.al-tabs button {
+  height: 30px;
+  padding: 0 10px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  font: inherit;
   font-size: 13px;
-  font-weight: 700;
-  color: var(--mes-text);
-  letter-spacing: -0.2px;
-}
-
-.alarm-chart-title svg {
-  color: var(--mes-accent);
-  flex-shrink: 0;
-}
-
-.alarm-chart-subtitle {
-  font-size: 10.5px;
-  color: var(--mes-text-faint);
-  margin-top: 1px;
-}
-
-.alarm-chart-stat {
-  text-align: right;
-  flex-shrink: 0;
-}
-
-.alarm-chart-stat-value {
-  font-size: 20px;
-  font-weight: 700;
-  color: var(--mes-text);
-  line-height: 1.1;
-  font-family: Consolas, monospace;
-}
-
-.alarm-chart-stat-unit {
-  font-size: 12px;
-  font-weight: 700;
-  margin-left: 2px;
-  color: var(--mes-text-sub);
-}
-
-.alarm-chart-stat-label {
-  font-size: 10px;
-  color: var(--mes-text-faint);
-  font-weight: 600;
-  margin-top: 1px;
-}
-
-@media (max-width: 1100px) {
-  .alarm-top-row {
-    grid-template-columns: 1fr;
-    height: auto;
-  }
-
-  .alarm-top-row > .mes-card {
-    height: 200px;
-  }
-}
-
-/* ── 최근 알람 + 현재 발생 중인 알람 (가로 1줄, 남는 세로 공간을 전부 차지) ── */
-.alarm-bottom-row {
-  display: flex;
-  gap: 10px;
-  flex: 1;
-  min-height: 0;
-}
-
-.alarm-bottom-panel {
-  flex: 1;
-  min-width: 0;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  padding: 12px 16px;
-}
-
-@media (max-width: 900px) {
-  .alarm-bottom-row {
-    flex-direction: column;
-  }
-}
-
-.alarm-recent-card {
-  padding: 12px 16px;
-  display: flex;
-  flex-direction: column;
-}
-
-.alarm-recent-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 10px;
-  margin-bottom: 8px;
-  flex-shrink: 0;
-}
-
-.alarm-recent-controls {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
-.alarm-recent-seg-group {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  background: #f1f2f5;
-  border: 1px solid var(--mes-border);
-  border-radius: 9px;
-  padding: 3px;
-}
-
-.alarm-recent-seg {
-  border: none;
-  background: transparent;
-  color: var(--mes-text-sub);
-  font-size: 11.5px;
-  font-weight: 600;
-  padding: 5px 11px;
-  border-radius: 6px;
-  cursor: pointer;
-  transition: background .15s, color .15s;
-}
-
-.alarm-recent-seg:hover {
-  color: var(--mes-text);
-  background: rgba(0, 0, 0, .04);
-}
-
-.alarm-recent-seg.active {
-  background: var(--mes-accent-grad);
-  color: #fff;
-}
-
-.alarm-feed-compact {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  display: flex;
-  flex-direction: column;
-  justify-content: flex-start;
-  gap: 5px;
-}
-
-.alarm-dash-card {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  min-width: 0;
-  padding: 10px 14px;
-}
-
-.alarm-dash-card-title {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 12px;
-  font-weight: 700;
-  color: var(--mes-text-sub);
-  margin-bottom: 6px;
-  flex-shrink: 0;
-}
-
-/* 2초마다 실시간으로 갱신되고 있음을 보여주는 펄스 표시 — 실제 폴링 주기(2s)에 맞춰 애니메이션한다 */
-.alarm-live-indicator {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  margin-left: 4px;
-  font-size: 9px;
-  font-weight: 700;
-  letter-spacing: .4px;
-  color: var(--mes-danger);
-}
-
-.alarm-live-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--mes-danger);
-  box-shadow: 0 0 0 0 rgba(217, 72, 63, 0.55);
-  animation: alarmLivePulse 2s ease-out infinite;
-}
-
-@keyframes alarmLivePulse {
-  0% { box-shadow: 0 0 0 0 rgba(217, 72, 63, 0.55); }
-  70% { box-shadow: 0 0 0 6px rgba(217, 72, 63, 0); }
-  100% { box-shadow: 0 0 0 0 rgba(217, 72, 63, 0); }
-}
-
-.alarm-dash-card-body {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-}
-
-.alarm-dash-empty {
-  color: var(--mes-text-faint);
-  font-size: 12px;
-  text-align: center;
-  padding: 20px 0;
-  margin: auto;
-}
-
-/* 설비별 최다 발생 메시지 */
-.alarm-msg-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 4px 2px;
-  border-bottom: 1px solid var(--mes-line);
-  flex-shrink: 0;
-}
-
-.alarm-msg-row:last-child {
-  border-bottom: none;
-}
-
-.alarm-msg-rank {
-  width: 17px;
-  height: 17px;
-  border-radius: 50%;
-  background: var(--mes-accent-soft);
-  color: var(--mes-accent-dark);
-  font-size: 10px;
-  font-weight: 700;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-}
-
-.alarm-msg-body {
-  flex: 1;
-  min-width: 0;
-}
-
-.alarm-msg-plc {
-  font-size: 11px;
-  font-weight: 700;
-  color: var(--mes-text);
-}
-
-.alarm-msg-text {
-  font-size: 10.5px;
-  color: var(--mes-text-faint);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.alarm-msg-count {
-  font-size: 11px;
-  font-weight: 700;
-  color: var(--mes-danger);
-  flex-shrink: 0;
-}
-
-/* 현재 발생 중인 알람 */
-.alarm-live-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 10px 14px;
-  border-left: 3px solid;
-  background: var(--mes-bg);
-  border-radius: 6px;
-  flex-shrink: 0;
-  max-height: 80px;
-  overflow: hidden;
-  opacity: 1;
-  transform: translateX(0);
-  transition: opacity .4s ease, transform .4s ease, max-height .4s ease,
-    padding .4s ease, border-width .4s ease;
-}
-
-/* 해제되어 최근 알람 쪽으로 "이동"하는 순간의 퇴장 애니메이션 — 왼쪽으로 밀려나며 접힌다 */
-.alarm-live-row-exiting {
-  opacity: 0;
-  transform: translateX(-36px);
-  max-height: 0;
-  padding-top: 0;
-  padding-bottom: 0;
-  border-left-width: 0;
-}
-
-/* 새로 발생한 알람이 막 도착하는 입장 애니메이션 */
-.alarm-live-row-entering {
-  animation: alarmLiveArrive .5s ease;
-}
-
-@keyframes alarmLiveArrive {
-  0% { opacity: 0; transform: translateX(18px) scale(.97); background: var(--mes-danger-soft); }
-  100% { opacity: 1; transform: translateX(0) scale(1); background: var(--mes-bg); }
-}
-
-.alarm-live-body {
-  flex: 1;
-  min-width: 0;
-}
-
-.alarm-live-name {
-  font-size: 13px;
-  font-weight: 700;
-  color: var(--mes-text);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.alarm-live-detail {
-  font-size: 12px;
   font-weight: 500;
-  color: var(--mes-text-sub);
+  color: var(--faint);
+  cursor: pointer;
+  transition: color .15s, border-color .15s;
 }
+.al-tabs button:hover { color: var(--ink); }
+.al-tabs button.is-on { border-bottom-color: var(--ink); color: var(--ink); }
+.al-tabs button:focus-visible { outline: 2px solid var(--mes-accent); outline-offset: 2px; }
 
-.alarm-live-time {
-  font-size: 11.5px;
-  color: var(--mes-text-faint);
-  flex-shrink: 0;
+.al-kpi { display: flex; align-items: baseline; gap: 24px; margin: 0 0 0 auto; }
+.al-kpi div { display: flex; align-items: baseline; gap: 6px; white-space: nowrap; }
+.al-kpi dt { font-size: 12px; color: var(--faint); }
+.al-kpi dd { margin: 0; font-size: 18px; font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; }
+.al-kpi small { margin-left: 1px; font-size: 12px; font-weight: 500; color: var(--faint); }
+/* 발생 중 숫자도 검정(2026-12-01 요청) — 빨강은 위험 등급 글씨에만 */
+.al-kpi .is-red dd { color: var(--ink); }
+
+.al-link { display: flex; align-items: center; gap: 8px; padding-left: 16px; border-left: 1px solid var(--rule); white-space: nowrap; }
+.al-link span { font-size: 12px; color: var(--faint); }
+.al-link.is-stale span { font-weight: 600; color: var(--ink); }
+.al-link strong { font-size: 14px; font-weight: 500; color: var(--ink); font-variant-numeric: tabular-nums; }
+
+/* ── 조회 줄 — 기간(빠른 선택 · 날짜) · 설비 · 상태 · 조회 · 건수 ── */
+.al-bar { flex-shrink: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 0 2px 10px; }
+.al-seg { display: flex; flex-shrink: 0; margin-right: 4px; }
+.al-seg button {
+  height: 30px;
+  padding: 0 8px;
+  border: 0;
+  border-bottom: 2px solid transparent;
   white-space: nowrap;
-}
-
-/* 최근 알람 — 발생시각/설비/메시지만 보여주는 간소화된 카드 피드 (현재 발생 중인 알람과
-   글씨 크기·행 높이를 동일하게 맞춘다) */
-.alarm-feed-card {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 10px 14px;
-  border-left: 3px solid;
-  background: var(--mes-bg);
-  border-radius: 6px;
-  flex-shrink: 0;
-}
-
-/* 현재 발생 중인 알람에서 막 "이동"해 온 항목 — 오른쪽에서 슬라이드해 들어오며 초록으로 잠깐 강조 */
-.alarm-feed-card-fresh {
-  animation: alarmFeedArrive 1.4s ease;
-}
-
-@keyframes alarmFeedArrive {
-  0% { opacity: 0; transform: translateX(26px); background: rgba(31, 157, 99, 0.22); }
-  55% { opacity: 1; transform: translateX(0); background: rgba(31, 157, 99, 0.22); }
-  100% { opacity: 1; transform: translateX(0); background: var(--mes-bg); }
-}
-
-.alarm-feed-time {
-  font-size: 11.5px;
-  color: var(--mes-text-sub);
-  font-family: Consolas, monospace;
-  flex-shrink: 0;
-  width: 215px;
-}
-
-.alarm-feed-folder {
+  background: none;
+  font: inherit;
   font-size: 13px;
-  font-weight: 700;
-  color: var(--mes-text);
-  flex-shrink: 0;
-  width: 90px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  font-weight: 500;
+  color: var(--faint);
+  cursor: pointer;
 }
+.al-seg button:hover { color: var(--ink); }
+.al-seg button.is-on { border-bottom-color: var(--ink); color: var(--ink); }
+.al-seg button:focus-visible { outline: 2px solid var(--mes-accent); outline-offset: 1px; }
+.al-date { width: 140px; height: 32px; }
+.al-tilde { font-size: 12px; color: var(--faint); }
+.al-sel { height: 32px; min-width: 0; max-width: 150px; }
+.al-search { height: 32px; padding: 0 14px; }
+.al-count { margin-left: auto; font-size: 13px; color: var(--faint); font-variant-numeric: tabular-nums; white-space: nowrap; }
 
-.alarm-feed-msg {
+/* ── 표 ── */
+.al-sheet { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--rule); border-radius: 8px; background: #fff; }
+.al-grid { display: grid; grid-template-columns: 96px 60px minmax(0, 1fr) 132px 132px 140px; column-gap: 16px; align-items: center; }
+.al-thead { flex-shrink: 0; height: 36px; padding: 0 16px; border-bottom: 1px solid var(--rule); background: #fff; }
+.al-thead span { font-size: 12px; font-weight: 500; color: var(--faint); white-space: nowrap; }
+.al-thead .is-r { text-align: right; }
+.al-rows { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.al-row {
+  min-height: 40px;
+  padding: 0 16px;
+  border-bottom: 1px solid var(--hair);
+  font-size: 13px;
+  color: var(--sub);
+  font-variant-numeric: tabular-nums;
+}
+.al-row > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.al-row:hover { background: #f7f8fa; }
+
+.al-eq { font-weight: 600; color: var(--ink); }
+.al-msg { display: flex; align-items: baseline; gap: 8px; }
+.al-msg-text { overflow: hidden; color: var(--ink); text-overflow: ellipsis; }
+.al-msg em { flex-shrink: 0; font-style: normal; font-size: 12px; color: var(--faint); }
+.al-time { color: var(--sub); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.al-time.is-open { font-weight: 600; color: var(--ink); }
+.al-took { text-align: right; color: var(--sub); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.al-took.is-open { color: var(--ink); }
+
+/* 등급 — 색 없이 굵기로: 경고 옅게, 주의 굵은 먹색, 위험 더 굵은 먹색 */
+.al-lv { font-size: 12.5px; font-weight: 400; color: var(--faint); }
+.al-lv.is-lv2 { font-weight: 600; color: var(--ink); }
+.al-lv.is-lv3 { font-weight: 700; color: var(--ink); }
+.al-lv.is-lv1 { color: var(--faint); }
+
+/* 발생 중 — 줄 바탕 옅은 빨강이 천천히 깜빡임(움직임 줄이기 설정이면 멈춘 옅은 빨강) */
+.al-row.is-active { background: var(--alarm-bg); }
+@media (prefers-reduced-motion: no-preference) {
+  .al-row.is-active { animation: al-blink 1.6s ease-in-out infinite; }
+  .al-row.is-new { animation: al-arrive .9s ease-out, al-blink 1.6s ease-in-out .9s infinite; }
+}
+@keyframes al-blink {
+  0%, 100% { background: var(--alarm-bg); }
+  50% { background: var(--alarm-bg-soft); }
+}
+@keyframes al-arrive { from { opacity: 0; } to { opacity: 1; } }
+.al-row.is-active:hover { background: var(--alarm-bg); }
+
+.al-empty { display: grid; place-items: center; height: 100%; min-height: 80px; font-size: 13px; color: var(--faint); }
+
+/* ── 태그 설정 ── */
+.al-settings { flex: 1; min-height: 0; display: grid; grid-template-columns: 220px minmax(0, 1fr); overflow: hidden; border: 1px solid var(--rule); border-radius: 8px; background: #fff; }
+.al-settings .al-pane + .al-pane { border-left: 1px solid var(--rule); }
+.al-folders .al-pane-head,
+.al-tags .al-pane-head { border-bottom: 1px solid var(--hair); }
+.al-folder-list { flex: 1; min-height: 0; margin: 0; padding: 4px 0; overflow-y: auto; list-style: none; }
+.al-folder-list li { display: flex; align-items: center; }
+.al-folder-name {
   flex: 1;
   min-width: 0;
-  font-size: 12px;
-  color: var(--mes-text-sub);
+  height: 34px;
+  padding: 0 14px;
+  border: 0;
+  border-left: 2px solid transparent;
+  background: none;
+  font: inherit;
+  font-size: 13px;
+  color: var(--sub);
+  text-align: left;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  cursor: pointer;
+}
+.al-folder-name:hover { color: var(--ink); }
+.al-folder-list li.is-on .al-folder-name { border-left-color: var(--ink); font-weight: 600; color: var(--ink); }
+.al-folder-del { margin-right: 10px; padding: 0; border: 0; background: none; font: inherit; font-size: 12px; color: #aab2bb; cursor: pointer; visibility: hidden; }
+.al-folder-list li:hover .al-folder-del,
+.al-folder-del:focus-visible { visibility: visible; }
+.al-folder-del:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
+.al-text-btn { padding: 0; border: 0; background: none; font: inherit; font-size: 12.5px; color: var(--sub); cursor: pointer; }
+.al-text-btn:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
+.al-folder-name:focus-visible,
+.al-folder-del:focus-visible { outline: 2px solid var(--mes-accent); outline-offset: -2px; }
+.al-tags-table { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 8px 12px 12px; }
+.al-tags-table .mes-table-wrap { flex: 1; min-height: 0; }
+.al-tags-table .mes-table-wrap > div { height: 100%; }
+
+
+/* 태그 표 안의 글자 상태 */
+.al-use { color: var(--ink); }
+.al-use.is-off { color: var(--faint); }
+.al-pane { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.al-pane-head { flex-shrink: 0; display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; padding: 6px 14px; }
+.al-pane-head h3 { display: flex; align-items: baseline; gap: 8px; margin: 0; font-size: 14px; font-weight: 600; color: var(--ink); white-space: nowrap; }
+.al-pane-head h3 span { font-size: 13px; font-weight: 400; color: var(--sub); }
+
+/* ── 화면 크기 ── */
+@media (max-width: 1480px) {
+  .al-kpi { gap: 18px; }
+  .al-grid { grid-template-columns: 84px 52px minmax(0, 1fr) 124px 124px 118px; column-gap: 12px; }
+  .al-date { width: 132px; }
+}
+@media (max-width: 1280px) {
+  .al-msg em { display: none; }
+}
+@media (max-height: 820px) {
+  .al-top { padding-bottom: 8px; }
+  .al-bar { padding-bottom: 8px; }
+  .al-row { min-height: 34px; }
+}
+@media (max-width: 1100px) {
+  .al-top { flex-wrap: wrap; }
+  .al-kpi { order: 3; width: 100%; margin-left: 0; }
+  .al-count { width: 100%; margin-left: 0; }
 }
 
-/* 아직 해제되지 않은 알람 — 행 전체에 연초록 그라데이션이 천천히 오가며 은은하게 살아있는 느낌을 준다 */
-.alarm-feed-card-active {
-  background: linear-gradient(120deg, #eafaf1 0%, #d3f5df 45%, #eafaf1 100%);
-  background-size: 220% 100%;
-  animation: alarmRowActiveShimmer 3s ease-in-out infinite;
+/* ── 2026-12-02: 다른 화면 표와 같게 — 칸 선 · 머리 회색 · 아주 약한 입체감, 큰 모니터는 좌우 여백 ── */
+.al-sheet { border-color: var(--line-frame, #c7cdd4); border-radius: 2px; box-shadow: var(--lift); }
+.al-grid { column-gap: 0; align-items: stretch; }
+.al-thead { position: sticky; top: 0; z-index: 1; height: 36px; padding: 0; border-bottom: 1px solid var(--line-head, #b3bcc6); background: #e9edf1; box-shadow: var(--lift-head); }
+.al-thead > span { display: block; padding: 0 10px; line-height: 36px; font-size: 12px; font-weight: 500; color: #1d2530; }
+.al-row { height: 40px; min-height: 40px; padding: 0; border-bottom: 1px solid var(--line, #d9dee3); }
+.al-row > span { display: block; padding: 0 10px; line-height: 40px; }
+.al-grid > span + span { border-left: 1px solid var(--line, #d9dee3); }
+.al-msg { display: flex !important; align-items: center; }
+.al-msg em { line-height: 1; }
+.al-thead .is-r, .al-took { text-align: right; }
+/* 큰 모니터 — 내용 칸만 한없이 넓어지던 것을: 다른 칸도 화면 폭에 비례해 넓히고(내용 칸이 남는 폭을 다 먹지 않게) 칸 안 좌우 여백을 넉넉히 */
+@media (min-width: 1700px) {
+  .al-thead > span, .al-row > span { padding: 0 18px; }
 }
+/* 칸 = 설비 | 등급 | 내용 | 주소 | 시작 | 종료 | 걸린 시간 — 설비 · 주소 · 시작 · 종료는 가운데 정렬(머리 · 내용 모두) */
+.al-grid { grid-template-columns: 90px 60px minmax(0, 1fr) 110px 140px 140px 140px; }
+.al-grid > span:nth-child(1),
+.al-grid > span:nth-child(4),
+.al-grid > span:nth-child(5),
+.al-grid > span:nth-child(6) { text-align: center; }
+.al-msg-text { color: var(--ink); }
+.al-addr { color: var(--sub); font-variant-numeric: tabular-nums; }
+@media (min-width: 1700px) { .al-grid { grid-template-columns: 8% 6% minmax(0, 1fr) 10% 14% 14% 12%; } }
 
-@keyframes alarmRowActiveShimmer {
-  0% { background-position: 0% 50%; }
-  50% { background-position: 100% 50%; }
-  100% { background-position: 0% 50%; }
-}
-
-/* 활성 표시 — 초록 점 하나로 단순화. 행의 그라데이션과 같은 3s 주기라 서로 맞물려 옅어졌다 짙어진다 */
-.alarm-feed-active-dot {
-  display: inline-block;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  flex-shrink: 0;
-  background: #1f9d63;
-  animation: alarmActiveDotPulse 3s ease-in-out infinite;
-}
-
-@keyframes alarmActiveDotPulse {
-  0%, 100% { background-color: #a8ecc4; box-shadow: 0 0 0 0 rgba(31, 157, 99, 0); }
-  50% { background-color: #1f9d63; box-shadow: 0 0 5px 1px rgba(31, 157, 99, .45); }
-}
-
-@media (max-width: 640px) {
-  .alarm-feed-card {
-    flex-wrap: wrap;
-  }
-
-  .alarm-feed-time {
-    width: auto;
-  }
-}
+/* ── 2026-12-02 태그 설정: 고치기 쉽게 — 찾기 · 사용 거르기, 메시지 · 등급 · 사용은 표에서 바로, 쪽 나눔 없이 스크롤 ── */
+.al-settings { border-color: var(--line-frame, #c7cdd4); border-radius: 2px; box-shadow: var(--lift); }
+/* 왼쪽 폴더 — 고른 폴더는 연한 회색 칸(검은 막대 X), 삭제는 늘 보이되 흐리게 */
+.al-folder-name { border-left: 0; }
+.al-folder-list li:hover { background: #f5f7f9; }
+.al-folder-list li.is-on { background: #e4e9ef; }
+.al-folder-list li.is-on .al-folder-name { font-weight: 500; color: #1d2530; }
+.al-folder-del { visibility: visible; color: #b3bcc6; }
+.al-folder-list li:hover .al-folder-del { color: #7d8793; }
+/* 오른쪽 머리 — 제목 · 건수 · 등록 */
+.al-tags .al-pane-head { gap: 10px; }
+.al-tags .al-pane-head h3 { margin-right: 0; }
+.al-tag-count { margin-right: auto; font-size: 12.5px; color: #7d8793; font-variant-numeric: tabular-nums; }
+/* 찾기 줄 */
+.al-tag-bar { display: flex; align-items: center; gap: 10px; padding: 10px 12px 0; }
+.al-tag-find { width: 260px; height: 32px; }
+.al-tag-use { display: inline-flex; border: 1px solid #c7cdd4; border-radius: 2px; }
+.al-tag-use button { height: 30px; padding: 0 14px; border: 0; background: #fff; font: inherit; font-size: 12.5px; color: #4d5966; cursor: pointer; }
+.al-tag-use button + button { border-left: 1px solid #c7cdd4; }
+.al-tag-use button.is-on { background: #343b45; color: #fff; }
+.al-tag-note { margin-left: auto; font-size: 12px; color: #7d8793; white-space: nowrap; }
+/* 표 */
+.al-tags-table { overflow: auto; padding: 10px 12px 12px; }
+.al-tag-table { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 13px; }
+.al-tag-table thead th { position: sticky; top: 0; z-index: 1; height: 34px; padding: 0 10px; background: #e9edf1; font-size: 12px; font-weight: 500; text-align: left; color: #1d2530; }
+.al-tag-table thead th:nth-child(2), .al-tag-table thead th:nth-child(n+5) { text-align: center; }
+.al-tag-table td { height: 38px; padding: 0 10px; overflow: hidden; color: #1d2530; text-overflow: ellipsis; white-space: nowrap; }
+.al-tag-table td.is-c { text-align: center; }
+.al-tag-table tbody tr { cursor: default; }
+.al-tag-table tbody tr:hover td { background: #f7f8fa; }
+.al-tag-table tr.is-off td { color: #9aa3ad; }
+.al-tag-table tr.is-saving td { background: #f1f3f5; }
+.al-tag-empty { height: 80px !important; text-align: center; color: #7d8793 !important; }
+/* 바로 고치는 칸 — 평소엔 글자처럼, 마우스 올리면 옅은 테두리, 누르면 입력칸 */
+.al-tag-edit { padding: 0 4px !important; }
+.al-tag-edit input,
+.al-tag-edit select { width: 100%; height: 30px; padding: 0 6px; border: 1px solid transparent; border-radius: 3px; background: transparent; font: inherit; color: inherit; text-overflow: ellipsis; }
+.al-tag-edit select { text-align: center; text-align-last: center; cursor: pointer; }
+.al-tag-edit input:hover,
+.al-tag-edit select:hover { border-color: #c7cdd4; background: #fff; }
+.al-tag-edit input:focus,
+.al-tag-edit select:focus { outline: none; border-color: #343b45; background: #fff; }
+/* 사용 — 눌러서 바꾸는 글자 버튼 */
+.al-use-toggle { min-width: 52px; height: 26px; padding: 0 10px; border: 1px solid #c7cdd4; border-radius: 2px; background: #fff; font: inherit; font-size: 12.5px; color: #9aa3ad; cursor: pointer; }
+.al-use-toggle.is-on { border-color: #4d5966; color: #1d2530; }
+.al-use-toggle:hover { border-color: #343b45; }
+/* 관리 — 글자 버튼 */
+.al-tag-act { display: inline-flex; gap: 12px; }
+.al-tag-act button { padding: 0; border: 0; background: none; font: inherit; font-size: 12.5px; color: #4d5966; cursor: pointer; }
+.al-tag-act button:hover { color: #1d2530; text-decoration: underline; text-underline-offset: 3px; }
+@media (max-width: 1480px) { .al-tag-find { width: 200px; } }
+/* 경보랭킹에서 넘어온 메시지 조건 — 글자로 보여 주고 지울 수 있게 */
+.al-msg-filter { display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 320px; font-size: 12.5px; color: #4d5966; white-space: nowrap; }
+.al-msg-filter b { overflow: hidden; font-weight: 600; color: #1d2530; text-overflow: ellipsis; }
+.al-msg-filter button { flex-shrink: 0; padding: 0; border: 0; background: none; font: inherit; font-size: 12px; color: #7d8793; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.al-msg-filter button:hover { color: #1d2530; }

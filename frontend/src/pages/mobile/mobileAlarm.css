@@ -1,0 +1,30 @@
+/* 모바일 > 알람 — 공통 .mo-* (mobile.css) 위에 이 화면만의 줄 모양 */
+.mo-al-bar { justify-content: space-between; }
+.mo-al-sel { flex: 1; min-width: 120px; max-width: 200px; height: 38px; padding: 0 8px; border: 1px solid var(--mo-frame); border-radius: 3px; font: inherit; font-size: var(--mo-fs-body); color: var(--mo-ink); }
+.mo-al-fail { margin-left: auto; font-size: var(--mo-fs-cap); color: var(--mo-sub); }
+
+.mo-al-item { border-bottom: 1px solid var(--mo-line); }
+.mo-al-item:last-child { border-bottom: 0; }
+.mo-al-item.is-alarm { background: none; }
+.mo-al-main { display: flex; flex-direction: column; gap: 3px; width: 100%; padding: 10px 14px; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.mo-al-msg { font-size: var(--mo-fs-body); font-weight: 500; line-height: 1.35; color: var(--mo-ink); word-break: keep-all; }
+.mo-al-item.is-alarm .mo-al-msg { font-weight: 500; }
+.mo-al-sub { overflow: hidden; font-size: var(--mo-fs-label); color: var(--mo-faint); text-overflow: ellipsis; white-space: nowrap; }
+.mo-al-times { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 1px; font-size: var(--mo-fs-cap); color: var(--mo-sub); font-variant-numeric: tabular-nums; }
+.mo-al-times .is-live { font-weight: 600; color: var(--mo-ink); }
+.mo-al-took { margin-left: auto; color: var(--mo-ink); }
+
+.mo-al-detail { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 12px; margin: 0; padding: 4px 14px 12px; }
+.mo-al-detail div { min-width: 0; }
+.mo-al-detail dt { font-size: var(--mo-fs-cap); color: var(--mo-faint); }
+.mo-al-detail dd { margin: 1px 0 0; overflow-wrap: anywhere; font-size: var(--mo-fs-body); color: var(--mo-ink); font-variant-numeric: tabular-nums; }
+/* 설비 드롭다운 — 다른 도구 줄 단추와 같은 높이(32px) · 글씨(13px) */
+.mo-al-bar .mo-al-sel { height: var(--mo-ctl-h); font-size: var(--mo-fs-label); }
+/* 2026-12-03 — 발생 중은 색 없이 굵은 먹색 글씨로만 */
+.mo-al-item.is-alarm .mo-al-msg { font-weight: 600; }
+.mo-al-times .is-live { font-weight: 600; color: var(--mo-ink); }
+.mo-al-bar .mo-al-sel { flex: 0 0 42%; max-width: none; padding: 0 30px 0 10px; }
+/* 칸 제목 줄 오른쪽 '알람 랭킹' 단추(링크) — 전체 보기 단추와 같은 모양 */
+.mo-al-rank { display: inline-flex; align-items: center; text-decoration: none; }
+.mo-al-fail + .mo-al-rank { margin-left: 8px; }
+.mo-card-head:has(.mo-al-rank) { align-items: center; }

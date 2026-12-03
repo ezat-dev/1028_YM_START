@@ -1,10 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import {
-  IconClipboardText, IconChevronLeft, IconChevronRight, IconEdit, IconCheck, IconDownload, IconPlus,
-  IconPhoto, IconCamera, IconTrash, IconArrowUp, IconArrowDown, IconX, IconLock, IconLayoutGrid,
-  IconListCheck, IconCircleCheckFilled, IconAlertTriangleFilled, IconChecks,
-} from '@tabler/icons-react';
+import { IconChevronLeft, IconChevronRight, IconEdit, IconCheck, IconDownload, IconPlus, IconPhoto, IconCamera, IconTrash, IconArrowUp, IconArrowDown, IconX, IconLock, IconLayoutGrid, IconListCheck, IconChecks } from '@tabler/icons-react';
 import Modal from '../../components/ui/Modal';
 import Toast from '../../components/ui/Toast';
 import ImageViewer from '../../components/ui/ImageViewer';
@@ -23,6 +19,7 @@ import EquipCheckToday from './EquipCheckToday';
 import SignModal from './EquipCheckSign';
 import NumEntry from './EquipCheckNum';
 import '../../styles/downtime.css';
+import '../../styles/formSheet.css';
 import './EquipCheckPage.css';
 
 const MENU = '/condition/equipCheck';
@@ -164,8 +161,6 @@ export default function EquipCheckPage() {
       const res = await fillDay(sheetId, { ym, day, mark: m, ...who });
       setBoard(res.data);
       loadSheets();
-      const l = legend.find((x) => x.mark === (m ?? good)) ?? legend[0];
-      showToast(`${Number(ym.slice(5))}/${day} 빈 칸을 '${l.mark} ${l.label}'(으)로 채웠습니다.`);
     } catch (err) {
       showToast(errMsg(err), 'error');
     } finally {
@@ -366,10 +361,8 @@ export default function EquipCheckPage() {
       <div className="dtm-header-card">
         <div className="dtm-header-top">
           <div className="mes-page-heading">
-            <div className="mes-page-icon"><IconClipboardText size={20} /></div>
             <div>
               <h2 className="mes-page-title">설비점검표</h2>
-              <p className="mes-page-desc">설비마다 점검표 한 장. 칸을 눌러 ○ 양호 · △ 수리 · □ 조정 · X 교환을 기록하고, 결재와 관리책임자 확인도 여기서 합니다.</p>
             </div>
           </div>
           <div className="dtm-header-right">
@@ -407,12 +400,7 @@ export default function EquipCheckPage() {
                 onClick={() => setSheetId(s.sheetId)}
                 disabled={editMode && s.sheetId !== sheetId}
               >
-                <span className="ec-chip-name">{s.equipName}</span>
-                {s.itemCount === 0
-                  ? <span className="ec-chip-state is-none">항목 없음</span>
-                  : done
-                    ? <span className="ec-chip-state is-done"><IconCheck size={12} /> 오늘 완료</span>
-                    : <span className="ec-chip-state is-todo">오늘 {s.todayDone}/{s.itemCount}</span>}
+                <span className="ec-chip-name" title={s.itemCount === 0 ? '항목 없음' : done ? '오늘 완료' : `오늘 ${s.todayDone}/${s.itemCount}`}>{s.equipName}</span>
                 {s.monthIssueCount > 0 && <span className="ec-chip-issue" title="이번 달 양호가 아닌 기록">{s.monthIssueCount}</span>}
               </button>
             );
@@ -1071,30 +1059,37 @@ function NewSheetModal({ sheets, onClose, onSave }) {
       footer={(
         <>
           <button type="button" className="mes-btn mes-btn-secondary" onClick={onClose}>취소</button>
-          <button type="submit" form="ec-new-form" className="mes-btn mes-btn-primary" disabled={saving}><IconCheck size={15} /> 만들기</button>
+          <button type="submit" form="ec-new-form" className="mes-btn mes-btn-primary" disabled={saving}>만들기</button>
         </>
       )}
     >
-      <form id="ec-new-form" className="ec-new-form" onSubmit={submit}>
-        <label className="mes-field">
-          <span>설비명 <em className="ec-req">*</em></span>
-          <input className="dtm-input" value={form.equipName} maxLength={100} autoFocus onChange={(e) => setForm((f) => ({ ...f, equipName: e.target.value }))} placeholder="예) MOUNTING PRESS" />
-        </label>
-        <label className="mes-field">
-          <span>모델 NO</span>
-          <input className="dtm-input" value={form.modelNo} maxLength={100} onChange={(e) => setForm((f) => ({ ...f, modelNo: e.target.value }))} placeholder="예) PREMOUNT" />
-        </label>
-        <label className="mes-field">
-          <span>항목 가져오기</span>
-          <select className="dtm-input" value={form.copyFromId} onChange={(e) => setForm((f) => ({ ...f, copyFromId: e.target.value }))}>
-            <option value="">빈 양식 (기본 범례 ○△□X · 주기 D/W/M)</option>
-            {sheets.map((s) => <option key={s.sheetId} value={s.sheetId}>{s.equipName} 점검표의 항목·범례 복사</option>)}
-          </select>
-        </label>
+      <form id="ec-new-form" className="fs-form ec-new-form" onSubmit={submit}>
+        <table className="fs-sheet">
+          <colgroup><col className="fs-th" /><col /></colgroup>
+          <tbody>
+            <tr>
+              <th><label htmlFor="ec-new-equip">설비명<em>*</em></label></th>
+              <td><input id="ec-new-equip" value={form.equipName} maxLength={100} autoFocus onChange={(e) => setForm((f) => ({ ...f, equipName: e.target.value }))} placeholder="예) MOUNTING PRESS" /></td>
+            </tr>
+            <tr>
+              <th><label htmlFor="ec-new-model">모델 NO</label></th>
+              <td><input id="ec-new-model" value={form.modelNo} maxLength={100} onChange={(e) => setForm((f) => ({ ...f, modelNo: e.target.value }))} placeholder="예) PREMOUNT" /></td>
+            </tr>
+            <tr>
+              <th><label htmlFor="ec-new-copy">항목 가져오기</label></th>
+              <td>
+                <select id="ec-new-copy" value={form.copyFromId} onChange={(e) => setForm((f) => ({ ...f, copyFromId: e.target.value }))}>
+                  <option value="">빈 양식 (기본 범례 ○△□X · 주기 D/W/M)</option>
+                  {sheets.map((s) => <option key={s.sheetId} value={s.sheetId}>{s.equipName} 점검표의 항목·범례 복사</option>)}
+                </select>
+              </td>
+            </tr>
+          </tbody>
+        </table>
         <p className="ec-new-hint">
           {form.copyFromId
-            ? <><IconCircleCheckFilled size={14} /> 항목과 범례·결재란을 복사합니다. 사진은 설비마다 달라 복사하지 않습니다.</>
-            : <><IconAlertTriangleFilled size={14} /> 만든 뒤 '편집'에서 점검 항목을 추가하세요.</>}
+            ? '항목 · 범례 · 결재란을 복사합니다. 사진은 복사하지 않습니다.'
+            : "만든 뒤 '편집'에서 점검 항목을 추가합니다."}
         </p>
         {error && <p className="ec-error">{error}</p>}
       </form>

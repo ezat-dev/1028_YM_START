@@ -702,7 +702,7 @@ function NewMeasModal({ specs, equipments, user, onClose, onCreated }) {
   const [specId, setSpecId] = useState(null);
   const [lotNo, setLotNo] = useState('');
   const [equipCode, setEquipCode] = useState('');
-  const equipSpecs = useMemo(() => (specs ?? []).filter((s) => s.equipCode === equipCode), [specs, equipCode]);
+  const equipSpecs = specs ?? []; // 규격은 호기 구분 없이 품번 기준 — 호기는 이 측정을 한 설비
   const [workerName, setWorkerName] = useState(user?.userName ?? '');
   const [counts, setCounts] = useState({ 초물: 1, 중물: 1, 종물: 1 });
   const [autoOn, setAutoOn] = useState(true);
@@ -742,10 +742,9 @@ function NewMeasModal({ specs, equipments, user, onClose, onCreated }) {
     <Modal title="새 경도 측정" onClose={onClose} large className="hd-modal">
       <form onSubmit={submit} className="dtm-form">
         <div className="dtm-form-row">
-          <div className="dtm-form-label">호기 * <span className="dtm-form-hint">같은 품번도 호기마다 규격이 다릅니다</span></div>
+          <div className="dtm-form-label">호기 *</div>
           <div className="hd-eq-pick" role="radiogroup" aria-label="호기">
             {equipments.map((eq) => {
-              const cnt = (specs ?? []).filter((s) => s.equipCode === eq.equipCode).length;
               return (
                 <button
                   key={eq.equipId}
@@ -753,8 +752,8 @@ function NewMeasModal({ specs, equipments, user, onClose, onCreated }) {
                   role="radio"
                   aria-checked={equipCode === eq.equipCode}
                   className={equipCode === eq.equipCode ? 'is-on' : ''}
-                  title={`${eq.equipName} · 규격 ${cnt}개`}
-                  onClick={() => { setEquipCode(eq.equipCode); setSpecId(null); }}
+                  title={eq.equipName}
+                  onClick={() => setEquipCode(eq.equipCode)}
                 >
                   {equipLabel(eq.equipCode, eq.equipName)}
                 </button>
@@ -766,8 +765,7 @@ function NewMeasModal({ specs, equipments, user, onClose, onCreated }) {
           <label className="dtm-form-label" htmlFor="hm-spec">품번 · 검사 항목 *</label>
           <SpecSelect specs={equipSpecs} value={specId} onChange={setSpecId} id="hm-spec" className="dtm-input" />
           {spec && <p className="hd-help">규격 <b>{fmtSpecRange(spec)}</b> · 세트마다 경도1~{spec.sampleSize}</p>}
-          {equipCode && specs && !equipSpecs.length && <p className="dtm-form-empty">이 호기에 사용 중인 경도 규격이 없습니다. 기준정보 &gt; 경도관리에서 먼저 등록하세요.</p>}
-          {!equipCode && <p className="hd-help">호기를 먼저 고르세요.</p>}
+          {specs && !equipSpecs.length && <p className="dtm-form-empty">사용 중인 경도 규격이 없습니다. 기준정보 &gt; 경도관리에서 먼저 등록하세요.</p>}
         </div>
         <div className="hd-grid-2">
           <div className="dtm-form-row">

@@ -1,546 +1,442 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { IconTrophy, IconFileSpreadsheet, IconArrowUp, IconArrowDown, IconListDetails } from '@tabler/icons-react';
-import { ResponsiveContainer, AreaChart, Area, XAxis, Tooltip as RTooltip } from 'recharts';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import * as XLSX from 'xlsx';
 import Toast from '../../components/ui/Toast';
 import { useToast } from '../../hooks/useToast';
-import { useInfiniteScroll } from '../../hooks/useInfiniteScroll';
-import { getRank, getTrendByFolder } from '../../api/monitoring/alarmRankApi';
-import { getMessageCountsByFolder, getFolders, getHistoryRange } from '../../api/monitoring/alarmApi';
+import { getFolders, getHistoryRange } from '../../api/monitoring/alarmApi';
 import './AlarmRankPage.css';
 
-function toDateInput(d) {
-  return d.toISOString().slice(0, 10);
-}
+/*
+ * 모니터링 > 경보랭킹 — "무엇이 자주 · 오래 문제인가"를 보는 분석 화면(이력 목록은 경보모니터링이 맡는다).
+ *   위: 조회 줄(기간 · 설비 · 이력 보기 · 엑셀)
+ *   아래 2×2: ① 발생 추이(날짜별 · 시간대별)  ② 설비별(건수 · 증감 · 평균 조치 · 미해제)
+ *            ③ 메시지 × 설비 교차표            ④ 먼저 손볼 알람(자주 · 오래)
+ * 숫자 · 막대 · 칸을 누르면 그 조건이 걸린 채 경보모니터링 이력으로 넘어간다.
+ * 모든 값은 알람 이력(발생 · 해제 시각)으로 이 화면에서 계산한다 — 서버 · DB 변경 없음.
+ */
 
-function pad(n) { return String(n).padStart(2, '0'); }
-function toLocalInput(d) {
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+const pad = (n) => String(n).padStart(2, '0');
+const ymd = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const sqlDt = (d) => `${ymd(d)} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+const startOfDay = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
+function monthsAgo(now, n) {
+  const d = new Date(now);
+  const day = d.getDate();
+  d.setDate(1);
+  d.setMonth(d.getMonth() - n);
+  d.setDate(Math.min(day, new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate()));
+  return startOfDay(d);
 }
-function toSqlDateTime(d) {
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:00`;
+const toMs = (s) => (s ? new Date(String(s).replace(' ', 'T')).getTime() : NaN);
+const dayKey = (s) => String(s ?? '').replace('T', ' ').slice(0, 10);
+const hm16 = (s) => String(s ?? '').replace('T', ' ').slice(0, 16);
+
+/** 걸린 시간 — 2일 3시간 · 1시간 5분 · 12분 */
+function dur(ms) {
+  if (!Number.isFinite(ms)) return '-';
+  const m = Math.max(0, Math.round(ms / 60000));
+  const d = Math.floor(m / 1440);
+  const h = Math.floor((m % 1440) / 60);
+  const mi = m % 60;
+  if (d) return `${d}일 ${h}시간`;
+  if (h) return `${h}시간 ${mi}분`;
+  return `${mi}분`;
 }
-function fmtDt(s) {
-  return String(s ?? '').replace('T', ' ').slice(0, 19);
+const fmtN = (n) => Number(n || 0).toLocaleString('ko-KR');
+function delta(cur, prev) {
+  if (prev == null) return '';
+  const d = cur - prev;
+  if (d === 0) return '±0';
+  return d > 0 ? `+${fmtN(d)}` : `−${fmtN(-d)}`;
 }
+const avgOf = (list) => (list.length ? list.reduce((s, x) => s + x, 0) / list.length : NaN);
+const dursOf = (list) => list.filter((a) => a.clearTime).map((a) => toMs(a.clearTime) - toMs(a.occurTime)).filter((x) => Number.isFinite(x) && x >= 0);
+const byName = (x, y) => String(x).localeCompare(String(y), 'ko', { numeric: true });
 
 const PERIODS = [
-  { key: 'today', label: '오늘', days: 0 },
-  { key: 'week', label: '이번주', days: 7 },
-  { key: 'month', label: '이번달' }, // 일수가 아니라 이번 달 1일부터 — applyPeriod에서 따로 계산
-  { key: 'all', label: '전체', days: 3650 },
+  { key: 'today', label: '오늘' },
+  { key: 'week', label: '7일' },
+  { key: 'month', label: '1개월' },
+  { key: 'quarter', label: '3개월' },
 ];
 
-const medalColor = (i) => (i === 0 ? '#d4a017' : i === 1 ? '#9aa1ac' : i === 2 ? '#b0764a' : 'var(--mes-text-faint)');
-const levelBadge = (level) => (level >= 3 ? 'mes-badge-danger' : level === 2 ? 'mes-badge-warning' : 'mes-badge-success');
-
-// 다른 화면(전력량·설비 색)과 같은 연한 계열 — 순서대로 쓰고 돌려 쓰지 않는다(상위 6개 + 기타)
-const DONUT_COLORS = ['#5f80c6', '#e6a35a', '#35ad9c', '#9a85db', '#e57a7f', '#55ade6'];
-const DONUT_OTHER_COLOR = '#c3c9d4';
-
-function formatBucket(bucket, bucketUnit) {
-  // recharts Tooltip이 XAxis dataKey 없이는 카테고리 인덱스(숫자)를 label로 넘길 때가 있어
-  // 문자열이 아니면 그냥 빈 값으로 처리한다.
-  if (!bucket || typeof bucket !== 'string') return '';
-  if (bucketUnit === 'HOUR') return `${bucket.slice(11, 13)}시`;
-  return bucket.slice(5, 10).replace('-', '/');
+/** 기간 → [시작, 끝) 과 바로 앞 같은 길이의 기간 */
+function rangeOf(key, customFrom, customTo) {
+  const now = new Date();
+  const today = startOfDay(now);
+  let from;
+  let to = now;
+  if (key === 'today') from = today;
+  else if (key === 'week') from = addDays(today, -6);
+  else if (key === 'month') from = monthsAgo(now, 1);
+  else if (key === 'quarter') from = monthsAgo(now, 3);
+  else {
+    const a = customFrom <= customTo ? customFrom : customTo;
+    const b = customFrom <= customTo ? customTo : customFrom;
+    from = new Date(`${a}T00:00:00`);
+    to = addDays(new Date(`${b}T00:00:00`), 1);
+    if (to > now) to = now;
+  }
+  const span = to - from;
+  return { from, to, prevFrom: new Date(from.getTime() - span), prevTo: from };
 }
 
-const HIST_COLUMNS = [
-  { key: 'folderName', label: '설비', sortable: false, align: 'center' },
-  { key: 'occurTime', label: '발생시각', sortable: true, align: 'center' },
-  { key: 'clearTime', label: '해제시각', sortable: true, align: 'center' },
-  { key: 'tagName', label: '태그', sortable: false },
-  { key: 'alarmMsg', label: '메시지', sortable: false },
-  { key: 'level', label: '레벨', sortable: false, align: 'center' },
-  { key: 'valueAtOccur', label: '발생값', sortable: false, align: 'center' },
-];
-
-/**
- * 얇은 링 도넛 — 조각 사이 2px 틈, 마우스를 올린 조각만 두껍게.
- * 가운데에는 평소 총 건수, 조각(또는 오른쪽 목록)에 올리면 그 메시지의 비율을 보여준다.
- */
-const RING_R = 46;
-const RING_W = 12;
-const RING_C = 2 * Math.PI * RING_R;
-const RING_GAP = 2.2; // 조각 사이 틈(둘레 길이 기준)
-
-function MessageRing({ data, total, active, onActive }) {
-  let acc = 0;
-  const gap = data.length > 1 ? RING_GAP : 0;
-  const arcs = data.map((d) => {
-    const len = total ? (d.value / total) * RING_C : 0;
-    const arc = { ...d, start: acc, len: Math.max(0.01, len - gap) };
-    acc += len;
-    return arc;
-  });
-  const cur = arcs.find((a) => a.key === active);
-  return (
-    <div className="rank2-ring">
-      <svg viewBox="0 0 120 120" role="img" aria-label={data.map((d) => `${d.label} ${d.value}건`).join(', ')}>
-        <circle cx="60" cy="60" r={RING_R} fill="none" stroke="var(--mes-line)" strokeWidth={RING_W} opacity=".5" />
-        {arcs.map((a) => {
-          const on = a.key === active;
-          return (
-            <circle
-              key={a.key}
-              cx="60"
-              cy="60"
-              r={RING_R}
-              fill="none"
-              stroke={a.color}
-              strokeWidth={on ? RING_W + 4 : RING_W}
-              strokeDasharray={`${a.len} ${RING_C - a.len}`}
-              strokeDashoffset={-a.start}
-              transform="rotate(-90 60 60)"
-              className={`rank2-ring-seg${active && !on ? ' is-dim' : ''}`}
-              onMouseEnter={() => onActive(a.key)}
-              onMouseLeave={() => onActive(null)}
-            />
-          );
-        })}
-      </svg>
-      <div className="rank2-ring-center" aria-hidden="true">
-        {cur ? (
-          <>
-            <b>{Math.round((cur.value / total) * 100)}<small>%</small></b>
-            <span>{cur.value}건</span>
-          </>
-        ) : (
-          <>
-            <b>{total}</b>
-            <span>전체 건수</span>
-          </>
-        )}
-      </div>
-    </div>
-  );
-}
+const REPEAT_MIN = 2; // 같은 설비에서 같은 알람이 하루 2번 이상 = 반복
 
 export default function AlarmRankPage() {
-  // ── 사이드바: 랭킹/스탯/스파크라인 ──
-  const [period, setPeriod] = useState('month');
-  const [from, setFrom] = useState('');
-  const [to, setTo] = useState('');
-  const [byFolder, setByFolder] = useState([]);
-  const [messageCounts, setMessageCounts] = useState([]);
-  const [trendRows, setTrendRows] = useState([]);
-  const [loading, setLoading] = useState(false);
-
-  // ── 메인: 알람 이력(설비/상태/기간 조회 + 엑셀) — 이 페이지의 주인공 ──
-  const [folders, setFolders] = useState([]);
-  const [histFrom, setHistFrom] = useState('');
-  const [histTo, setHistTo] = useState('');
-  const [histFolderId, setHistFolderId] = useState('');
-  const [histState, setHistState] = useState('all'); // all | active | cleared
-  const [histRows, setHistRows] = useState([]);
-  const [histLoading, setHistLoading] = useState(false);
-  const [histSortKey, setHistSortKey] = useState('occurTime');
-  const [histSortDir, setHistSortDir] = useState('desc');
-
+  const navigate = useNavigate();
   const { toast, showToast } = useToast();
-  const { visibleCount: histVisibleCount, onScroll: onHistScroll, reset: resetHistVisible } = useInfiniteScroll();
 
-  const bucketUnit = period === 'today' ? 'HOUR' : 'DAY';
+  const [period, setPeriod] = useState('month');
+  const [customFrom, setCustomFrom] = useState(() => ymd(monthsAgo(new Date(), 1)));
+  const [customTo, setCustomTo] = useState(() => ymd(new Date()));
+  const [folderSel, setFolderSel] = useState(''); // folderId
+  const [folders, setFolders] = useState([]);
+  const [cur, setCur] = useState([]);
+  const [prev, setPrev] = useState([]);
+  const [loading, setLoading] = useState(false);
+  const [trendMode, setTrendMode] = useState('date'); // date | hour
+  const [fixSort, setFixSort] = useState('count'); // count | long
+  const rangeRef = useRef(rangeOf('month'));
+  const reqRef = useRef(0);
 
-  const applyPeriod = useCallback((key) => {
-    const now = new Date();
-    let start;
-    if (key === 'month') {
-      start = new Date(now.getFullYear(), now.getMonth(), 1);
-    } else {
-      const p = PERIODS.find((x) => x.key === key);
-      start = new Date(now);
-      start.setDate(start.getDate() - (p?.days ?? 7));
-    }
-    setFrom(toDateInput(start));
-    setTo(toDateInput(now));
-    setPeriod(key);
-  }, []);
-
-  // f/t를 인자로 받는다 — 마운트 시 setHistFrom/setHistTo 직후 곧바로 조회할 때 state 반영을
-  // 기다리지 않고 그 자리에서 계산한 기본값으로 바로 호출하기 위해서(클로저 stale-state 방지).
-  const fetchHistory = useCallback(async (f, t) => {
-    if (!f || !t) return;
-    setHistLoading(true);
-    try {
-      const res = await getHistoryRange(toSqlDateTime(new Date(f)), toSqlDateTime(new Date(t)));
-      setHistRows(res.data ?? []);
-      resetHistVisible();
-    } catch (e) {
-      showToast('알람 이력을 불러오지 못했습니다.', 'error');
-    } finally {
-      setHistLoading(false);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  useEffect(() => {
-    applyPeriod('month');
-    const now = new Date();
-    const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
-    const defaultFrom = toLocalInput(monthStart);
-    const defaultTo = toLocalInput(now);
-    setHistFrom(defaultFrom);
-    setHistTo(defaultTo);
-    getFolders().then((res) => setFolders(res.data ?? [])).catch(() => {});
-    fetchHistory(defaultFrom, defaultTo);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [applyPeriod]);
-
-  const fetchRank = useCallback(async () => {
-    if (!from || !to) return;
+  const load = useCallback(async (key, cf, ct) => {
+    const r = rangeOf(key, cf, ct);
+    rangeRef.current = r;
+    const req = ++reqRef.current;
     setLoading(true);
     try {
-      const [folderRes, msgRes, trendRes] = await Promise.all([
-        getRank(from, to, 'folder'),
-        getMessageCountsByFolder(from, to),
-        getTrendByFolder(from, to, bucketUnit),
+      const [a, b] = await Promise.all([
+        getHistoryRange(sqlDt(r.from), sqlDt(new Date(r.to.getTime() - 1000))),
+        getHistoryRange(sqlDt(r.prevFrom), sqlDt(new Date(r.prevTo.getTime() - 1000))),
       ]);
-      setByFolder(folderRes.data ?? []);
-      setMessageCounts(msgRes.data ?? []);
-      setTrendRows(trendRes.data ?? []);
+      if (req !== reqRef.current) return;
+      setCur(a.data ?? []);
+      setPrev(b.data ?? []);
     } catch (e) {
-      showToast('랭킹을 불러오지 못했습니다.', 'error');
+      if (req === reqRef.current) showToast('알람 이력을 불러오지 못했습니다.', 'error');
     } finally {
-      setLoading(false);
+      if (req === reqRef.current) setLoading(false);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [from, to, bucketUnit]);
+  }, [showToast]);
 
   useEffect(() => {
-    fetchRank();
-  }, [fetchRank]);
+    getFolders().then((res) => setFolders((res.data ?? []).slice().sort((x, y) => byName(x.folderName, y.folderName)))).catch(() => {});
+    load('month');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
-  const topMessageOverall = useMemo(() => {
-    if (!messageCounts.length) return null;
-    return [...messageCounts].sort((a, b) => b.cnt - a.cnt)[0];
-  }, [messageCounts]);
+  const pickPeriod = (key) => { setPeriod(key); load(key); };
+  const applyCustom = () => { setPeriod('custom'); load('custom', customFrom, customTo); };
 
-  // 설비별 랭킹 하단 도넛 — "어떤 메시지가 제일 많이 떴는지"가 궁금한 거라서, 설비 구분 없이
-  // 메시지 텍스트 기준으로 전부 합산한 뒤 건수 상위 6개를 슬라이스로, 나머지 메시지는
-  // "기타" 한 조각으로 묶는다(같은 메시지가 여러 설비에서 발생해도 하나로 합쳐진다).
-  const topMessagesDonut = useMemo(() => {
+  const r = rangeRef.current;
+  const fromDay = ymd(r.from);
+  const toDay = ymd(new Date(r.to.getTime() - 1));
+  const isHourly = period === 'today';
+  const byHour = isHourly || trendMode === 'hour';
+
+  // 설비 거르기
+  const rows = useMemo(() => (folderSel ? cur.filter((a) => String(a.folderId) === String(folderSel)) : cur), [cur, folderSel]);
+  const prows = useMemo(() => (folderSel ? prev.filter((a) => String(a.folderId) === String(folderSel)) : prev), [prev, folderSel]);
+  const shownFolders = useMemo(() => (folderSel ? folders.filter((f) => String(f.folderId) === String(folderSel)) : folders), [folders, folderSel]);
+
+  // ── 요약 ──
+  const stats = useMemo(() => {
+    const calc = (list) => ({ total: list.length, avg: avgOf(dursOf(list)), open: list.filter((a) => !a.clearTime).length, folders: new Set(list.map((a) => a.folderId)).size });
+    return { c: calc(rows), p: calc(prows) };
+  }, [rows, prows]);
+
+  // ── 알람별(설비 + 메시지) 묶음 — ④와 요약의 반복 수 ──
+  const groups = useMemo(() => {
+    const m = new Map();
+    rows.forEach((a) => {
+      const k = `${a.folderId}|${a.alarmMsg}`;
+      if (!m.has(k)) m.set(k, { key: k, folderId: a.folderId, folderName: a.folderName, msg: a.alarmMsg, count: 0, days: new Map(), list: [], open: 0, last: '' });
+      const g = m.get(k);
+      g.count += 1;
+      g.list.push(a);
+      const dk = dayKey(a.occurTime);
+      g.days.set(dk, (g.days.get(dk) || 0) + 1);
+      if (!a.clearTime) g.open += 1;
+      const oc = String(a.occurTime ?? '');
+      if (oc > g.last) g.last = oc;
+    });
+    return [...m.values()].map((g) => {
+      const durs = dursOf(g.list);
+      return {
+        ...g,
+        repeatDays: [...g.days.values()].filter((n) => n >= REPEAT_MIN).length,
+        avg: avgOf(durs),
+        max: durs.length ? Math.max(...durs) : NaN,
+      };
+    });
+  }, [rows]);
+  const repeatKinds = groups.filter((g) => g.repeatDays > 0).length;
+
+  // ── ① 발생 추이 ──
+  const trend = useMemo(() => {
+    const countBy = (list, keyFn) => { const m = new Map(); list.forEach((a) => { const k = keyFn(a); m.set(k, (m.get(k) || 0) + 1); }); return m; };
+    if (byHour) {
+      const hourOf = (a) => Number(String(a.occurTime ?? '').replace('T', ' ').slice(11, 13));
+      const c = countBy(rows, hourOf);
+      const p = countBy(prows, hourOf);
+      return Array.from({ length: 24 }, (_, h) => ({ key: h, label: `${h}시`, cnt: c.get(h) || 0, prev: p.get(h) || 0, day: null }));
+    }
+    const c = countBy(rows, (a) => dayKey(a.occurTime));
+    const p = countBy(prows, (a) => dayKey(a.occurTime));
+    const out = [];
+    for (let i = 0; i < 400; i += 1) {
+      const d = addDays(r.from, i);
+      if (d >= r.to) break;
+      const k = ymd(d);
+      out.push({ key: k, label: `${d.getMonth() + 1}/${d.getDate()}`, cnt: c.get(k) || 0, prev: p.get(ymd(addDays(r.prevFrom, i))) || 0, day: k });
+    }
+    return out;
+  }, [rows, prows, byHour, r]);
+  const trendMax = Math.max(1, ...trend.map((t) => Math.max(t.cnt, t.prev)));
+  const peak = trend.reduce((mx, t) => (t.cnt > (mx?.cnt ?? 0) ? t : mx), null);
+
+  // ── ② 설비별 ──
+  const byFolder = useMemo(() => shownFolders.map((f) => {
+    const mine = rows.filter((a) => String(a.folderId) === String(f.folderId));
+    return {
+      folderId: f.folderId,
+      name: f.folderName,
+      count: mine.length,
+      prev: prows.filter((a) => String(a.folderId) === String(f.folderId)).length,
+      avg: avgOf(dursOf(mine)),
+      open: mine.filter((a) => !a.clearTime).length,
+    };
+  }).sort((a, b) => b.count - a.count || byName(a.name, b.name)), [shownFolders, rows, prows]);
+  const folderMax = Math.max(1, ...byFolder.map((f) => f.count));
+
+  // ── ③ 메시지 × 설비 ──
+  const matrix = useMemo(() => {
     const byMsg = new Map();
-    messageCounts.forEach((row) => {
-      const key = row.alarmMsg;
-      byMsg.set(key, (byMsg.get(key) ?? 0) + row.cnt);
+    rows.forEach((a) => {
+      if (!byMsg.has(a.alarmMsg)) byMsg.set(a.alarmMsg, { msg: a.alarmMsg, total: 0, cells: new Map() });
+      const m = byMsg.get(a.alarmMsg);
+      m.total += 1;
+      m.cells.set(String(a.folderId), (m.cells.get(String(a.folderId)) || 0) + 1);
     });
-    const sorted = Array.from(byMsg.entries())
-      .map(([msg, cnt]) => ({ msg, cnt }))
-      .sort((a, b) => b.cnt - a.cnt);
+    return [...byMsg.values()].sort((a, b) => b.total - a.total || byName(a.msg, b.msg));
+  }, [rows]);
+  const matrixMax = Math.max(0, ...matrix.flatMap((m) => [...m.cells.values()]));
 
-    const top = sorted.slice(0, 6).map((r, i) => ({
-      key: r.msg,
-      label: r.msg,
-      value: r.cnt,
-      color: DONUT_COLORS[i % DONUT_COLORS.length],
-    }));
-    const restSum = sorted.slice(6).reduce((s, r) => s + r.cnt, 0);
-    if (restSum > 0) {
-      top.push({
-        key: '__other',
-        label: '기타',
-        detail: `${sorted.length - 6}개 메시지`,
-        value: restSum,
-        color: DONUT_OTHER_COLOR,
-      });
-    }
-    return top;
-  }, [messageCounts]);
+  // ── ④ 먼저 손볼 알람 ──
+  const fixList = useMemo(() => {
+    const list = groups.slice();
+    const mx = (g) => (Number.isFinite(g.max) ? g.max : -1);
+    if (fixSort === 'long') list.sort((a, b) => mx(b) - mx(a) || b.count - a.count);
+    else list.sort((a, b) => b.count - a.count || b.repeatDays - a.repeatDays || mx(b) - mx(a));
+    return list;
+  }, [groups, fixSort]);
 
-  const donutTotal = topMessagesDonut.reduce((s, r) => s + r.value, 0);
-  const [donutActive, setDonutActive] = useState(null);
-
-  // 설비별 추이를 전체 합계 하나로 접어 사이드바용 미니 스파크라인만 그린다(설비별 세부 추이는
-  // 이제 이 페이지의 주인공이 아니라서 뺐다 — 필요하면 설비별 랭킹에서 절대량 비교로 충분).
-  // 백엔드가 빈 버킷을 채워주지 않아(트렌드 화면과 달리 gap-fill 없음), 알람이 하루에 몰려 있으면
-  // 점 하나만 찍혀 추이처럼 보이지 않는다 — 여기서 0으로 채워 넣어 선이 항상 이어지게 한다.
-  const totalTrendData = useMemo(() => {
-    const map = new Map();
-    trendRows.forEach((row) => { map.set(row.bucket, (map.get(row.bucket) || 0) + row.cnt); });
-    if (!from || !to) return [];
-
-    const buckets = [];
-    if (bucketUnit === 'HOUR') {
-      const now = new Date();
-      const isToday = from === toDateInput(now);
-      const lastHour = isToday ? now.getHours() : 23;
-      for (let hh = 0; hh <= lastHour; hh++) buckets.push(`${from} ${pad(hh)}:00:00`);
-    } else {
-      const cursor = new Date(`${from}T00:00:00`);
-      const end = new Date(`${to}T00:00:00`);
-      while (cursor <= end) {
-        buckets.push(toDateInput(cursor));
-        cursor.setDate(cursor.getDate() + 1);
-      }
-    }
-    return buckets.map((bucket) => ({ bucket, cnt: map.get(bucket) || 0 }));
-  }, [trendRows, from, to, bucketUnit]);
-
-  // 스파크라인 맨 끝(최신 값) 점만 살짝 펄스를 줘서 실시간 갱신 중인 느낌을 준다.
-  const renderSparkDot = (props) => {
-    const { cx, cy, index } = props;
-    if (cx == null || cy == null || index !== totalTrendData.length - 1) return null;
-    return (
-      <g key="spark-live">
-        <circle cx={cx} cy={cy} r="3" className="rank2-spark-pulse" />
-        <circle cx={cx} cy={cy} r="2.5" fill="var(--mes-accent)" />
-      </g>
-    );
+  // ── 경보모니터링으로 — 조건을 걸고 ──
+  const goHistory = ({ from = fromDay, to = toDay, folderId = folderSel, msg } = {}) => {
+    const q = new URLSearchParams({ from, to });
+    if (folderId) q.set('folder', folderId);
+    if (msg) q.set('msg', msg);
+    navigate(`/monitoring/alarm?${q.toString()}`);
   };
 
-  const totalCount = byFolder.reduce((s, r) => s + r.count, 0);
-  const maxCount = byFolder.length ? Math.max(...byFolder.map((r) => r.count)) : 1;
-  const topFolder = byFolder[0];
-
-  // ── 알람 이력: 설비/상태 필터 + 정렬 + 페이징 ──
-  const filteredHistRows = useMemo(() => {
-    let rows = histRows;
-    if (histFolderId) rows = rows.filter((r) => String(r.folderId) === String(histFolderId));
-    if (histState === 'active') rows = rows.filter((r) => !r.clearTime);
-    if (histState === 'cleared') rows = rows.filter((r) => !!r.clearTime);
-    rows = [...rows].sort((a, b) => {
-      const av = a[histSortKey] ?? '', bv = b[histSortKey] ?? '';
-      return histSortDir === 'asc' ? (av > bv ? 1 : -1) : (av < bv ? 1 : -1);
-    });
-    return rows;
-  }, [histRows, histFolderId, histState, histSortKey, histSortDir]);
-
-  useEffect(() => { resetHistVisible(); }, [histFolderId, histState, resetHistVisible]);
-
-  const pagedHistRows = useMemo(
-    () => filteredHistRows.slice(0, histVisibleCount),
-    [filteredHistRows, histVisibleCount]
-  );
-
-  const toggleHistSort = (col) => {
-    if (!col.sortable) return;
-    if (histSortKey === col.key) setHistSortDir((d) => (d === 'asc' ? 'desc' : 'asc'));
-    else { setHistSortKey(col.key); setHistSortDir('desc'); }
-  };
-
-  // 전호기(全號機) 각각 시트에 나눠서 엑셀로 저장 — 현재 조회된 기간 전체(설비 필터와 무관하게 전 설비)를 대상으로 한다.
-  const handleExportExcel = () => {
-    if (!histRows.length) { showToast('내보낼 데이터가 없습니다.', 'error'); return; }
-    const byFolderName = new Map();
-    histRows.forEach((r) => {
-      const key = r.folderName || '기타';
-      if (!byFolderName.has(key)) byFolderName.set(key, []);
-      byFolderName.get(key).push(r);
-    });
+  // ── 엑셀 ──
+  const exportExcel = () => {
     const wb = XLSX.utils.book_new();
-    Array.from(byFolderName.keys()).sort().forEach((folderName) => {
-      const rows = byFolderName.get(folderName);
-      const sheetData = rows.map((r) => ({
-        발생시각: fmtDt(r.occurTime),
-        해제시각: r.clearTime ? fmtDt(r.clearTime) : '활성',
-        태그: r.tagName,
-        메시지: r.alarmMsg,
-        레벨: r.level,
-        발생값: r.valueAtOccur,
-      }));
-      const ws = XLSX.utils.json_to_sheet(sheetData);
-      // 기본 열 너비가 너무 좁아 내용이 다 가려져서 실제 값 길이에 맞춰 넉넉하게 지정한다.
-      ws['!cols'] = [
-        { wch: 20 }, // 발생시각
-        { wch: 20 }, // 해제시각
-        { wch: 14 }, // 태그
-        { wch: 30 }, // 메시지
-        { wch: 8 },  // 레벨
-        { wch: 10 }, // 발생값
-      ];
-      const safeName = String(folderName).replace(/[[\]:*?/\\]/g, '_').slice(0, 31) || 'Sheet';
-      XLSX.utils.book_append_sheet(wb, ws, safeName);
-    });
-    const stamp = (s) => s.replace('T', '_').replace(/:/g, '');
-    XLSX.writeFile(wb, `경보이력_${stamp(histFrom)}~${stamp(histTo)}.xlsx`);
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet([
+      { 항목: '기간', 이번: `${fromDay} ~ ${toDay}`, 지난: `${ymd(r.prevFrom)} ~ ${ymd(new Date(r.prevTo.getTime() - 1))}` },
+      { 항목: '발생(건)', 이번: stats.c.total, 지난: stats.p.total },
+      { 항목: '평균 조치', 이번: dur(stats.c.avg), 지난: dur(stats.p.avg) },
+      { 항목: '미해제(건)', 이번: stats.c.open, 지난: stats.p.open },
+      { 항목: '반복 알람(종류)', 이번: repeatKinds },
+    ]), '요약');
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(byFolder.map((f) => ({
+      설비: f.name, '발생(건)': f.count, '지난 같은 기간': f.prev, 증감: f.count - f.prev, '평균 조치': dur(f.avg), 미해제: f.open,
+    }))), '설비별');
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(matrix.map((m) => {
+      const row = { 메시지: m.msg };
+      shownFolders.forEach((f) => { row[f.folderName] = m.cells.get(String(f.folderId)) || 0; });
+      row.합계 = m.total;
+      return row;
+    })), '메시지x설비');
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(fixList.map((g, i) => ({
+      순위: i + 1, 메시지: g.msg, 설비: g.folderName, '발생(회)': g.count, '반복된 날': g.repeatDays, '평균 조치': dur(g.avg), '최장 조치': dur(g.max), 미해제: g.open, '마지막 발생': hm16(g.last),
+    }))), '알람별');
+    XLSX.writeFile(wb, `경보분석_${fromDay}_${toDay}.xlsx`);
   };
+
+  const prevLabel = period === 'today' ? '어제' : '지난 같은 기간';
+  const empty = !loading && rows.length === 0;
+  const xStep = Math.max(1, Math.ceil(trend.length / 10));
 
   return (
-    <div className="mes-page mes-page-fill">
-      <div className="mes-page-header">
-        <div className="mes-page-heading">
-          <div className="mes-page-icon">
-            <IconTrophy size={20} />
-          </div>
-          <div>
-            <h2 className="mes-page-title">경보랭킹</h2>
-            <p className="mes-page-desc">설비별 순위·추이는 참고용 사이드바로, 실제 알람 이력 조회가 이 화면의 중심입니다.</p>
-          </div>
+    <div className="mes-page mes-page-fill ar-page">
+      {/* ── 조회 줄 ── */}
+      <header className="ar-top">
+        <h2 className="mes-page-title">경보랭킹</h2>
+        <div className="ar-seg" role="group" aria-label="기간">
+          {PERIODS.map((p) => (
+            <button key={p.key} type="button" className={period === p.key ? 'is-on' : ''} aria-pressed={period === p.key} onClick={() => pickPeriod(p.key)}>{p.label}</button>
+          ))}
         </div>
-      </div>
+        <input type="date" className="mes-field-inline ar-date" value={period === 'custom' ? customFrom : fromDay} max={ymd(new Date())}
+          onChange={(e) => { setCustomFrom(e.target.value); if (period !== 'custom') setCustomTo(toDay); setPeriod('custom'); }} aria-label="시작일" />
+        <span className="ar-tilde" aria-hidden="true">~</span>
+        <input type="date" className="mes-field-inline ar-date" value={period === 'custom' ? customTo : toDay} max={ymd(new Date())}
+          onChange={(e) => { setCustomTo(e.target.value); if (period !== 'custom') setCustomFrom(fromDay); setPeriod('custom'); }} aria-label="종료일" />
+        {period === 'custom' && <button type="button" className="mes-btn mes-btn-secondary ar-btn" onClick={applyCustom} disabled={loading}>조회</button>}
+        <select className="mes-field-inline ar-sel" value={folderSel} onChange={(e) => setFolderSel(e.target.value)} aria-label="설비">
+          <option value="">전체 설비</option>
+          {folders.map((f) => <option key={f.folderId} value={f.folderId}>{f.folderName}</option>)}
+        </select>
+        <span className="ar-top-gap" />
+        <button type="button" className="mes-btn mes-btn-secondary ar-btn" onClick={() => goHistory()}>이력 보기</button>
+        <button type="button" className="mes-btn mes-btn-secondary ar-btn" onClick={exportExcel} disabled={!rows.length}>엑셀</button>
+      </header>
 
-      <div className="rank2-layout">
-        <div className="mes-card rank2-sidebar">
-          <div className="rank2-period-row">
-            {PERIODS.map((p) => (
-              <button
-                key={p.key}
-                className={period === p.key ? 'mes-btn mes-btn-primary' : 'mes-btn mes-btn-secondary'}
-                onClick={() => applyPeriod(p.key)}
-              >
-                {p.label}
-              </button>
-            ))}
-          </div>
-
-          <div className="rank2-kpi-stack">
-            <div className="rank2-kpi-row">
-              <span className="rank2-kpi-label">총 발생</span>
-              <span className="rank2-kpi-value">{totalCount}건</span>
-            </div>
-            <div className="rank2-kpi-row">
-              <span className="rank2-kpi-label">최다 설비</span>
-              <span className="rank2-kpi-value">{topFolder?.label ?? '—'} <b>{topFolder?.count ?? 0}건</b></span>
-            </div>
-            <div className="rank2-kpi-row">
-              <span className="rank2-kpi-label">최다 메시지</span>
-              <span className="rank2-kpi-value" title={topMessageOverall?.alarmMsg}>{topMessageOverall?.alarmMsg ?? '—'}</span>
-            </div>
-          </div>
-
-          <div className="rank2-sparkline">
-            <ResponsiveContainer width="100%" height={60}>
-              <AreaChart data={totalTrendData} margin={{ top: 2, right: 4, left: 4, bottom: 0 }}>
-                <defs>
-                  <linearGradient id="rankSpark" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="var(--mes-accent)" stopOpacity={0.35} />
-                    <stop offset="95%" stopColor="var(--mes-accent)" stopOpacity={0.02} />
-                  </linearGradient>
-                </defs>
-                {/* dataKey를 명시해야 Tooltip label로 실제 bucket 문자열이 들어온다 —
-                    없으면 recharts가 배열 인덱스(숫자)를 넘겨서 formatBucket의 .slice()가 터진다. */}
-                <XAxis dataKey="bucket" hide />
-                <RTooltip labelFormatter={(v) => formatBucket(v, bucketUnit)} contentStyle={{ fontSize: 11, borderRadius: 8 }} />
-                <Area type="monotone" dataKey="cnt" stroke="var(--mes-accent)" fill="url(#rankSpark)" strokeWidth={2} dot={renderSparkDot} />
-              </AreaChart>
-            </ResponsiveContainer>
-          </div>
-
-          <div className="rank2-section-label">설비별 랭킹 ({bucketUnit === 'HOUR' ? '오늘' : period === 'all' ? '전체' : '기간'})</div>
-          <div className="rank2-list">
-            {loading ? (
-              <div className="rank2-empty">불러오는 중...</div>
-            ) : byFolder.length === 0 ? (
-              <div className="rank2-empty">해당 기간에 발생한 알람이 없습니다.</div>
-            ) : (
-              byFolder.slice(0, 5).map((r, i) => (
-                <div className="rank2-row" key={r.groupKey}>
-                  <span className="rank2-badge" style={{ background: medalColor(i) }}>{i + 1}</span>
-                  <span className="rank2-label" title={r.label}>{r.label}</span>
-                  <div className="rank2-bar-track"><div className="rank2-bar-fill" style={{ width: `${(r.count / maxCount) * 100}%` }} /></div>
-                  <span className="rank2-count">{r.count}</span>
-                </div>
-              ))
-            )}
-          </div>
-
-          <div className="rank2-section-label">가장 많이 발생한 메시지</div>
-          <div className="rank2-donut-block">
-            {topMessagesDonut.length === 0 ? (
-              <div className="rank2-empty">데이터 없음</div>
-            ) : (
-              <div className="rank2-msg">
-                <MessageRing data={topMessagesDonut} total={donutTotal} active={donutActive} onActive={setDonutActive} />
-                <ol className="rank2-msg-list">
-                  {topMessagesDonut.map((d) => {
-                    const pct = donutTotal ? Math.round((d.value / donutTotal) * 100) : 0;
-                    return (
-                      <li
-                        key={d.key}
-                        className={`rank2-msg-row${donutActive === d.key ? ' is-on' : ''}${donutActive && donutActive !== d.key ? ' is-dim' : ''}`}
-                        title={d.detail ? `${d.label} (${d.detail})` : d.label}
-                        onMouseEnter={() => setDonutActive(d.key)}
-                        onMouseLeave={() => setDonutActive(null)}
-                      >
-                        <span className="rank2-msg-dot" style={{ background: d.color }} />
-                        <span className="rank2-msg-label">{d.label}</span>
-                        <span className="rank2-msg-cnt">{d.value}건</span>
-                        <span className="rank2-msg-pct">{pct}%</span>
-                      </li>
-                    );
-                  })}
-                </ol>
+      {/* ── 2×2 ── */}
+      <div className="ar-grid">
+        {/* ① 발생 추이 */}
+        <section className="ar-card" aria-label="발생 추이">
+          <header className="ar-card-head">
+            <h3>{byHour ? '시간대별 발생' : '날짜별 발생'}</h3>
+            <span className="ar-card-meta">{peak && peak.cnt ? `가장 많은 ${byHour ? '시간' : '날'} ${peak.label} · ${peak.cnt}건` : ''}</span>
+            {!isHourly && (
+              <div className="ar-seg is-sm" role="group" aria-label="추이 단위">
+                <button type="button" className={trendMode === 'date' ? 'is-on' : ''} aria-pressed={trendMode === 'date'} onClick={() => setTrendMode('date')}>날짜별</button>
+                <button type="button" className={trendMode === 'hour' ? 'is-on' : ''} aria-pressed={trendMode === 'hour'} onClick={() => setTrendMode('hour')}>시간대별</button>
               </div>
             )}
+          </header>
+          <div className="ar-chart">
+            <div className="ar-yaxis" aria-hidden="true"><span>{trendMax}</span><span>{Math.round(trendMax / 2)}</span><span>0</span></div>
+            <div className="ar-plot">
+              <div className="ar-bars" role="img" aria-label={`${byHour ? '시간대별' : '날짜별'} 발생 건수`}>
+                {trend.map((t) => (
+                  <button
+                    key={t.key}
+                    type="button"
+                    className={`ar-bar${peak && t.key === peak.key && t.cnt ? ' is-peak' : ''}`}
+                    style={{ '--h': `${(t.cnt / trendMax) * 100}%`, '--p': `${(t.prev / trendMax) * 100}%` }}
+                    title={`${t.label} ${t.cnt}건 · ${prevLabel} ${t.prev}건`}
+                    onClick={() => (t.day ? goHistory({ from: t.day, to: t.day }) : goHistory())}
+                    disabled={!t.cnt}
+                  >
+                    <i className="ar-prev" />
+                  </button>
+                ))}
+              </div>
+              <div className="ar-xaxis" aria-hidden="true">
+                {trend.map((t, i) => <span key={t.key}>{i % xStep === 0 || i === trend.length - 1 ? t.label : ''}</span>)}
+              </div>
+            </div>
           </div>
-        </div>
+          <p className="ar-legend"><span className="ar-key is-bar" />이번 기간<span className="ar-key is-prev" />{prevLabel}</p>
+        </section>
 
-        <div className="mes-card rank2-main">
-          <div className="mes-toolbar" style={{ flexWrap: 'wrap', gap: 10 }}>
-            <span className="rank2-main-title"><IconListDetails size={16} /> 알람 이력 ({filteredHistRows.length}건)</span>
-            <select className="mes-field-inline" value={histFolderId} onChange={(e) => setHistFolderId(e.target.value)}>
-              <option value="">전체 설비</option>
-              {folders.map((f) => <option key={f.folderId} value={f.folderId}>{f.folderName}</option>)}
-            </select>
-            <select className="mes-field-inline" value={histState} onChange={(e) => setHistState(e.target.value)}>
-              <option value="all">전체 상태</option>
-              <option value="active">활성만</option>
-              <option value="cleared">해제만</option>
-            </select>
-            <span className="mes-page-desc">기간</span>
-            <input type="datetime-local" className="mes-field-inline" value={histFrom} onChange={(e) => setHistFrom(e.target.value)} />
-            <span>~</span>
-            <input type="datetime-local" className="mes-field-inline" value={histTo} onChange={(e) => setHistTo(e.target.value)} />
-            <button className="mes-btn mes-btn-secondary" onClick={() => fetchHistory(histFrom, histTo)}>조회</button>
-            <button className="mes-btn mes-btn-secondary" style={{ marginLeft: 'auto' }} onClick={handleExportExcel}>
-              <IconFileSpreadsheet size={15} /> 엑셀 출력 (설비별 시트)
-            </button>
-          </div>
-
-          <div className="mes-table-scroll" onScroll={onHistScroll}>
-            <table className="mes-plain-table">
-              <thead>
-                <tr>
-                  {HIST_COLUMNS.map((col) => (
-                    <th
-                      key={col.key}
-                      className={col.sortable ? 'sortable' : undefined}
-                      style={col.align ? { textAlign: col.align } : undefined}
-                      onClick={() => toggleHistSort(col)}
-                    >
-                      {col.label}
-                      {histSortKey === col.key && (
-                        <span className="sort-arrow">
-                          {histSortDir === 'asc' ? <IconArrowUp size={11} /> : <IconArrowDown size={11} />}
-                        </span>
-                      )}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
+        {/* ② 설비별 */}
+        <section className="ar-card" aria-label="설비별 발생">
+          <header className="ar-card-head">
+            <h3>설비별 발생</h3>
+            <span className="ar-card-meta">줄을 누르면 그 설비 이력</span>
+          </header>
+          <div className="ar-scroll">
+            <table className="ar-table">
+              <colgroup><col style={{ width: 68 }} /><col /><col style={{ width: 58 }} /><col style={{ width: 58 }} /><col style={{ width: 96 }} /><col style={{ width: 62 }} /></colgroup>
+              <thead><tr><th>설비</th><th>발생</th><th>건수</th><th>증감</th><th>평균 조치</th><th>미해제</th></tr></thead>
               <tbody>
-                {histLoading && (
-                  <tr><td colSpan={HIST_COLUMNS.length} className="mes-table-empty">불러오는 중...</td></tr>
-                )}
-                {!histLoading && pagedHistRows.length === 0 && (
-                  <tr><td colSpan={HIST_COLUMNS.length} className="mes-table-empty">데이터가 없습니다.</td></tr>
-                )}
-                {!histLoading && pagedHistRows.map((a) => (
-                  <tr key={a.historyId}>
-                    <td style={{ textAlign: 'center' }}>{a.folderName}</td>
-                    <td style={{ textAlign: 'center' }}>{fmtDt(a.occurTime)}</td>
-                    <td style={{ textAlign: 'center' }}>{a.clearTime ? fmtDt(a.clearTime) : <span style={{ color: 'var(--mes-danger)' }}>활성</span>}</td>
-                    <td>{a.tagName}</td>
-                    <td>{a.alarmMsg}</td>
-                    <td style={{ textAlign: 'center' }}><span className={`mes-badge ${levelBadge(a.level)}`}>Lv{a.level}</span></td>
-                    <td style={{ textAlign: 'center' }}>{a.valueAtOccur}</td>
+                {byFolder.map((f) => (
+                  <tr key={f.folderId} className="is-link" onClick={() => goHistory({ folderId: f.folderId })}>
+                    <td className="is-c is-strong">{f.name}</td>
+                    <td><span className="ar-hbar"><i style={{ width: `${(f.count / folderMax) * 100}%` }} /></span></td>
+                    <td className="is-r is-strong">{fmtN(f.count)}</td>
+                    <td className="is-r is-sub">{delta(f.count, f.prev)}</td>
+                    <td className="is-r">{dur(f.avg)}</td>
+                    <td className={`is-r${f.open ? ' is-strong' : ' is-sub'}`}>{f.open || '-'}</td>
                   </tr>
                 ))}
+                {!byFolder.length && <tr><td colSpan={6} className="ar-empty">설비 목록이 없습니다.</td></tr>}
               </tbody>
             </table>
           </div>
+        </section>
 
-          <div className="mes-scroll-status">
-            {filteredHistRows.length === 0
-              ? '0건'
-              : `${Math.min(histVisibleCount, filteredHistRows.length)} / 총 ${filteredHistRows.length}건 표시 중`}
-            {histVisibleCount < filteredHistRows.length && ' · 스크롤하여 더 보기'}
+        {/* ③ 메시지 × 설비 */}
+        <section className="ar-card" aria-label="메시지별 설비별 발생">
+          <header className="ar-card-head">
+            <h3>메시지 × 설비</h3>
+            <span className="ar-card-meta">{matrix.length}종 · 칸을 누르면 그 설비 · 메시지 이력</span>
+          </header>
+          <div className="ar-scroll">
+            <table className="ar-table ar-mx">
+              <colgroup><col className="ar-mx-c-msg" />{shownFolders.map((f) => <col key={f.folderId} />)}<col /></colgroup>
+              <thead>
+                <tr>
+                  <th>메시지</th>
+                  {shownFolders.map((f) => <th key={f.folderId}>{f.folderName}</th>)}
+                  <th>합계</th>
+                </tr>
+              </thead>
+              <tbody>
+                {matrix.map((m) => (
+                  <tr key={m.msg}>
+                    <td className="ar-mx-msg" title={m.msg}>{m.msg}</td>
+                    {shownFolders.map((f) => {
+                      const n = m.cells.get(String(f.folderId)) || 0;
+                      return (
+                        <td
+                          key={f.folderId}
+                          className={`is-c${n ? ' is-link' : ' is-zero'}${n && n === matrixMax ? ' is-max' : ''}`}
+                          onClick={n ? () => goHistory({ folderId: f.folderId, msg: m.msg }) : undefined}
+                          title={n ? `${f.folderName} · ${m.msg} ${n}건` : undefined}
+                        >
+                          {n || '·'}
+                        </td>
+                      );
+                    })}
+                    <td className="is-c is-strong is-link" onClick={() => goHistory({ folderId: '', msg: m.msg })}>{m.total}</td>
+                  </tr>
+                ))}
+                {empty && <tr><td colSpan={shownFolders.length + 2} className="ar-empty">이 기간에 알람이 없습니다.</td></tr>}
+              </tbody>
+            </table>
           </div>
-        </div>
-      </div>
+        </section>
 
+        {/* ④ 먼저 손볼 알람 */}
+        <section className="ar-card" aria-label="먼저 손볼 알람">
+          <header className="ar-card-head">
+            <h3>먼저 손볼 알람</h3>
+            <span className="ar-card-meta" title={`반복된 날 = 같은 설비에서 같은 알람이 하루 ${REPEAT_MIN}번 이상 난 날`}>반복된 날 = 하루 {REPEAT_MIN}번 이상</span>
+            <div className="ar-seg is-sm" role="group" aria-label="정렬">
+              <button type="button" className={fixSort === 'count' ? 'is-on' : ''} aria-pressed={fixSort === 'count'} onClick={() => setFixSort('count')}>자주 나는</button>
+              <button type="button" className={fixSort === 'long' ? 'is-on' : ''} aria-pressed={fixSort === 'long'} onClick={() => setFixSort('long')}>오래 걸린</button>
+            </div>
+          </header>
+          <div className="ar-scroll">
+            <table className="ar-table">
+              <colgroup><col style={{ width: 46 }} /><col /><col style={{ width: 66 }} /><col style={{ width: 58 }} /><col style={{ width: 52 }} /><col style={{ width: 92 }} /><col style={{ width: 92 }} /></colgroup>
+              <thead><tr><th>순위</th><th>메시지</th><th>설비</th><th>발생</th><th title="같은 알람이 하루 2번 이상 난 날 수">반복</th><th>평균 조치</th><th>최장 조치</th></tr></thead>
+              <tbody>
+                {fixList.map((g, i) => (
+                  <tr key={g.key} className="is-link" onClick={() => goHistory({ folderId: g.folderId, msg: g.msg })} title={`마지막 발생 ${hm16(g.last)}${g.open ? ` · 미해제 ${g.open}건` : ''}`}>
+                    <td className="is-c is-sub">{i + 1}</td>
+                    <td className="ar-fix-msg">{g.msg}{g.open > 0 && <small>미해제 {g.open}</small>}</td>
+                    <td className="is-c">{g.folderName}</td>
+                    <td className={`is-r${fixSort === 'count' ? ' is-strong' : ''}`}>{g.count}회</td>
+                    <td className={`is-r${g.repeatDays ? '' : ' is-sub'}`}>{g.repeatDays ? `${g.repeatDays}일` : '-'}</td>
+                    <td className="is-r">{dur(g.avg)}</td>
+                    <td className={`is-r${fixSort === 'long' ? ' is-strong' : ''}`}>{dur(g.max)}</td>
+                  </tr>
+                ))}
+                {empty && <tr><td colSpan={7} className="ar-empty">이 기간에 알람이 없습니다.</td></tr>}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+      {loading && <div className="ar-loading" aria-live="polite">불러오는 중…</div>}
       <Toast toast={toast} />
     </div>
   );

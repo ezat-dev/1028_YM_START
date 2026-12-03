@@ -1,9 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as XLSX from 'xlsx';
-import {
-  IconClipboardCheck, IconSearch, IconPlus, IconTrash, IconFileSpreadsheet, IconLock,
-  IconDeviceTablet, IconChevronLeft, IconChevronRight, IconEdit, IconCheck,
-} from '@tabler/icons-react';
+import { IconSearch, IconPlus, IconTrash, IconFileSpreadsheet, IconLock, IconDeviceTablet, IconChevronLeft, IconChevronRight, IconEdit, IconCheck } from '@tabler/icons-react';
 import DataTable from '../../components/ui/DataTable';
 import Modal from '../../components/ui/Modal';
 import Toast from '../../components/ui/Toast';
@@ -11,6 +8,7 @@ import { useToast } from '../../hooks/useToast';
 import { usePermission } from '../../hooks/usePermission';
 import { useSidebar } from '../../context/SidebarContext';
 import { getListByYm, updateField, insertRow, deleteRow, uploadImage, viewImageUrl } from '../../api/condition/dailyCheckApi';
+import '../../styles/formSheet.css';
 import './DailyCheckPage.css';
 
 function pad(n) {
@@ -411,12 +409,8 @@ export default function DailyCheckPage() {
     <div className={`mes-page mes-page-fill${tabletMode ? ' dc-tablet-mode' : ''}`}>
       <div className="mes-page-header">
         <div className="mes-page-heading">
-          <div className="mes-page-icon">
-            <IconClipboardCheck size={20} />
-          </div>
           <div>
             <h2 className="mes-page-title">일상점검일지</h2>
-            <p className="mes-page-desc">월별 고정 점검 항목에 대해 1~31일 값을 기록·관리합니다.</p>
           </div>
         </div>
       </div>
@@ -522,11 +516,16 @@ export default function DailyCheckPage() {
 
       {insertModalOpen && (
         <Modal title="행 추가" onClose={() => setInsertModalOpen(false)}>
-          <form onSubmit={handleInsertSubmit}>
-            <div className="mes-field">
-              <label>년-월</label>
-              <input type="month" value={insertYm} onChange={(e) => setInsertYm(e.target.value)} required />
-            </div>
+          <form onSubmit={handleInsertSubmit} className="fs-form">
+            <table className="fs-sheet">
+              <colgroup><col className="fs-th" /><col /></colgroup>
+              <tbody>
+                <tr>
+                  <th><label htmlFor="dc-insert-ym">년-월<em>*</em></label></th>
+                  <td><input id="dc-insert-ym" type="month" value={insertYm} onChange={(e) => setInsertYm(e.target.value)} required /></td>
+                </tr>
+              </tbody>
+            </table>
             <div className="mes-modal-footer">
               <button type="button" className="mes-btn mes-btn-secondary" onClick={() => setInsertModalOpen(false)}>
                 취소

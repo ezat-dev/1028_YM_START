@@ -43,6 +43,17 @@ CREATE TABLE IF NOT EXISTS base_login_hist (
     login_dt     DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
+-- 로그인 화면 > 요청 · 문의 (2026-12-03). 로그인 전에도 남길 수 있다. 관리자는 이 테이블을 직접 본다.
+CREATE TABLE IF NOT EXISTS base_inquiry (
+    inquiry_id   BIGINT AUTO_INCREMENT PRIMARY KEY,
+    page_name    VARCHAR(100) NOT NULL DEFAULT '기타' COMMENT '관련 페이지(메뉴 이름, 기본 기타)',
+    content      VARCHAR(2000) NOT NULL COMMENT '요청 · 문의 내용',
+    login_id     VARCHAR(50) NULL COMMENT '로그인 칸에 적혀 있던 아이디(없으면 NULL)',
+    client_ip    VARCHAR(50) NULL,
+    handled_yn   CHAR(1) NOT NULL DEFAULT 'N' COMMENT '처리 여부 — 관리자가 직접 Y로',
+    created_dt   DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
 -- 조건관리 > 일상점검일지: 고정 점검 항목(행) × 1~31일(열) 월별 체크리스트.
 CREATE TABLE IF NOT EXISTS condition_daily_check (
     cnt         INT AUTO_INCREMENT PRIMARY KEY,
@@ -375,6 +386,7 @@ CREATE TABLE IF NOT EXISTS base_pattern (
     pattern_code      VARCHAR(20)  NOT NULL,                -- 패턴코드. 비워서 등록하면 서버가 PT0001 형식으로 채번
     pattern_name      VARCHAR(100) NOT NULL DEFAULT '',     -- 패턴명 (같은 제품의 패턴끼리 구분: "1라인 기본" 등)
     product_id        BIGINT       NOT NULL,                -- 제품 (base_product)
+    equip_code        VARCHAR(20)  NOT NULL DEFAULT '',     -- 호기(설비코드, 예: MBF1). 빈 값이면 공통(모든 호기)
     charge_weight_kg  DECIMAL(10,2) NULL,                   -- 장입량 kg
     q1_zone           DECIMAL(6,1) NULL,                    -- 퀜칭로 1~5존 온도 ℃
     q2_zone           DECIMAL(6,1) NULL,
@@ -398,6 +410,7 @@ CREATE TABLE IF NOT EXISTS base_pattern (
     upd_dt            DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     UNIQUE KEY uq_base_pattern_code (pattern_code),
     INDEX idx_base_pattern_product (product_id),
+    INDEX idx_base_pattern_equip (equip_code),
     CONSTRAINT fk_base_pattern_product FOREIGN KEY (product_id) REFERENCES base_product(product_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
@@ -968,3 +981,6 @@ CREATE TABLE IF NOT EXISTS prod_check_audit (
 ALTER TABLE condition_equip_check_item
     ADD COLUMN range_min DECIMAL(10,3) NULL COMMENT '범위 하한(수치 기록용)' AFTER cycle,
     ADD COLUMN range_max DECIMAL(10,3) NULL COMMENT '범위 상한(수치 기록용)' AFTER range_min;
+
+-- 패턴관리 호기 지정(2026-11-20): 예전 DB에는 서버가 켜질 때 자동으로 추가된다(BaseServiceImpl.ensurePatternEquipColumn).
+-- 손으로 넣을 때: ALTER TABLE base_pattern ADD COLUMN equip_code VARCHAR(20) NOT NULL DEFAULT '' COMMENT '호기(설비코드). 빈 값이면 공통' AFTER product_id, ADD INDEX idx_base_pattern_equip (equip_code);

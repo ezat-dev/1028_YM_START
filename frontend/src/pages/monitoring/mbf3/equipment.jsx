@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useRef } from 'react';
-import { useFrame } from '@react-three/fiber';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { useFrame, useThree } from '@react-three/fiber';
 import { Html } from '@react-three/drei';
 import * as THREE from 'three';
-import { MAT, Box, Cyl, Beam, Stand, Railing, Motor, Belt, Chute, BoltPile, chuteCurve } from './parts';
-import { EQ, BELT_Y, VEST, PIT, PITS, CHUTES, LIP_Y } from './layout3d';
+import { MAT, Box, Cyl, Beam, Stand, Railing, Motor, Belt, Chute, BoltPile, chuteCurve, useSpin } from './parts';
+import { EQ, BELT_Y, VEST, PIT, PITS, CHUTES, LIP_Y, FURNACE_V } from './layout3d';
 import { SHOW_WEIGHT, WEIGH_STATE } from '../integrated/charge';
 import { OIL_DROP_X, oilDrops } from './flow';
 
@@ -71,6 +72,8 @@ function pourPlan(i, lipX, curve, hopTop) {
  * 재료 투입 — 철통이 롤러 길로 들어와 저울에서 계량 → 승강기 신호에 올라가 기울여 슈트로 붓고 → 내려와 빈 통으로 나간다.
  * phase · weight는 integrated/charge.js 단계. 철통 움직임은 단계가 바뀐 시각부터 계산(useFrame)
  */
+const LIFT_S = 4.8; // 승강기 오르내림 시간(초) — charge.js CHARGE_MS.lift · down 안에 끝난다
+
 export function ChargeArea({ on, phase, weight }) {
   const { x: X, top, rise } = EQ.hoist;
   const bin = useRef();
@@ -79,11 +82,8 @@ export function ChargeArea({ on, phase, weight }) {
   const grains = useRef([]);
   const t0 = useRef(now());
   const dumpAt = useRef(-99);
+  const seen = useRef(phase);
   const reduce = useMemo(reduceMotion, []);
-  useEffect(() => {
-    t0.current = now();
-    if (phase === 'dump') dumpAt.current = t0.current;
-  }, [phase]);
   // 받는 슈트 — 탑 오른쪽 바로 바깥, 철통 입구 조금 아래에서 호퍼 위까지(둥근 곡선)
   const [chuteA, chuteB] = CHUTES.hoist;
   const curve = useMemo(() => chuteCurve(chuteA, chuteB), [chuteA, chuteB]);
@@ -91,6 +91,12 @@ export function ChargeArea({ on, phase, weight }) {
   const tmp = useMemo(() => new THREE.Vector3(), []);
 
   useFrame(() => {
+    // 단계가 바뀐 그 프레임에 시작 시각을 잡는다 — effect(그린 뒤 실행)로 잡으면 한두 프레임은 앞 단계 시각으로 계산돼 철통이 튄다
+    if (seen.current !== phase) {
+      seen.current = phase;
+      t0.current = now();
+      if (phase === 'dump') dumpAt.current = t0.current;
+    }
     let x = 0;
     let y = 0;
     let a = 0;
@@ -99,9 +105,9 @@ export function ChargeArea({ on, phase, weight }) {
     const run = on && !reduce;
     if (run) {
       if (phase === 'arrive') x = -BIN_IN * (1 - ease(t / 2.4));
-      if (phase === 'lift') y = rise * ease(t / 2.6);
+      if (phase === 'lift') y = rise * ease(t / LIFT_S);
       if (phase === 'dump') { y = rise; a = -TILT * ease(t / TILT_S); fillK = 1 - Math.min(1, Math.max(0, (t - 0.3) / 1.1)); }
-      if (phase === 'down') { a = -TILT * (1 - ease(t / 0.5)); y = rise * (1 - ease((t - 0.5) / 2.2)); fillK = 0; }
+      if (phase === 'down') { a = -TILT * (1 - ease(t / 0.6)); y = rise * (1 - ease((t - 0.6) / LIFT_S)); fillK = 0; }
       if (phase === 'leave') { x = -BIN_IN * ease(t / 2); fillK = 0; }
     }
     if (bin.current) bin.current.position.set(X + x, 0.2 + y, 0);
@@ -145,7 +151,7 @@ export function ChargeArea({ on, phase, weight }) {
   const nb = Math.max(1, Math.round((top - 0.5) / 1.4));
   const braces = Array.from({ length: nb }, (_, k) => 0.45 + (k * (top - 0.5 - 1.3)) / Math.max(1, nb - 1));
   const show = on && SHOW_WEIGHT.includes(phase) && weight != null;
-  const [stText, stCls] = on ? (WEIGH_STATE[phase] ?? ['대기', '']) : ['정지', ''];
+  const [stText, stCls] = (on && WEIGH_STATE[phase]) || ['', ''];
   return (
     <group>
       {/* 롤러 길 — 왼쪽에서 저울까지 */}
@@ -205,7 +211,7 @@ export function ChargeArea({ on, phase, weight }) {
       <Box p={[X - 2.2, 2.0, 1.25]} s={[1.6, 0.95, 0.3]} m={MAT.steel} />
       <Html transform position={[X - 2.2, 2.0, 1.41]} distanceFactor={5.8} zIndexRange={[20, 0]}>
         <div className="m3-scale">
-          <div className={`m3-scale-num${on && phase === 'weigh' ? ' is-wait' : ''}`}>{show ? Math.round(weight).toLocaleString() : '---'}<small>kg</small></div>
+          <div className="m3-scale-num">{show ? Math.round(weight).toLocaleString() : '---'}<small>kg</small></div>
           <div className={`m3-scale-state ${stCls}`}>{stText}</div>
         </div>
       </Html>
@@ -237,17 +243,17 @@ export function YRail({ pts, y = 0, h = 1.0 }) {
 }
 
 /** 바닥 — 구덩이 자리를 뚫은 판(5칸마다 굵은 줄) + 구덩이 벽 · 바닥(콘크리트) + 노란 테두리 + 앞쪽 노란 난간 */
-export function PitFloor() {
+export function PitFloor({ pits = PITS }) {
   const geo = useMemo(() => {
     const s = new THREE.Shape();
     s.moveTo(-90, -70); s.lineTo(90, -70); s.lineTo(90, 30); s.lineTo(-90, 30); s.closePath(); // 눈높이 시점에서 앞 · 뒤 끝이 안 보이게 넓게
-    PITS.forEach((p) => {
+    pits.forEach((p) => {
       const h = new THREE.Path();
       h.moveTo(p.x0, -p.hz); h.lineTo(p.x1, -p.hz); h.lineTo(p.x1, p.hz); h.lineTo(p.x0, p.hz); h.closePath();
       s.holes.push(h);
     });
     return new THREE.ShapeGeometry(s);
-  }, []);
+  }, [pits]);
   const mat = useMemo(() => {
     const c = document.createElement('canvas');
     c.width = 256;
@@ -271,16 +277,17 @@ export function PitFloor() {
   return (
     <group>
       <mesh geometry={geo} material={mat} rotation={[-Math.PI / 2, 0, 0]} receiveShadow />
-      {PITS.map((p) => {
+      {pits.map((p) => {
         const L = p.x1 - p.x0;
         const cx = (p.x0 + p.x1) / 2;
+        const dp = p.depth ?? PIT; // 구덩이 깊이(지하 유조는 더 깊다)
         return (
           <group key={p.x0}>
-            <Box p={[cx, -PIT - 0.05, 0]} s={[L, 0.1, p.hz * 2]} m={MAT.concreteDark} />
-            <Box p={[cx, -PIT / 2, -p.hz]} s={[L, PIT, 0.08]} m={MAT.concrete} />
-            <Box p={[cx, -PIT / 2, p.hz]} s={[L, PIT, 0.08]} m={MAT.concrete} />
-            <Box p={[p.x0, -PIT / 2, 0]} s={[0.08, PIT, p.hz * 2]} m={MAT.concrete} />
-            <Box p={[p.x1, -PIT / 2, 0]} s={[0.08, PIT, p.hz * 2]} m={MAT.concrete} />
+            <Box p={[cx, -dp - 0.05, 0]} s={[L, 0.1, p.hz * 2]} m={MAT.concreteDark} />
+            <Box p={[cx, -dp / 2, -p.hz]} s={[L, dp, 0.08]} m={MAT.concrete} />
+            <Box p={[cx, -dp / 2, p.hz]} s={[L, dp, 0.08]} m={MAT.concrete} />
+            <Box p={[p.x0, -dp / 2, 0]} s={[0.08, dp, p.hz * 2]} m={MAT.concrete} />
+            <Box p={[p.x1, -dp / 2, 0]} s={[0.08, dp, p.hz * 2]} m={MAT.concrete} />
             {/* 노란 테두리 */}
             <Box p={[cx, 0.01, p.hz + 0.08]} s={[L + 0.32, 0.03, 0.16]} m={MAT.yellow} cast={false} />
             <Box p={[cx, 0.01, -p.hz - 0.08]} s={[L + 0.32, 0.03, 0.16]} m={MAT.yellow} cast={false} />
@@ -460,7 +467,7 @@ function SprayFX({ points, y, len = 0.7, on }) {
 /** 가로형 원심 펌프(받침 · 모터 · 볼류트) + 토출 배관이 탱크 위 헤더까지 */
 function Pump({ x, z, toY, toX, on }) {
   const flow = useRef();
-  useFrame((_, d) => { if (on && flow.current) flow.current.rotation.x += d * 10; });
+  useSpin(flow, on, 10, 'x');
   return (
     <group>
       <Box p={[x + 0.3, 0.06, z]} s={[1.1, 0.12, 0.6]} m={MAT.dark} />
@@ -556,7 +563,7 @@ const FAN_Y = 2.6; // 날개 높이 — 천장(3.4) 가까이, 점검창(1.45~2.
 function InFan({ x, on }) {
   const ref = useRef();
   const reduce = useMemo(reduceMotion, []);
-  useFrame((_, d) => { if (on && !reduce && ref.current) ref.current.rotation.y += d * 2.6; });
+  useSpin(ref, on, 2.6, 'y', reduce);
   return (
     <group position={[x, 0, 0.45]}>
       <Cyl p={[0, 3.36, 0]} r={0.12} h={0.06} m={MAT.fanBlade} />
@@ -576,18 +583,52 @@ function InFan({ x, on }) {
   );
 }
 
-/** 굴뚝 — 받침 함 + 원통 + 나팔 끝. smoke면 연기가 천천히 피어오른다 */
+/* 연기 — 가장자리가 흐린 둥근 점(캔버스 텍스처) 스프라이트. 공 모양 메시는 윤곽선 · 각진 면이 보여 어색해서 바꿈.
+ * 스프라이트는 그림 스타일 바꾸기(Restyle)가 건드리지 않는다(메시가 아님) */
+const SMOKE_TEX = (() => {
+  if (typeof document === 'undefined') return null;
+  const c = document.createElement('canvas');
+  c.width = 64;
+  c.height = 64;
+  const g = c.getContext('2d');
+  const r = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  r.addColorStop(0, 'rgba(255,255,255,1)');
+  r.addColorStop(0.45, 'rgba(255,255,255,.55)');
+  r.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = r;
+  g.fillRect(0, 0, 64, 64);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+})();
+const PUFFS = 9; // 동시에 보이는 연기 덩이
+const PUFF_S = 5.5; // 한 덩이가 피어올라 사라지는 시간(초)
+const SMOKE_EASE = 0.6; // 켜고 끌 때 연기가 짙어지고 옅어지는 빠르기(1/초)
+
+/** 굴뚝 — 받침 함 + 원통 + 나팔 끝. smoke면 연기가 천천히 피어올라 퍼지며 옅어진다(켜고 끌 때도 서서히) */
 function Stack({ x, h, base = 3.5, z = 0, smoke }) {
   const puffs = useRef([]);
+  const amt = useRef(0);
   const reduce = useMemo(reduceMotion, []);
-  useFrame(({ clock }) => {
+  const mats = useMemo(() => Array.from({ length: PUFFS }, () => new THREE.SpriteMaterial({
+    map: SMOKE_TEX, color: '#cfd4d9', transparent: true, opacity: 0, depthWrite: false,
+  })), []);
+  useEffect(() => () => mats.forEach((m) => m.dispose()), [mats]);
+  const top = base + 0.55 + h + 0.12;
+  useFrame(({ clock }, d) => {
+    amt.current += ((smoke && !reduce ? 1 : 0) - amt.current) * Math.min(1, d * SMOKE_EASE);
+    const k = amt.current;
+    const t = clock.elapsedTime;
     puffs.current.forEach((p, i) => {
       if (!p) return;
-      const u = (clock.elapsedTime * 0.25 + i / 4) % 1;
-      p.visible = !!smoke && !reduce;
-      p.position.set(x + u * 0.5, base + 0.55 + h + u * 1.4, z);
-      p.scale.setScalar(0.18 + u * 0.35);
-      p.material.opacity = 0.35 * (1 - u);
+      const u = (t / PUFF_S + i / PUFFS) % 1; // 0 = 굴뚝 끝, 1 = 다 퍼져 사라짐
+      p.visible = k > 0.01;
+      if (!p.visible) return;
+      const rise = 1 - (1 - u) * (1 - u); // 처음엔 빨리 오르다 느려짐
+      const sway = Math.sin(t * 0.7 + i * 1.9) * 0.12 * u;
+      p.position.set(x + u * 1.1 + sway, top + rise * 1.15, z + Math.sin(i * 2.3) * 0.15 * u); // 낮게 피어올라 옆으로 흘러감(그림 위로 안 잘림)
+      p.scale.setScalar(0.3 + u * 0.95);
+      mats[i].opacity = 0.5 * k * Math.sin(Math.PI * Math.min(1, u * 1.15)) * (1 - u * 0.35);
     });
   });
   return (
@@ -595,11 +636,8 @@ function Stack({ x, h, base = 3.5, z = 0, smoke }) {
       <Box p={[x, base + 0.25, z]} s={[0.9, 0.5, 0.9]} m={MAT.steelLight} />
       <Cyl p={[x, base + 0.5 + h / 2, z]} r={0.24} h={h} m={MAT.steelLight} />
       <Cyl p={[x, base + 0.55 + h, z]} rt={0.38} rb={0.24} h={0.22} m={MAT.steelLight} open />
-      {[0, 1, 2, 3].map((i) => (
-        <mesh key={i} ref={(el) => { puffs.current[i] = el; }} visible={false}>
-          <sphereGeometry args={[1, 10, 8]} />
-          <meshStandardMaterial color="#c4cad2" transparent opacity={0.3} depthWrite={false} />
-        </mesh>
+      {mats.map((m, i) => (
+        <sprite key={i} ref={(el) => { puffs.current[i] = el; }} material={m} visible={false} renderOrder={5} />
       ))}
     </group>
   );
@@ -610,23 +648,111 @@ function Stack({ x, h, base = 3.5, z = 0, smoke }) {
  * 점검창 안: 내화 벽(운전 중 열기 빛) · 복사관(버너 운전 중 달아오름) · 메시 벨트 · RC FAN 날개.
  * 지붕: RC FAN 모터, 열전대, 앞쪽 난간 · 굴뚝(stacks). 입구 쪽 장입 벨트 + 전실, 앞 바닥에 버너 블로워(빨강)
  */
-export function Furnace({ kind, charge, x0, x1, zones, hot, burnerOn, beltOn, fans, stacks, temps, blowerX, exitVestibule }) {
+const ZAL_Y = 2.78; // 존 알람 줄 높이 — 존 온도판(3.16) 바로 아래
+
+/** 존 온도판 툴팁 — 온도 태그 + 알람 칸(SCR · 온도 …)마다 신호(이름 · 상태 · 주소). info.temp 가 없으면(로 전체 알람) 알람만 */
+function ZoneTip({ title, temp, info, rect }) {
+  const style = { left: rect.right + 10, top: rect.top + rect.height / 2 };
+  const flip = rect.right + 10 + 260 > window.innerWidth;
+  return createPortal(
+    <div className="m3-tip is-float" role="tooltip" style={flip ? { left: rect.left - 10, top: style.top, transform: 'translate(-100%, -50%)' } : style}>
+      <b>{title}</b>
+      {info.temp && <span>현재 {temp != null ? `${Math.round(temp)}℃` : '---'}</span>}
+      <dl>
+        {info.temp && (
+          <>
+            <dt>온도</dt>
+            <dd><code>{info.temp.tag}</code><br /><small>{info.temp.sig} · 원본 {info.temp.src.addr}</small></dd>
+          </>
+        )}
+        {info.alarms.map((a) => (
+          <div key={a.id} style={{ display: 'contents' }}>
+            <dt>{a.short}</dt>
+            <dd>
+              <em className={a.on ? 'is-alarm' : 'is-stop'}>{a.on ? '이상' : '정상'}</em>
+              {a.signals.map((g) => (
+                <span key={g.sid} style={{ display: 'block' }}>
+                  {g.tag ? <code>{g.tag}</code> : <span className="is-none">미지정</span>} <small>{g.sig} · 원본 {g.src.addr}</small>
+                </span>
+              ))}
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </div>,
+    document.fullscreenElement ?? document.body,
+  );
+}
+
+/** 존 온도판(로 앞면 위 띠) — 「n존 온도℃」. 존 알람이 있으면 판 테두리 빨강, 신호가 있으면 마우스를 올려 신호 정보 */
+function ZonePlate({ kind, i, temp, info }) {
+  const [rect, setRect] = useState(null);
+  const alarm = info?.alarms.some((a) => a.on);
+  return (
+    <div
+      className={`m3-ctl${info ? ' has-sig' : ''}${alarm ? ' is-alarm' : ''}`}
+      onMouseEnter={info ? (e) => setRect(e.currentTarget.getBoundingClientRect()) : undefined}
+      onMouseLeave={info ? () => setRect(null) : undefined}
+    >
+      <span>{i + 1}존</span><b>{temp != null ? Math.round(temp) : '---'}</b><small>℃</small>
+      {rect && <ZoneTip title={`${kind === 'quench' ? '소입로' : '소려로'} ${i + 1}존`} temp={temp} info={info} rect={rect} />}
+    </div>
+  );
+}
+
+/**
+ * 존 알람 줄(로 앞면 아래 띠) — 화면 크기 그대로(그림 확대와 상관없이 읽히게) SCR · 온도 · 편차 3칸.
+ * 정상 = 회색 글자, 이상 = 빨강 바탕. 마우스를 올리면 존 온도 · 알람 신호 정보
+ */
+function ZoneAlarms({ kind, i, temp, info, title, compact }) {
+  const [rect, setRect] = useState(null);
+  return (
+    <div
+      className={`m3-zal${info.alarms.some((a) => a.on) ? ' is-alarm' : ''}${compact ? ' is-compact' : ''}`}
+      onMouseEnter={(e) => setRect(e.currentTarget.getBoundingClientRect())}
+      onMouseLeave={() => setRect(null)}
+    >
+      {info.alarms.map((a) => <i key={a.id} className={a.on ? 'is-on' : ''}>{a.short}</i>)}
+      {rect && <ZoneTip title={title ?? `${kind === 'quench' ? '소입로' : '소려로'} ${i + 1}존`} temp={temp} info={info} rect={rect} />}
+    </div>
+  );
+}
+
+export function Furnace({ kind, charge, x0, x1, zones, hot, burnerOn, beltOn, fans, stacks, temps, blowerX, exitVestibule, zoneInfo, furnaceAlarms }) {
   const L = x1 - x0;
   const cx = (x0 + x1) / 2;
   const zoneW = L / zones;
   const zx = (i) => x0 + zoneW * (i + 0.5);
+  // 로 안 뒤 벽 — 운전 중엔 열기 빛(평상시), 정지면 빛 없이 회색
   const glow = useMemo(() => new THREE.MeshStandardMaterial({ color: '#c9b39d', roughness: 0.9, emissive: kind === 'quench' ? '#ff5a14' : '#f2a024', emissiveIntensity: 0 }), [kind]);
-  const tubeMat = useMemo(() => new THREE.MeshStandardMaterial({ color: '#8a8f96', metalness: 0.5, roughness: 0.5, emissive: kind === 'quench' ? '#ff4a10' : '#ffb020', emissiveIntensity: 0 }), [kind]);
+  // 복사관 — 운전 · 정지와 상관없이 늘 어두운 관(색이 바뀌지 않는다).
+  // emissive를 아주 조금(검정에 가깝게) 두는 건 그림 스타일 바꾸기(Restyle)가 밝은 색으로 바꾸지 않게 하려는 것(빛나는 재질은 그대로 둔다)
+  const tubeMat = useMemo(() => new THREE.MeshStandardMaterial({ color: '#4a4f55', metalness: 0.5, roughness: 0.5, emissive: '#010101', emissiveIntensity: 0 }), []);
+  const WALL_ON = useMemo(() => new THREE.Color('#c9b39d'), []);
+  const WALL_OFF = useMemo(() => new THREE.Color('#9aa0a6'), []);
   const reduce = useMemo(reduceMotion, []);
+  // 존 알람 줄 — 존 사이가 화면에서 좁으면(작은 화면 · 축소) 글자 없이 작은 네모로(이름은 툴팁)
+  const { camera, size } = useThree();
+  const [compact, setCompact] = useState(false);
+  const probe = useMemo(() => [new THREE.Vector3(), new THREE.Vector3(), { n: 0 }], []);
   useFrame(({ clock }) => {
     const b = reduce ? 0 : Math.sin(clock.elapsedTime * 0.9) * 0.08;
     glow.emissiveIntensity = hot ? 0.38 + b : 0;
-    tubeMat.emissiveIntensity = burnerOn ? 1.1 + b * 2 : 0;
+    glow.color.copy(hot ? WALL_ON : WALL_OFF);
+    if (!zoneInfo) return;
+    const [a, c, t] = probe;
+    t.n += 1;
+    if (t.n % 20) return;
+    a.set(x0, ZAL_Y, 1.3).project(camera);
+    c.set(x0 + zoneW, ZAL_Y, 1.3).project(camera);
+    const px = Math.abs(c.x - a.x) * 0.5 * size.width;
+    const next = px < 62;
+    if (next !== compact) setCompact(next);
   });
   return (
     <group>
       {/* 장입 벨트(입구 앞) + 받침 */}
-      <Belt a={[charge, BELT_Y, 0]} b={[x0 - VEST, BELT_Y]} w={1.5} on={beltOn} />
+      <Belt a={[charge, BELT_Y, 0]} b={[x0 - VEST, BELT_Y]} w={1.5} on={beltOn} speed={FURNACE_V} />
       <Stand x0={charge + 0.2} x1={x0 - VEST - 0.2} z0={-0.7} z1={0.7} y={BELT_Y - 0.12} brace={false} />
       {/* 입구 전실 */}
       <Box p={[x0 - VEST / 2, 2.15, 0]} s={[VEST, 1.6, 2.2]} m={MAT.panel} />
@@ -674,7 +800,7 @@ export function Furnace({ kind, charge, x0, x1, zones, hot, burnerOn, beltOn, fa
       {fans.map((f) => (
         <pointLight key={`l${f.x}`} position={[f.x, 3.0, 0.85]} color={kind === 'quench' ? '#ffb27a' : '#ffd59a'} intensity={hot ? 5 : 2.2} distance={4.5} decay={1.2} />
       ))}
-      <Belt a={[x0 + 0.08, BELT_Y, 0]} b={[x1 - 0.08, BELT_Y]} w={1.6} on={beltOn} rails={false} />
+      <Belt a={[x0 + 0.08, BELT_Y, 0]} b={[x1 - 0.08, BELT_Y]} w={1.6} on={beltOn} rails={false} speed={FURNACE_V} />
       {[-0.55, 0.45].map((tz) => (
         <mesh key={tz} position={[cx, 2.62, tz]} rotation={[0, 0, Math.PI / 2]} material={tubeMat}>
           <cylinderGeometry args={[0.06, 0.06, L - 0.3, 12]} />
@@ -684,7 +810,19 @@ export function Furnace({ kind, charge, x0, x1, zones, hot, burnerOn, beltOn, fa
       {/* 위 띠 — 존 온도 표시(오래된 조절기 함) */}
       {Array.from({ length: zones }, (_, i) => (
         <Html key={i} transform position={[zx(i), 3.16, 1.22]} distanceFactor={5.6} zIndexRange={[20, 0]}>
-          <div className="m3-ctl"><span>{i + 1}존</span><b>{temps?.[i] != null ? Math.round(temps[i]) : '---'}</b><small>℃</small></div>
+          <ZonePlate kind={kind} i={i} temp={temps?.[i]} info={zoneInfo?.[i]} />
+        </Html>
+      ))}
+      {/* 존 알람 줄 — 존 온도판 바로 아래(점검창 위쪽), 신호가 있는 존만 */}
+      {/* 로 전체 알람(존 구분 없는 신호) — 입구 전실 앞 아래 */}
+      {furnaceAlarms?.length > 0 && (
+        <Html position={[x0 - VEST / 2, ZAL_Y, 1.3]} center zIndexRange={[25, 5]}>
+          <ZoneAlarms kind={kind} i={0} info={{ alarms: furnaceAlarms }} title={`${kind === 'quench' ? '소입로' : '소려로'} 전체`} compact={compact} />
+        </Html>
+      )}
+      {zoneInfo && Array.from({ length: zones }, (_, i) => zoneInfo[i]?.alarms.length > 0 && (
+        <Html key={`al${i}`} position={[zx(i), ZAL_Y, 1.3]} center zIndexRange={[25, 5]}>
+          <ZoneAlarms kind={kind} i={i} temp={temps?.[i]} info={zoneInfo[i]} compact={compact} />
         </Html>
       ))}
       {/* 지붕 — RC FAN 모터 · 열전대 · 난간 · 굴뚝 */}
@@ -721,35 +859,9 @@ const SPLASH = 10; // 튀는 기름 방울 수
 const RINGS = 6; // 물결 고리 수(동시에)
 const RING_S = 1.6; // 물결 고리가 보이는 시간(초)
 
-// 유조 물고기 — 기름 면 바로 아래(등만 살짝 보이게) 타원을 그리며 헤엄. 컨베이어가 올라오는 오른쪽은 피해 왼쪽~가운데에서.
-// [몸 색, 무늬 색, 크기, 돌기 속도(rad/s, 음수 = 반대 방향), 시작 위상, 타원 반지름 X · Z]. 첫 마리는 가끔 뛰어오른다
-const FISH = [
-  { color: '#f08a24', spot: '#ffffff', size: 1.0, speed: 0.34, phase: 0, rx: 1.1, rz: 0.82 },
-  { color: '#f6f1e7', spot: '#e0452b', size: 0.85, speed: -0.27, phase: 2.2, rx: 0.85, rz: 0.62 },
-  { color: '#e9b72e', spot: '#f6f1e7', size: 0.78, speed: 0.41, phase: 4.1, rx: 0.95, rz: 0.48 },
-];
-const FISH_CX = -4.95; // 헤엄치는 타원 가운데 X
-const JUMP_EVERY = 14; // 첫 마리가 뛰어오르는 간격(초)
-const JUMP_S = 1.1;
-// 상어 — 물고기보다 큰 타원을 반대 방향으로 천천히. 몸은 기름 속, 등지느러미만 기름 위로
-const SHARK = { cx: -4.75, rx: 1.6, rz: 0.95, speed: -0.2, phase: 1.0 };
-const HUNT_EVERY = 24; // 상어가 사냥하는 간격(초)
-const HUNT_BITE = 2.2; // 돌진해서 무는 시각(주기 시작부터 초)
-const HUNT_BACK = 2.4; // 물고 나서 돌던 길로 돌아가는 시간
-const EATEN_S = 8; // 먹힌 물고기가 다시 나타나기까지
-
-/** 물고기 k의 time 시각 자리(기름 면 OIL_LV 바로 아래)와 가는 쪽(Y축 회전) */
-function fishAt(k, time, oilLv) {
-  const f = FISH[k];
-  const a = f.phase + time * f.speed;
-  const sg = Math.sign(f.speed || 1);
-  return {
-    x: FISH_CX + Math.cos(a) * f.rx,
-    y: oilLv - 0.035 + Math.sin(time * 1.7 + k * 2) * 0.012,
-    z: Math.sin(a) * f.rz,
-    heading: Math.atan2(-Math.cos(a) * f.rz * sg, -Math.sin(a) * f.rx * sg),
-  };
-}
+// 상어 — 큰 타원을 천천히 돈다. 몸은 기름 속 깊이, 등지느러미 끝만 기름 위로
+const SHARK = { cx: -4.75 + EQ.shift, rx: 1.6, rz: 0.95, speed: -0.2, phase: 1.0 };
+const SHARK_DEPTH = 0.24; // 기름 면에서 몸 가운데까지 깊이
 
 // 상어 등지느러미 — 납작한 삼각형(뒤로 휜)
 const SHARK_FIN = (() => {
@@ -787,27 +899,6 @@ function Shark({ tailRef }) {
   );
 }
 
-/** 물고기 한 마리 — 앞(+X)이 머리. 몸통(납작한 타원) · 등지느러미 · 꼬리(따로 흔들림) · 눈 · 무늬 */
-function Fish({ color, spot, size, tailRef }) {
-  const body = useMemo(() => new THREE.MeshStandardMaterial({ color, roughness: 0.35, metalness: 0.15 }), [color]);
-  const mark = useMemo(() => new THREE.MeshStandardMaterial({ color: spot, roughness: 0.4 }), [spot]);
-  return (
-    <group scale={size}>
-      <mesh material={body} scale={[0.24, 0.075, 0.09]} castShadow><sphereGeometry args={[1, 20, 14]} /></mesh>
-      <mesh material={mark} position={[0.02, 0.045, 0]} scale={[0.09, 0.035, 0.06]}><sphereGeometry args={[1, 14, 10]} /></mesh>
-      <mesh material={body} position={[-0.02, 0.075, 0]} rotation={[0, 0, -0.5]} scale={[0.07, 0.05, 0.012]}><sphereGeometry args={[1, 12, 8]} /></mesh>
-      <group ref={tailRef} position={[-0.22, 0, 0]}>
-        <mesh material={body} position={[-0.07, 0, 0]} rotation={[0, 0, Math.PI / 2]} scale={[1, 1, 0.18]}>
-          <coneGeometry args={[0.075, 0.15, 14]} />
-        </mesh>
-      </group>
-      {[0.035, -0.035].map((ez) => (
-        <mesh key={ez} position={[0.17, 0.02, ez * 1.6]} material={MAT.dark}><sphereGeometry args={[0.014, 8, 6]} /></mesh>
-      ))}
-    </group>
-  );
-}
-
 /** 유조 — 바닥 구덩이에 묻힌 위가 열린 초록 판넬 탱크(격자 리브) · 가득 찬 기름 · 기름 속에서 올라오는 컨베이어(위 빨강 구동 모터) · 열린 소입 슈트 · 열교환기(바닥 위) */
 export function OilTank({ on, onFinTap }) {
   const { x0, x1, conv, top } = EQ.oil;
@@ -819,8 +910,6 @@ export function OilTank({ on, onFinTap }) {
   const surf = useRef();
   const drops = useRef();
   const rings = useRef();
-  const fish = useRef([]);
-  const tails = useRef([]);
   const shark = useRef();
   const sharkTail = useRef();
   const reduce = useMemo(reduceMotion, []);
@@ -828,17 +917,8 @@ export function OilTank({ on, onFinTap }) {
     const g = surf.current;
     if (!g) return;
     const t = clock.elapsedTime;
-    // 사냥 — HUNT_EVERY초마다 상어가 돌던 길을 벗어나 물고기 하나(2 · 3번째 번갈아)에게 돌진해 물고 돌아온다. 먹힌 물고기는 잠시 뒤 다시 나타남
-    const cycle = Math.floor(t / HUNT_EVERY);
-    const hu = t - cycle * HUNT_EVERY; // 이번 사냥 주기 안의 시각
-    const prey = 1 + (cycle % 2);
-    const biteT = cycle * HUNT_EVERY + HUNT_BITE;
-    const bite = fishAt(prey, biteT, OIL_LV);
-    const hunting = !reduce && hu < HUNT_BITE + HUNT_BACK;
-    const eaten = !reduce && hu >= HUNT_BITE && hu < HUNT_BITE + EATEN_S;
-    // 물결 원인 — [지난 초, X, Z]: 제품이 빠진 자리 + 상어가 문 자리
+    // 물결 원인 — [지난 초, X, Z]: 제품이 빠진 자리
     const hits = on.flow && !reduce ? oilDrops(t, SLOSH_S).map(([age, z]) => [age, OIL_DROP_X, z]) : [];
-    if (!reduce && hu >= HUNT_BITE && hu - HUNT_BITE < SLOSH_S) hits.push([hu - HUNT_BITE, bite.x, bite.z]);
     const pos = g.attributes.position;
     // 기름 면 높이 — 잔물결 + 물결 원인마다 퍼지는 동심 물결 + 탱크 전체가 살짝 앞뒤로 출렁임(점점 잦아듦)
     for (let i = 0; i < pos.count; i += 1) {
@@ -862,62 +942,25 @@ export function OilTank({ on, onFinTap }) {
       m.visible = !!hit && hit[0] < RING_S;
       if (!m.visible) return;
       const [age, hx, z] = hit;
-      const r = 0.15 + age * 0.9;
+      // 고리는 가장 가까운 탱크 벽까지만 — 벽에 다가가며 옅어져 벽에서 사라진다(탱크 밖으로 안 나감)
+      const wall = Math.min(hx - x0, x1 - hx, D / 2 - Math.abs(z)) - 0.08;
+      const grow = 0.15 + age * 0.9;
+      const r = Math.max(0.05, Math.min(grow, wall));
       m.position.set(hx, OIL_LV + 0.012, z);
       m.scale.set(r, r, 1);
-      m.material.opacity = 0.55 * (1 - age / RING_S);
+      m.material.opacity = 0.55 * (1 - age / RING_S) * Math.min(1, Math.max(0, (wall - grow) / 0.35));
     });
-    // 물고기 — 타원을 따라 헤엄(가는 쪽을 봄) · 꼬리 흔들기 · 등이 오르내림. 첫 마리는 JUMP_EVERY초마다 기름 위로 뛰어오른다.
-    // 먹힌 물고기는 EATEN_S초 숨었다가 1초 동안 커지며 다시 나타난다
-    FISH.forEach((f, k) => {
-      const m = fish.current[k];
-      if (!m) return;
-      const at = reduce ? 0 : t;
-      const p = fishAt(k, at, OIL_LV);
-      let { y } = p;
-      let pitch = 0;
-      const j = t % JUMP_EVERY;
-      if (k === 0 && !reduce && j < JUMP_S) {
-        const u = j / JUMP_S;
-        y += 4 * 0.5 * u * (1 - u);
-        pitch = (0.5 - u) * 1.8;
-      }
-      m.position.set(p.x, y, p.z);
-      m.rotation.set(0, p.heading, pitch);
-      const back = hu - HUNT_BITE - EATEN_S; // 다시 나타난 뒤 지난 초
-      const grow = k !== prey || reduce ? 1 : eaten ? 0 : back >= 0 && back < 1 ? back : 1;
-      m.visible = grow > 0.01;
-      m.scale.setScalar(Math.max(0.01, grow));
-      if (tails.current[k]) tails.current[k].rotation.y = reduce ? 0 : Math.sin(t * 9 + k * 1.3) * 0.45;
-    });
-    // 상어 — 평소엔 등지느러미만 기름 위로 내놓고 천천히 돈다. 사냥 때는 물고기에게 돌진 → 솟아오르며 물기 → 돌던 길로 돌아감
+    // 상어 — 등지느러미 끝만 기름 위로 내놓고 천천히 돈다
     const sh = shark.current;
     if (sh) {
       const a = SHARK.phase + (reduce ? 0 : t * SHARK.speed);
-      const ring = { x: SHARK.cx + Math.cos(a) * SHARK.rx, z: Math.sin(a) * SHARK.rz };
-      let x = ring.x;
-      let z = ring.z;
-      let lift = 0;
-      if (hunting) {
-        if (hu < HUNT_BITE) {
-          const k = ease(hu / HUNT_BITE);
-          const prey0 = fishAt(prey, t, OIL_LV);
-          x = ring.x + (prey0.x - ring.x) * k;
-          z = ring.z + (prey0.z - ring.z) * k;
-        } else {
-          const k = ease((hu - HUNT_BITE) / HUNT_BACK);
-          x = bite.x + (ring.x - bite.x) * k;
-          z = bite.z + (ring.z - bite.z) * k;
-        }
-        const lu = (hu - (HUNT_BITE - 0.35)) / 0.7; // 무는 순간 앞뒤 0.35초 솟아오름
-        if (lu > 0 && lu < 1) lift = Math.sin(lu * Math.PI) * 0.16;
-      }
+      const x = SHARK.cx + Math.cos(a) * SHARK.rx;
+      const z = Math.sin(a) * SHARK.rz;
       const dx = x - sh.position.x;
       const dz = z - sh.position.z;
       if (Math.hypot(dx, dz) > 1e-4) sh.rotation.y = Math.atan2(-dz, dx);
-      sh.rotation.z = lift * 1.2;
-      sh.position.set(x, OIL_LV - 0.12 + lift + (reduce ? 0 : Math.sin(t * 0.9) * 0.01), z);
-      if (sharkTail.current) sharkTail.current.rotation.y = reduce ? 0 : Math.sin(t * (hunting ? 11 : 4.5)) * (hunting ? 0.5 : 0.35);
+      sh.position.set(x, OIL_LV - SHARK_DEPTH + (reduce ? 0 : Math.sin(t * 0.9) * 0.01), z);
+      if (sharkTail.current) sharkTail.current.rotation.y = reduce ? 0 : Math.sin(t * 4.5) * 0.35;
     }
     // 튀는 기름 방울 — 가장 최근 물결 원인, 0.6초
     const last = hits.reduce((acc, b) => (!acc || b[0] < acc[0] ? b : acc), null);
@@ -960,7 +1003,7 @@ export function OilTank({ on, onFinTap }) {
           </mesh>
         ))}
       </group>
-      {/* 상어 · 물고기 */}
+      {/* 상어 */}
       <group
         ref={shark}
         onClick={(e) => { e.stopPropagation(); onFinTap?.(); }}
@@ -969,11 +1012,6 @@ export function OilTank({ on, onFinTap }) {
         {/* 보이지 않는 판정 공(몸 대부분이 기름 속이라) */}
         <mesh scale={[0.75, 0.35, 0.45]}><sphereGeometry args={[1, 12, 8]} /><meshBasicMaterial transparent opacity={0} depthWrite={false} /></mesh>
       </group>
-      {FISH.map((f, k) => (
-        <group key={f.color} ref={(el) => { fish.current[k] = el; }}>
-          <Fish color={f.color} spot={f.spot} size={f.size} tailRef={(el) => { tails.current[k] = el; }} />
-        </group>
-      ))}
       <group ref={drops}>
         {Array.from({ length: SPLASH }, (_, k) => (
           <mesh key={k} visible={false} material={MAT.oilDrop}><sphereGeometry args={[0.035, 8, 6]} /></mesh>
@@ -997,8 +1035,8 @@ export function OilTank({ on, onFinTap }) {
 /* ───────────────────────── 유절 컨베이어(홈통 컨베이어) + 유절 블로워 ───────────────────────── */
 
 /** 유절 컨베이어 — 높은 옆판 홈통 + 벨트 + 다리 + 끝 구동 모터(벨트 덮개) + 아래 받이 판, 앞 바닥 블로워 → 중간세정기로 슈트 */
-export function SepConveyor({ on }) {
-  const { x0, x1, y } = EQ.sep;
+export function SepConveyor({ on, y = EQ.sep.y, chute = CHUTES.sep }) {
+  const { x0, x1 } = EQ.sep; // y · chute: 높이를 바꿀 때(그 호기 자리 기준 — 이 부품 자리로 옮겨 준 값)
   const cx = (x0 + x1) / 2;
   const bx = x0 + 1.1; // 블로워 · 에어 나이프 자리
   const BZ = 1.5; // 블로워 앞 바닥
@@ -1025,7 +1063,7 @@ export function SepConveyor({ on }) {
       <Box p={[bx + 0.1, y + 0.64, 0]} s={[0.05, 0.05, 1.0]} m={MAT.dark} cast={false} />
       {/* 덕트 고정 클램프 — 컨베이어 다리에 */}
       {[(y - 0.12) * 0.35, y - 0.12].map((cy) => <Box key={cy} p={[bx, cy, (BZ + 0.5) / 2]} s={[0.06, 0.06, BZ - 0.5]} m={MAT.steelDark} cast={false} />)}
-      <Chute a={CHUTES.sep[0]} b={CHUTES.sep[1]} w={0.9} />
+      <Chute a={chute[0]} b={chute[1]} w={0.9} />
     </group>
   );
 }
@@ -1033,8 +1071,7 @@ export function SepConveyor({ on }) {
 /* ───────────────────────── 끝 — 소려로 출구 벨트 · 방청조 · 제품 상자 ───────────────────────── */
 
 /** 제품 상자(위가 열린 통, 안에 부품 더미) */
-export function ProductBin() {
-  const x = EQ.bin.x;
+export function ProductBin({ x = EQ.bin.x }) {
   return (
     <group>
       <Box p={[x, 0.04, 0]} s={[1.2, 0.08, 1.1]} m={MAT.steelDark} />

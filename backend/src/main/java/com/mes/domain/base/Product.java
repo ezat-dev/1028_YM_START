@@ -36,6 +36,7 @@ public class Product {
     private LocalDateTime regDt;
     private LocalDateTime updDt;
     private List<ProductImage> images; // 이미지 (slot 순)
+    private String rowRef; // 엑셀 업로드 때 어느 시트 · 몇 행인지(오류 안내용, DB 칸 아님)
 
     public Long getProductId() {
         return productId;
@@ -235,5 +236,13 @@ public class Product {
 
     public void setImages(List<ProductImage> images) {
         this.images = images;
+    }
+
+    public String getRowRef() {
+        return rowRef;
+    }
+
+    public void setRowRef(String rowRef) {
+        this.rowRef = rowRef;
     }
 }

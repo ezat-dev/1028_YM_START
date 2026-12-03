@@ -22,13 +22,10 @@
 .hd-item { font-weight: 600; color: var(--mes-text); }
 .hd-range { font-weight: 600; color: var(--mes-text-sub); font-variant-numeric: tabular-nums; }
 
+/* 단위 — 배경 없이 흐린 글씨 */
 .hd-unit {
-  padding: 0 7px;
-  border-radius: 4px;
-  background: var(--mes-surface-sub);
   font-size: 12px;
-  font-weight: 700;
-  line-height: 20px;
+  font-weight: 600;
   color: var(--mes-text-sub);
 }
 
@@ -41,7 +38,7 @@
 .hd-empty.is-error { color: var(--mes-danger); }
 
 /* ── 폼 ── */
-.hd-modal.mes-modal-lg { max-width: 680px; }
+/* 팝업 폭은 파일 끝 .mes-modal.hd-modal */
 
 .hd-grid-2,
 .hd-grid-3 {
@@ -106,7 +103,6 @@
 
 .hd-seg button.is-on {
   border-color: var(--mes-accent);
-  background: var(--mes-accent-soft);
   color: var(--mes-accent-dark);
   box-shadow: inset 0 0 0 1px var(--mes-accent);
 }
@@ -144,9 +140,7 @@
   align-items: center;
   gap: 6px;
   margin-top: -4px;
-  padding: 8px 12px;
-  border-radius: var(--mes-radius);
-  background: var(--mes-surface-sub);
+  padding: 2px 0;
   font-size: 12.5px;
   color: var(--mes-text-sub);
 }
@@ -1610,17 +1604,14 @@
 }
 
 /* 호기 표시(규격은 호기 × 품번 × 검사항목) */
+/* 배경 없이 굵은 글씨로만 */
 .hd-combo-eq,
 .hd-eq {
   display: inline-block;
   flex-shrink: 0;
-  padding: 0 6px;
-  border-radius: 5px;
-  background: rgba(95, 128, 198, .12);
-  font-size: 11.5px;
-  font-weight: 800;
-  line-height: 19px;
-  color: #3f63b0;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--mes-text);
   white-space: nowrap;
 }
 
@@ -1639,7 +1630,7 @@
   cursor: pointer;
 }
 
-.hd-eq-filter button.is-on { border-color: var(--mes-accent); background: var(--mes-accent-soft); color: var(--mes-accent-dark); }
+.hd-eq-filter button.is-on { border-color: var(--mes-accent); color: var(--mes-accent-dark); box-shadow: inset 0 0 0 1px var(--mes-accent); }
 
 .hd-eq-pick { display: flex; flex-wrap: wrap; gap: 6px; }
 
@@ -1657,7 +1648,7 @@
   cursor: pointer;
 }
 
-.hd-eq-pick button.is-on { border-color: var(--mes-accent); background: var(--mes-accent-soft); color: var(--mes-accent-dark); box-shadow: inset 0 0 0 1px var(--mes-accent); }
+.hd-eq-pick button.is-on { border-color: var(--mes-accent); color: var(--mes-accent-dark); box-shadow: inset 0 0 0 1px var(--mes-accent); }
 .hd-eq-pick button:disabled { opacity: .45; cursor: default; }
 
 .hd-sheet-banner {
@@ -1676,9 +1667,228 @@
 .hd-sheet-banner a { font-weight: 800; color: var(--mes-accent-dark); }
 
 /* 경도관리 — 제품관리 연결 */
-.hd-product-info { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-height: 38px; padding: 6px 10px; border-radius: var(--mes-radius); background: var(--mes-surface-sub); font-size: 13px; color: var(--mes-text-sub); }
+.hd-product-info { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-height: 38px; padding: 6px 0; border-bottom: 1px solid var(--mes-line); font-size: 13px; color: var(--mes-text-sub); }
 .hd-product-info b { font-weight: 700; color: var(--mes-text); }
 .hd-product-info span + span::before { content: '·'; margin-right: 10px; color: var(--mes-text-faint); }
 .hd-load-hard { margin-left: auto; padding: 4px 10px; border: 1px solid var(--mes-accent-border); border-radius: 7px; background: var(--mes-surface); font: inherit; font-size: 12px; font-weight: 700; color: var(--mes-accent-dark); cursor: pointer; }
 .hd-load-hard small { margin-left: 4px; font-weight: 500; color: var(--mes-text-faint); }
-.hd-load-hard:hover { background: var(--mes-accent-soft); }
+.hd-load-hard:hover { border-color: var(--mes-accent); }
+
+/* 경도관리 등록 · 수정 팝업 — 서식은 formSheet.css(fs-*), 패턴관리 팝업과 같은 모양 */
+.mes-modal.hd-modal { width: min(880px, calc(100vw - 32px)); max-width: 880px; }
+.hd-spec-preview { font-weight: 700; color: var(--mes-text); font-variant-numeric: tabular-nums; }
+.hd-load-link { margin-left: 12px; font-size: 12.5px; }
+
+/* 경도관리 목록 — 검사 항목은 보통 굵기(2026-12-01). 품번 · 규격 굵기는 HardnessSpecPage.css */
+.hss-page .hd-item { font-weight: 400; }
+
+/* ══ CPK · PPK 분석(cap-page) — 2026-12-01 ══
+   모서리는 거의 각지게(2px), 글자 뒤 색 바탕(알약 · 칩 · 세트 태그)은 없애고 글자만.
+   판정은 색 대신 굵기: 충족 보통 · 미달 600 · 능력 부족 700. */
+.cap-page .dtm-header-card,
+.cap-page .dtm-quick,
+.cap-page .mes-card,
+.cap-page .hd-card,
+.cap-page .hd-index,
+.cap-page .hd-stats,
+.cap-page .hd-insight-grid,
+.cap-page .hd-diag,
+.cap-page .hd-gauge-track,
+.cap-page .z-bad,
+.cap-page .hd-combo-btn,
+.cap-page .hd-combo-pop { border-radius: 2px; }
+
+.cap-page .hd-index-pill,
+.cap-page .hd-idx-chip,
+.cap-page .hd-set-tag {
+  border-radius: 0;
+  background: none !important;
+  padding-left: 0;
+  padding-right: 0;
+  box-shadow: none;
+  color: var(--mes-text);
+}
+.cap-page .hd-index-pill,
+.cap-page .hd-idx-chip { font-weight: 400; }
+.cap-page .hd-index-pill.is-warn, .cap-page .hd-idx-chip.is-warn,
+.cap-page .hd-index.is-warn .hd-index-pill { font-weight: 600; }
+.cap-page .hd-index-pill.is-bad, .cap-page .hd-idx-chip.is-bad,
+.cap-page .hd-index.is-bad .hd-index-pill { font-weight: 700; }
+.cap-page .hd-idx-chip.is-none { color: var(--mes-text-faint); }
+.cap-page .hd-set-tag { font-weight: 400; color: var(--mes-text-sub); }
+.cap-page .mes-page-heading { align-items: baseline; gap: 12px; }
+.cap-page .cap-target { font-size: 13px; color: var(--mes-text-faint); font-variant-numeric: tabular-nums; }
+
+/* PPK — 요약 · 진단 칸을 아래 분포 · 추이 차트(hd-charts is-2)와 같은 반반 너비로(2026-12-01).
+   한 줄로 접히는 폭도 차트와 같게(1280px 이하) */
+.hd-insights.is-ppk { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (max-width: 1440px) { .hd-insights.is-ppk { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 1280px) { .hd-insights.is-ppk { grid-template-columns: minmax(0, 1fr); } }
+
+/* ── 2026-12-02 CPK · PPK: 아래 표(부분군 · LOT별 요약)가 남은 화면 높이를 채우고, 넘치는 줄은 표 안에서만 스크롤
+   (표 줄 수가 늘어도 화면 길이는 그대로). 위 내용이 길어 남는 높이가 모자라면 표는 최소 260px. */
+.cap-page { display: flex; flex-direction: column; min-height: 100%; }
+.cap-page > * { flex-shrink: 0; }
+.cap-page .hd-card-fixed { flex: 1 1 0; min-height: 260px; display: flex; flex-direction: column; margin-bottom: 0; }
+.cap-page .hd-card-fixed .hd-table-wrap { flex: 1; min-height: 0; max-height: none; overflow: auto; }
+/* X̄ · R 관리도 — 1280px부터 나란히(세로로 쌓이면 화면이 두 배 길어진다) */
+@media (min-width: 1280px) {
+  .hd-xr { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 12px; }
+  .hd-insights.is-cpk { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
+}
+
+/* ── 2026-12-02 CPK 배치: 왼쪽 X̄ 관리도(위) · R 관리도(아래) | 오른쪽 지표 표(명칭 · 공식 · 결과값) ── */
+.cap-main { display: grid; grid-template-columns: minmax(0, 1fr) minmax(340px, 420px); gap: 12px; margin-bottom: 12px; align-items: stretch; }
+.cap-main .hd-xr { display: flex; flex-direction: column; gap: 0; }
+.cap-main .hd-xr > .hd-chart-card:last-child { margin-bottom: 0; }
+.cap-idx { display: flex; flex-direction: column; margin: 0; padding: 0; overflow: hidden; border-radius: 2px; }
+.cap-idx-table { width: 100%; height: 100%; table-layout: fixed; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+.cap-idx-c-name { width: 34%; }
+.cap-idx-c-val { width: 32%; }
+.cap-idx-table thead th { height: 34px; padding: 0 12px; border-bottom: 1px solid #b3bcc6; background: #e9edf1; font-size: 12px; font-weight: 500; text-align: left; color: #1d2530; }
+.cap-idx-table thead th + th { border-left: 1px solid #d9dee3; }
+.cap-idx-table thead th:last-child { text-align: right; }
+.cap-idx-table tbody th,
+.cap-idx-table tbody td { padding: 6px 12px; border-bottom: 1px solid #d9dee3; vertical-align: middle; }
+.cap-idx-table tbody td { border-left: 1px solid #d9dee3; }
+.cap-idx-table tbody tr:last-child th,
+.cap-idx-table tbody tr:last-child td { border-bottom: 0; }
+.cap-idx-table tbody th { font-weight: 500; text-align: left; color: #1d2530; cursor: help; white-space: nowrap; }
+.cap-idx-f { font-size: 12px; color: #7d8793; }
+.cap-idx-v { text-align: right; white-space: nowrap; }
+.cap-idx-v b { font-weight: 500; color: #1d2530; }
+.cap-idx-v small { display: block; margin-top: 2px; font-size: 11.5px; color: #7d8793; }
+/* 첫 줄 CPK — 숫자만 크게, 판정은 글자로(미달이면 굵게, 색 없음) */
+.cap-idx-table tr.is-main th,
+.cap-idx-table tr.is-main td { padding-top: 10px; padding-bottom: 10px; background: #f6f7f9; }
+.cap-idx-table tr.is-main th { font-size: 14px; font-weight: 600; }
+.cap-idx-table tr.is-main .cap-idx-v b { font-size: 24px; font-weight: 600; line-height: 1.1; }
+.cap-idx-table tr.is-main.is-warn .cap-idx-v small,
+.cap-idx-table tr.is-main.is-bad .cap-idx-v small { font-weight: 600; color: #1d2530; }
+@media (max-width: 1100px) { .cap-main { grid-template-columns: minmax(0, 1fr); } }
+/* CPK — 관리도 넓게, 오른쪽 지표 표는 작게(글씨 12px · 폭 300~340px · 줄 간격 촘촘히) */
+.cap-main { grid-template-columns: minmax(0, 1fr) minmax(280px, 330px); }
+.cap-idx-table { font-size: 12px; }
+.cap-idx-c-name { width: 33%; }
+.cap-idx-c-val { width: 33%; }
+.cap-idx-table thead th { height: 30px; padding: 0 8px; font-size: 11.5px; }
+.cap-idx-table tbody th,
+.cap-idx-table tbody td { padding: 4px 8px; }
+.cap-idx-f { font-size: 11px; }
+.cap-idx-v small { font-size: 11px; }
+.cap-idx-table tr.is-main th { font-size: 12.5px; }
+.cap-idx-table tr.is-main .cap-idx-v b { font-size: 19px; }
+.cap-idx-table tr.is-main th,
+.cap-idx-table tr.is-main td { padding-top: 7px; padding-bottom: 7px; }
+/* 표는 관리도 높이에 맞춰 늘이지 않고 내용만큼 */
+.cap-main .cap-idx { align-self: start; }
+.cap-main .cap-idx-table { height: auto; }
+/* 오른쪽 칸 = 지표 표(조금 여유 있게) + 그 아래 남는 높이를 자동 진단이 채움 */
+.cap-main .cap-side { min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 12px; }
+.cap-main .cap-side .cap-idx { align-self: stretch; flex-shrink: 0; }
+.cap-idx-table tbody th,
+.cap-idx-table tbody td { padding: 6px 8px; }
+.cap-idx-table tr.is-main th,
+.cap-idx-table tr.is-main td { padding-top: 9px; padding-bottom: 9px; }
+.cap-dg { flex: 1 1 0; min-height: 160px; display: flex; flex-direction: column; margin: 0; padding: 0; overflow: hidden; border-radius: 2px; }
+.cap-dg-head { flex-shrink: 0; display: flex; align-items: baseline; gap: 8px; padding: 8px 12px; border-bottom: 1px solid #b3bcc6; background: #e9edf1; }
+.cap-dg-head h4 { margin: 0; font-size: 12.5px; font-weight: 600; color: #1d2530; }
+.cap-dg-head span { font-size: 11px; color: #7d8793; }
+.cap-dg-body { flex: 1; min-height: 0; overflow-y: auto; padding: 10px 12px 12px; font-size: 12px; line-height: 1.6; color: #1d2530; }
+.cap-dg-lead { margin: 0 0 8px; padding-bottom: 8px; border-bottom: 1px solid #d9dee3; font-size: 12.5px; font-weight: 600; }
+.cap-dg-sec + .cap-dg-sec { margin-top: 8px; }
+.cap-dg-sec h5 { margin: 0 0 2px; font-size: 11.5px; font-weight: 600; color: #4d5966; }
+.cap-dg-sec ul { margin: 0; padding: 0; list-style: none; }
+.cap-dg-sec li { position: relative; padding-left: 10px; color: #2b333d; }
+.cap-dg-sec li::before { content: ''; position: absolute; left: 0; top: .72em; width: 4px; height: 1px; background: #7d8793; }
+/* 자동 진단 — 관리도가 높아진 만큼 같이 길어지고, 최소 높이도 넉넉히 */
+.cap-dg { min-height: 260px; }
+/* 자동 진단 줄 간격 조금 촘촘히 — 관리도를 살짝 줄여도 진단이 거의 다 보이게 */
+.cap-dg-body { padding: 8px 12px 10px; line-height: 1.5; }
+.cap-dg-lead { margin-bottom: 6px; padding-bottom: 6px; }
+.cap-dg-sec + .cap-dg-sec { margin-top: 6px; }
+.cap-idx-table tbody th,
+.cap-idx-table tbody td { padding: 5px 8px; }
+
+/* ── CPK 배치(2026-12-02 개정): 관리도 두 개 한 줄 · 그 아래 부분군 | 오른쪽(지표 표 + 자동 진단)이 두 줄 높이를 다 씀 ── */
+.cap-main { grid-template-columns: minmax(0, 1fr) minmax(280px, 330px); grid-template-areas: "xr side" "sub side"; align-items: stretch; }
+.cap-main .hd-xr { grid-area: xr; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
+.cap-main .hd-xr > .hd-chart-card { margin-bottom: 0; }
+.cap-main > .hd-empty { grid-area: xr; }
+.cap-main .cap-side { grid-area: side; }
+.cap-main .cap-sub { grid-area: sub; flex: none; height: 440px; min-height: 0; margin: 0; }
+@media (max-width: 1100px) {
+  .cap-main { grid-template-areas: "xr" "side" "sub"; }
+  .cap-main .hd-xr { grid-template-columns: minmax(0, 1fr); }
+}
+/* 부분군 — 칸이 좁아져도 줄바꿈 없이 한 줄, 여백 촘촘히(넘치면 표 안에서 가로 스크롤) */
+.cap-main .cap-sub .hd-table th,
+.cap-main .cap-sub .hd-table td { padding: 6px 7px; white-space: nowrap; }
+.cap-main .cap-sub .hd-table { font-size: 12px; }
+/* X̄ · R 관리도 = 오른쪽 첫 칸(지표 표)과 같은 줄 · 같은 높이, 그 아래 부분군 = 자동 진단과 같은 줄 */
+.cap-main { grid-template-areas: "xr idx" "sub dg"; }
+.cap-main .cap-side { display: contents; }
+.cap-main .cap-side .cap-idx { grid-area: idx; align-self: stretch; }
+.cap-main .cap-dg { grid-area: dg; flex: none; min-height: 0; height: 440px; }
+.cap-main .hd-xr { align-items: stretch; }
+.cap-main .hd-xr > .hd-chart-card { height: 100%; display: flex; flex-direction: column; }
+@media (max-width: 1100px) {
+  .cap-main { grid-template-areas: "xr" "idx" "sub" "dg"; }
+}
+.cap-main .cap-sub .hd-table th,
+.cap-main .cap-sub .hd-table td { padding: 6px 5px; }
+.cap-main .cap-sub .hd-table th:first-child,
+.cap-main .cap-sub .hd-table td:first-child { padding-left: 8px; }
+
+/* ── 2026-12-02 CPK 한 화면 맞춤(1안): 머리 두 줄로 압축 · 아래 격자가 남은 높이를 채움 ──
+   첫 줄(관리도 · 지표 표) = 지표 표 높이(관리도는 JS가 그 높이에 맞춤), 둘째 줄(부분군 · 진단) = 나머지, 칸 안 스크롤 */
+.cap-page.is-fit { height: 100%; min-height: 0; }
+.cap-page.is-fit .dtm-header-card { padding: 10px 16px; margin-bottom: 10px; }
+.cap-page.is-fit .dtm-header-sep { display: none; }
+.cap-page.is-fit .dtm-header-top { margin-bottom: 8px; }
+.cap-page.is-fit .mes-page-heading { gap: 10px; min-width: 0; flex-wrap: wrap; }
+.cap-page.is-fit .cap-spec { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cap-page.is-fit .cap-main { flex: 1 1 auto; min-height: 0; margin-bottom: 0; grid-template-rows: auto minmax(0, 1fr); gap: 10px; }
+.cap-page.is-fit .cap-main .cap-sub,
+.cap-page.is-fit .cap-main .cap-dg { height: auto; min-height: 0; }
+.cap-page.is-fit .cap-main .cap-sub .hd-table-wrap { max-height: none; }
+/* 지표 표 줄 간격 — 화면 높이에 따라 */
+.cap-page.is-fit .cap-idx-table tbody th,
+.cap-page.is-fit .cap-idx-table tbody td { padding: 4px 8px; }
+@media (min-height: 900px) {
+  .cap-page.is-fit .cap-idx-table tbody th,
+  .cap-page.is-fit .cap-idx-table tbody td { padding: 6px 8px; }
+}
+@media (min-height: 1050px) {
+  .cap-page.is-fit .cap-idx-table tbody th,
+  .cap-page.is-fit .cap-idx-table tbody td { padding: 8px 10px; }
+}
+/* 낮은 화면(세로 900px 미만) — 지표 표를 촘촘히 해서 부분군 줄을 더 보이게 */
+.cap-page.is-fit .cap-idx-table { line-height: 1.3; }
+.cap-page.is-fit .cap-idx-table tbody th,
+.cap-page.is-fit .cap-idx-table tbody td { padding: 3px 8px; }
+.cap-page.is-fit .cap-idx-table thead th { height: 26px; }
+.cap-page.is-fit .cap-idx-table tr.is-main th,
+.cap-page.is-fit .cap-idx-table tr.is-main td { padding-top: 5px; padding-bottom: 5px; }
+.cap-page.is-fit .cap-idx-table tr.is-main .cap-idx-v b { font-size: 17px; }
+@media (min-height: 900px) {
+  .cap-page.is-fit .cap-idx-table tbody th,
+  .cap-page.is-fit .cap-idx-table tbody td { padding: 5px 8px; }
+  .cap-page.is-fit .cap-idx-table thead th { height: 30px; }
+}
+@media (min-height: 1050px) {
+  .cap-page.is-fit .cap-idx-table { line-height: 1.45; }
+  .cap-page.is-fit .cap-idx-table tbody th,
+  .cap-page.is-fit .cap-idx-table tbody td { padding: 6px 10px; }
+  .cap-page.is-fit .cap-idx-table tr.is-main .cap-idx-v b { font-size: 19px; }
+}
+/* 좁은 화면(1100px 이하) — 한 화면 맞춤을 풀고 위아래로 쌓는다(그래프 · 지표 · 표 · 진단) */
+@media (max-width: 1100px) {
+  .cap-page.is-fit { height: auto; }
+  .cap-page.is-fit .cap-main { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; grid-template-areas: "xr" "idx" "sub" "dg"; }
+  .cap-page.is-fit .cap-main .hd-xr { grid-template-columns: minmax(0, 1fr); }
+  .cap-page.is-fit .cap-main .cap-sub { height: 420px; }
+  .cap-page.is-fit .cap-main .cap-dg { height: auto; max-height: none; }
+  .cap-page.is-fit .cap-main .cap-dg .cap-dg-body { overflow: visible; }
+  .cap-page.is-fit .dtm-header-top { flex-wrap: wrap; }
+}

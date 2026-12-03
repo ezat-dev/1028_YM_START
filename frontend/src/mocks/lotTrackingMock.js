@@ -14,6 +14,7 @@
 //     inToday: 120, outToday: 112,
 //     slots: ['261012-1023', null, ...],   // 슬롯 0(장입) ~ SLOT_COUNT-1(배출)의 LOT번호
 //     lots: { '261012-1023': { lotNo, seqText, company, partNo, productName, patternCode, enterAt, alarmPass } },
+//     recentOut: [{ lotNo, company, partNo, productName, patternCode, enterAt, outAt, alarmPass }], // 최근 배출(최신 먼저, 최대 12)
 //   }],
 // }
 
@@ -59,6 +60,7 @@ export function createLotTrackingMock(patterns) {
       lots: new Map(),
       inToday: 0,
       outToday: Math.round(rand(24, 46)),
+      recent: [], // 최근 배출 LOT(최신 먼저)
       alarmStage: def.alarm ? STAGES.find((s) => s.key === def.alarm.zone) : null,
       stepsDone: 0,
     };
@@ -78,6 +80,18 @@ export function createLotTrackingMock(patterns) {
       }
       f.patternChangedAt = 0; // 화면을 열기 전의 제품 교체는 강조하지 않는다
       f.inToday = f.outToday + f.slots.filter(Boolean).length;
+      // 화면을 열기 전에 배출된 LOT — 이송 주기 · 묶음(4개 넣고 3~4칸 비움) 간격으로 거슬러 올라간다
+      const firstSeq = f.seq - f.slots.filter(Boolean).length;
+      let back = 1;
+      for (let k = 0; k < 8; k += 1) {
+        const seqN = firstSeq - k;
+        if (seqN <= 0) break;
+        const p = patterns[(i + 1 + Math.floor(k / BATCH_SIZE)) % patterns.length];
+        const seqText = `${f.no}${pad(seqN % 1000, 3)}`;
+        const outAt = f.lastMoveAt - back * pitchMs;
+        f.recent.push({ lotNo: `${DATE_TAG}-${seqText}`, seqText, company: p.company, partNo: p.partNo, productName: p.productName, patternCode: p.patternCode, enterAt: outAt - SLOT_COUNT * pitchMs, outAt, alarmPass: false });
+        back += (k + 1) % BATCH_SIZE === 0 ? 1 + GAP_MIN : 1;
+      }
     } else {
       f.inToday = f.outToday;
     }
@@ -130,6 +144,8 @@ export function createLotTrackingMock(patterns) {
 
       const out = f.slots[SLOT_COUNT - 1];
       if (out) {
+        const lot = f.lots.get(out);
+        if (lot) f.recent = [{ ...lot, outAt: at, alarmPass: alarmPass(f, lot, SLOT_COUNT - 1) }, ...f.recent].slice(0, 12);
         f.lots.delete(out);
         f.outToday += 1;
       }
@@ -173,6 +189,7 @@ export function createLotTrackingMock(patterns) {
             outToday: f.outToday,
             slots: [...f.slots],
             lots,
+            recentOut: f.recent,
           };
         }),
       };

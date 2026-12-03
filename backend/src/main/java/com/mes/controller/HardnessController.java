@@ -143,8 +143,10 @@ public class HardnessController {
     public ApiResponse<HardnessCapability> getCapability(
             @RequestParam Long specId,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime from,
-            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime to) {
-        return ApiResponse.success(hardnessService.getCapability(specId, from, to));
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime to,
+            @RequestParam(required = false) String scope) {
+        // scope=product — 설비(호기)로 나누지 않고 제품(품번 · 검사 항목)으로만 묶는다(CPK · PPK 화면)
+        return ApiResponse.success(hardnessService.getCapability(specId, from, to, "product".equals(scope)));
     }
 
     // ===================== 요청 본문 =====================

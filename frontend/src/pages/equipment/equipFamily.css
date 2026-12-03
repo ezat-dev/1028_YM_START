@@ -1,0 +1,561 @@
+/* 설비관리 화면 공통 모양 — 설비비가동현황 · 설비이력관리 · 수리이력관리 · SPARE 부품관리.
+ * 설비가동률분석 · 전력량 · 모니터링(LOT 트래킹 등)과 같은 계열: 상자 없는 제목 한 줄, 글자 탭(먹색 밑줄),
+ * 흰 작업면 하나(1px 선, 둥글기 8), 표 머리 옅은 회색, 글자 뒤 배경 없음, 색은 의미에만.
+ * 모든 규칙은 .eqp 아래에만 — downtime.css · equipHist.css를 같이 쓰는 다른 메뉴(품질 · 생산 · 조건관리)에는 영향 없음. */
+
+.eqp {
+  gap: 0;
+  --ink: #1d2733;
+  --sub: #4d5966;
+  --faint: #7d8793;
+  --rule: #c7cdd4;
+  --hair: #e8ebef;
+  --shell: #f3f5f7;
+  --run: #217a46;
+  --red: #b8320f;
+  --amber: #a85a06;
+}
+
+/* ── 위: 상자 없는 머리 ── */
+.eqp .dtm-header-card,
+.eqp .spr-header-card {
+  margin: 0;
+  padding: 0 2px 12px;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+
+.eqp .dtm-header-top,
+.eqp .spr-header-top {
+  align-items: center;
+  gap: 10px 20px;
+}
+
+.eqp .mes-page-heading {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  min-width: 0;
+}
+
+.eqp .mes-page-heading > div {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  min-width: 0;
+}
+
+.eqp .mes-page-title {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+.eqp .mes-page-desc {
+  margin: 0;
+  padding-left: 12px;
+  border-left: 1px solid var(--rule);
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--faint);
+}
+
+/* 머리와 조회 줄 사이 — 굵은 구분 대신 간격만 */
+.eqp .dtm-header-sep,
+.eqp .spr-header-sep {
+  height: 0;
+  margin: 10px 0 0;
+  background: none;
+}
+
+.eqp .dtm-header-controls,
+.eqp .spr-header-controls {
+  gap: 8px 10px;
+}
+
+/* 기간 빠른 선택 · 화면 탭 — 글자 탭, 고른 것만 먹색 2px 밑줄 */
+.eqp .dtm-quick,
+.eqp .dtm-tabs {
+  gap: 2px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+
+.eqp .dtm-quick button,
+.eqp .dtm-tabs button,
+.eqp .spr-tab {
+  height: 30px;
+  margin: 0;
+  padding: 0 9px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--faint);
+  transition: color .15s, border-color .15s;
+}
+
+.eqp .dtm-quick button:hover,
+.eqp .dtm-tabs button:hover,
+.eqp .spr-tab:hover {
+  color: var(--ink);
+}
+
+.eqp .dtm-quick button.is-on,
+.eqp .dtm-tabs button.is-on,
+.eqp .spr-tab.active {
+  border-bottom-color: var(--ink);
+  background: none;
+  box-shadow: none;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.eqp .dtm-quick button:focus-visible,
+.eqp .dtm-tabs button:focus-visible,
+.eqp .spr-tab:focus-visible {
+  outline: 2px solid var(--mes-accent);
+  outline-offset: -2px;
+}
+
+.eqp .spr-tabs {
+  gap: 2px;
+  margin: 0 0 8px;
+  border-bottom: 1px solid var(--hair);
+}
+
+.eqp .spr-tab {
+  margin-bottom: -1px;
+  padding: 0 12px 0 0;
+}
+
+.eqp .spr-tab + .spr-tab {
+  padding-left: 12px;
+}
+
+/* 건수 — 알약 대신 옅은 글씨 */
+.eqp .spr-doc-count,
+.eqp .dtm-count {
+  padding: 0;
+  border-radius: 0;
+  background: none;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--faint);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 조회 요약 줄 — 점선 없이 가는 선 하나 */
+.eqp .dtm-summary {
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--hair);
+  color: var(--sub);
+}
+
+.eqp .dtm-summary b {
+  color: var(--ink);
+}
+
+.eqp .dtm-summary .is-running b {
+  color: var(--red);
+}
+
+/* ── 작업면: 표 하나 ── */
+.eqp .dtm-table-card,
+.eqp .spr-table-card {
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  background: #fff;
+  box-shadow: none;
+}
+
+.eqp .dtm-table-card .mes-table-wrap,
+.eqp .spr-table-card .mes-table-wrap {
+  border: 0;
+  border-radius: 0;
+}
+
+/* ── 설비비가동현황 구분 색 — 점 + 글자, 차분한 값(설비가동률분석과 같음), 기타는 보라 대신 회색 ── */
+.eqp.dtm-page {
+  --t-plan: #a85a06;
+  --t-plan-dot: #e2b45e;
+  --t-plan-bg: transparent;
+  --t-fail: #b8320f;
+  --t-fail-dot: #c8432f;
+  --t-fail-bg: transparent;
+  --t-wait: #4d5966;
+  --t-wait-dot: #bcc4ce;
+  --t-wait-bg: transparent;
+  --t-etc: #4d5966;
+  --t-etc-dot: #8a96a6;
+  --t-etc-bg: transparent;
+}
+
+.eqp .dtm-summary-type i,
+.eqp .dtm-type i {
+  border-radius: 1px;
+}
+
+.eqp .dtm-running {
+  color: var(--red);
+}
+
+.eqp .dtm-running i {
+  width: 6px;
+  height: 6px;
+  background: var(--red);
+}
+
+/* 입력 출처 — 수동은 먹색, PLC · CHECK SHEET는 옅게 (파랑은 선택에만) */
+.eqp .dtm-src.is-manual {
+  color: var(--sub);
+}
+
+/* ── 설비이력 · 수리이력 ── */
+
+/* 이력 유형 — 7색 대신 먹색 글자 하나(색 점 없음). 수리만 따로 칠하지 않는다 */
+.eqp.eqh-page .is-check,
+.eqp.eqh-page .is-replace,
+.eqp.eqh-page .is-change,
+.eqp.eqh-page .is-install,
+.eqp.eqh-page .is-modify,
+.eqp.eqh-page .is-repair,
+.eqp.eqh-page .is-etc {
+  --c: var(--ink);
+  --d: transparent;
+}
+
+.eqp .eqh-type {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.eqp .eqh-type i {
+  display: none;
+}
+
+/* 수리 상태 — 재수리 빨강, 보류 주황, 완료 초록, 접수 · 진행은 먹색/옅게. 점은 6px 동그라미 */
+.eqp.eqh-page .is-st-recv  { --c: var(--faint); --d: #aab2bb; --b: transparent; }
+.eqp.eqh-page .is-st-doing { --c: var(--ink);   --d: var(--sub); --b: transparent; }
+.eqp.eqh-page .is-st-done  { --c: var(--run);   --d: var(--run); --b: transparent; }
+.eqp.eqh-page .is-st-hold  { --c: var(--amber); --d: var(--amber); --b: transparent; }
+.eqp.eqh-page .is-st-redo  { --c: var(--red);   --d: var(--red); --b: transparent; }
+
+.eqp .eqh-status i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+}
+
+/* 유형 · 상태 고르기 줄 — 둥근 칩 대신 글자 탭(먹색 밑줄) */
+.eqp .eqh-chips {
+  gap: 2px 4px;
+  margin-top: 10px;
+  padding-top: 6px;
+  border-top: 1px solid var(--hair);
+}
+
+.eqp .eqh-chip {
+  height: 30px;
+  padding: 0 9px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  background: none;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--faint);
+}
+
+.eqp .eqh-chip:hover {
+  border-color: transparent;
+  color: var(--ink);
+}
+
+.eqp .eqh-chip.is-on {
+  border-color: transparent;
+  border-bottom-color: var(--ink);
+  background: none;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.eqp .eqh-chip i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--d, var(--faint));
+}
+
+.eqp .eqh-chip b {
+  font-weight: 600;
+  color: var(--faint);
+}
+
+.eqp .eqh-chip.is-on b {
+  color: var(--ink);
+}
+
+.eqp .eqh-chips-sep {
+  background: var(--hair);
+}
+
+/* 수리 연결 표시 — 테두리 상자 대신 빨간 글자 */
+.eqp .eqh-link-tag {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  font-weight: 600;
+}
+
+/* 사외 수리 — 보라 대신 먹색 */
+.eqp .eqh-kind.is-out > span {
+  color: var(--ink);
+}
+
+/* 상세 버튼 — 눌렀을 때 바탕색 없이 */
+.eqp .eqh-detail-btn {
+  border-color: var(--rule);
+}
+
+.eqp .eqh-detail-btn:hover {
+  border-color: var(--faint);
+  background: #fff;
+  color: var(--ink);
+}
+
+/* ── SPARE ── */
+.eqp .spr-stock-value.warn,
+.eqp .spr-status-dot.warn {
+  color: var(--amber);
+}
+
+.eqp .spr-stock-value.danger {
+  color: var(--red);
+}
+
+.eqp .spr-status-dot.warn { background: var(--amber); }
+.eqp .spr-status-dot.danger { background: var(--red); }
+.eqp .spr-status-dot { background: var(--run); }
+.eqp .spr-type-dot.in { background: var(--run); }
+.eqp .spr-type-dot.out { background: var(--sub); }
+
+/* 행 안 입고 · 사용 버튼 — 올렸을 때 바탕색 없이 테두리 · 글자만 */
+.eqp .spr-row-btn {
+  border-color: var(--rule);
+}
+
+.eqp .spr-row-btn.is-in:hover:not(:disabled),
+.eqp .spr-row-btn.is-out:hover:not(:disabled) {
+  border-color: var(--faint);
+  background: #fff;
+  color: var(--ink);
+}
+
+/* ── 좁은 화면: 설명은 한 줄 아래로 ── */
+@media (max-width: 1280px) {
+  .eqp .mes-page-heading > div {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+  }
+
+  .eqp .mes-page-desc {
+    padding-left: 0;
+    border-left: 0;
+  }
+}
+
+/* ── 등록 · 상세 팝업 (설비이력 · 수리이력) — 상자 속 상자 · 글자 뒤 배경 없음 ── */
+
+/* 폼 구역 — 테두리 상자 대신 위쪽 가는 선 + 제목 */
+.eqp .eqh-fs {
+  padding: 12px 0 0;
+  border: 0;
+  border-top: 1px solid var(--rule);
+  border-radius: 0;
+  background: none;
+}
+
+.eqp .eqh-fs > legend {
+  float: left;
+  width: 100%;
+  margin: 0 0 2px;
+  padding: 0;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.eqp .eqh-fs > legend + * {
+  clear: both;
+}
+
+/* 유형 · 상태 고르기 — 고르면 테두리 · 글자만 */
+.eqp .eqh-pick-opt {
+  border-color: var(--rule);
+}
+
+.eqp .eqh-pick-opt:hover {
+  border-color: var(--faint);
+}
+
+.eqp .eqh-pick-opt.is-on {
+  border-color: var(--ink);
+  background: #fff;
+  box-shadow: inset 0 0 0 1px var(--ink);
+  color: var(--ink);
+}
+
+.eqp .eqh-pick-opt.is-st-done.is-on,
+.eqp .eqh-pick-opt.is-st-hold.is-on,
+.eqp .eqh-pick-opt.is-st-redo.is-on {
+  border-color: var(--c);
+  box-shadow: inset 0 0 0 1px var(--c);
+  color: var(--c);
+}
+
+.eqp .eqh-pick-opt i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+}
+
+/* 원인 추천 — 둥근 점선 칩 대신 밑줄 글자 버튼 */
+.eqp .eqh-suggest {
+  gap: 2px 12px;
+}
+
+.eqp .eqh-suggest button {
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  font-size: 12.5px;
+  color: var(--sub);
+  text-decoration: underline;
+  text-decoration-color: var(--rule);
+  text-underline-offset: 3px;
+}
+
+.eqp .eqh-suggest button:hover,
+.eqp .eqh-suggest button.is-on {
+  color: var(--ink);
+  text-decoration-color: var(--ink);
+}
+
+/* 합계 · 안내 · 연결 표시 · 비용 — 회색 · 초록 · 빨강 바탕 상자 대신 글자 */
+.eqp .eqh-total {
+  padding: 0;
+  border-radius: 0;
+  background: none;
+}
+
+.eqp .eqh-note {
+  padding: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--run);
+}
+
+.eqp .eqh-note.is-warn {
+  background: none;
+  color: var(--amber);
+}
+
+.eqp .eqh-linked-note {
+  padding: 0 0 8px;
+  border-bottom: 1px solid var(--hair);
+  border-radius: 0;
+  background: none;
+}
+
+.eqp .eqh-linked-note svg {
+  color: var(--red);
+}
+
+.eqp .eqh-costs {
+  padding: 8px 0 0;
+  border-top: 1px solid var(--hair);
+  border-radius: 0;
+  background: none;
+}
+
+.eqp .eqh-costs .is-total b {
+  font-weight: 700;
+}
+
+/* 첨부 — 끌어다 놓는 칸은 점선 테두리만, 새 파일 · 지울 파일은 글자로 구분 */
+.eqp .eqh-drop {
+  background: none;
+}
+
+.eqp .eqh-drop.is-drag {
+  background: none;
+}
+
+.eqp .eqh-files li.is-new,
+.eqp .eqh-files li.is-removed {
+  background: #fff;
+}
+
+.eqp .eqh-files li.is-new {
+  border-color: var(--rule);
+}
+
+/* 아이콘 버튼 — 올렸을 때 바탕색 없이 글자색만 */
+.eqp .eqh-icon-x:hover,
+.eqp .eqh-file-x:hover,
+.eqp .eqh-now-btn:hover,
+.eqp .eqh-attach-act a:hover {
+  background: none;
+}
+
+.eqp .eqh-icon-x:hover,
+.eqp .eqh-file-x:hover {
+  color: var(--red);
+}
+
+.eqp .eqh-now-btn:hover,
+.eqp .eqh-attach-act a:hover {
+  color: var(--ink);
+  text-decoration: underline;
+}
+
+/* 표 머리 · 정보 표 — 같은 선 색 */
+.eqp .eqh-parts-view th {
+  background: var(--shell);
+  font-weight: 600;
+}
+
+.eqp .eqh-parts-view th,
+.eqp .eqh-parts-view td,
+.eqp .eqh-dl > div {
+  border-bottom-color: var(--hair);
+}
+
+.eqp .eqh-dl,
+.eqp .eqh-flow {
+  border-color: var(--rule);
+}
+
+.eqp .eqh-flow > div {
+  border-left-color: var(--hair);
+}
+
+/* 이력 유형 고르기 — 유형 색을 없앴으니 점도 뺀다 */
+.eqp .eqh-pick-opt:is(.is-check, .is-replace, .is-change, .is-install, .is-modify, .is-repair, .is-etc) i {
+  display: none;
+}

@@ -1,10 +1,20 @@
 import { useState } from 'react';
-import { Outlet } from 'react-router-dom';
+import { Navigate, Outlet, useLocation } from 'react-router-dom';
+import { isMobileDevice, mobilePathFor, wantsDesktop } from '../utils/mobile';
 import { IconMenu2 } from '@tabler/icons-react';
 import Sidebar from '../components/Sidebar';
+import PermissionGate from '../components/PermissionGate';
+import { vh } from '../utils/uiScale';
 import { SidebarProvider, useSidebar } from '../context/SidebarContext';
 
 export default function MainLayout() {
+  // 폰으로 들어오면 모니터링 · 첫 화면은 모바일 화면(/m)으로 — 'PC 화면'을 누른 창은 그대로 둔다
+  const { pathname, search } = useLocation();
+  const mobileTo = isMobileDevice() && !wantsDesktop() ? mobilePathFor(pathname) : null;
+  if (mobileTo) {
+    const equip = new URLSearchParams(search).get('equip');
+    return <Navigate to={equip && mobileTo === '/m/equip' ? `${mobileTo}?equip=${equip}` : mobileTo} replace />;
+  }
   return (
     <SidebarProvider>
       <LayoutShell />
@@ -19,7 +29,7 @@ function LayoutShell() {
 
   return (
     <>
-      <div style={{ display: 'flex', height: '100vh', overflow: 'hidden', background: '#f5f6f8' }}>
+      <div style={{ display: 'flex', height: vh(100), overflow: 'hidden', background: '#f5f6f8' }}>
         {!hidden && <Sidebar mobileOpen={mobileOpen} onCloseMobile={() => setMobileOpen(false)} />}
 
         <div style={{ flex: 1, display: 'flex', flexDirection: 'column', minWidth: 0 }}>
@@ -35,7 +45,9 @@ function LayoutShell() {
           </div>}
 
           <div style={{ flex: 1, overflow: 'auto', background: '#f5f6f8' }}>
-            <Outlet />
+            <PermissionGate>
+              <Outlet />
+            </PermissionGate>
           </div>
         </div>
 

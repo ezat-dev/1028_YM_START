@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
-  IconClipboardList, IconChevronLeft, IconChevronRight, IconEdit, IconCheck, IconLock, IconLayoutSidebarLeftCollapse,
+  IconChevronLeft, IconChevronRight, IconEdit, IconCheck, IconLock, IconLayoutSidebarLeftCollapse,
   IconLayoutSidebarLeftExpand, IconDownload, IconChevronDown, IconHistory,
 } from '@tabler/icons-react';
 import Toast from '../../components/ui/Toast';
@@ -264,10 +264,8 @@ export default function CheckSheetPage() {
       <div className="dtm-header-card cs-header">
         <div className="cs-header-row">
           <div className="mes-page-heading cs-heading">
-            <div className="mes-page-icon"><IconClipboardList size={20} /></div>
             <div>
-              <h2 className="mes-page-title">CHECK SHEET</h2>
-              <p className="mes-page-desc">통마다 한 줄 · 경도→CPK·PPK, 비가동→설비비가동현황, 불량→부적합품관리 자동 연동</p>
+              <h2 className="mes-page-title" title="통마다 한 줄 · 경도→CPK·PPK, 비가동→설비비가동현황, 불량→부적합품관리 자동 연동">CHECK SHEET</h2>
             </div>
           </div>
           <div className="cs-equips" role="tablist" aria-label="호기">

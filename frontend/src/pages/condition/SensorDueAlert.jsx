@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { IconBellRinging, IconAlertTriangleFilled, IconClockHour4, IconChevronRight } from '@tabler/icons-react';
+import { IconChevronRight } from '@tabler/icons-react';
 import Modal from '../../components/ui/Modal';
 
 /*
@@ -59,27 +59,22 @@ export function pickDue(rows) {
     .sort((a, b) => a.dday - b.dday || a.equipName.localeCompare(b.equipName));
 }
 
-function DBadge({ d }) {
-  const text = d === 0 ? 'D-DAY' : d < 0 ? `D+${-d}` : `D-${d}`;
+/** 남은 날 — 글자 색만(지남 = 빨강, 다가옴 = 주황) */
+function DDay({ d }) {
+  const text = d === 0 ? '오늘' : d < 0 ? `${-d}일 지남` : `${d}일 남음`;
   return <span className={`sda-dday ${d < 0 ? 'is-over' : 'is-soon'}`}>{text}</span>;
 }
 
 function DueItem({ row, canEdit, onPick }) {
   const body = (
     <>
-      <DBadge d={row.dday} />
       <span className="sda-item-main">
         <strong>{row.equipName}</strong>
-        <span className="sda-item-sub">
-          <i className={`sen-type-dot ${row.sensorType === '센서' ? 'sensor' : 'thermocouple'}`} />
-          {row.sensorType} · {row.zoneName}
-        </span>
+        <span className="sda-item-sub">{row.sensorType} · {row.zoneName}</span>
       </span>
-      <span className="sda-item-date">
-        <small>차기 교체</small>
-        {row.nextChangeDate}
-      </span>
-      {canEdit && <IconChevronRight size={16} className="sda-item-go" aria-hidden="true" />}
+      <span className="sda-item-date">{row.nextChangeDate}</span>
+      <DDay d={row.dday} />
+      {canEdit && <IconChevronRight size={15} className="sda-item-go" aria-hidden="true" />}
     </>
   );
   return (
@@ -106,29 +101,24 @@ export default function SensorDueAlert({ items, canEdit, onPick, onClose }) {
   return (
     <Modal title="교체 시기 알림" onClose={close} className="sda-modal">
       <div className="sda">
-        <div className="sda-hero">
-          <span className="sda-hero-icon" aria-hidden="true"><IconBellRinging size={22} /></span>
-          <div>
-            <p className="sda-hero-title">교체가 필요한 열전대·센서가 <b>{items.length}건</b> 있습니다</p>
-            <p className="sda-hero-desc">차기교체일자가 {ALERT_DAYS}일 이내로 다가왔거나 이미 지난 항목입니다.{canEdit && ' 항목을 누르면 교체일자를 등록할 수 있습니다.'}</p>
-          </div>
-        </div>
-
-        <div className="sda-sum">
-          <span className="is-over"><IconAlertTriangleFilled size={13} />교체일 지남 <b>{over.length}</b></span>
-          <span className="is-soon"><IconClockHour4 size={13} />{ALERT_DAYS}일 이내 <b>{soon.length}</b></span>
-        </div>
+        <p className="sda-lead">
+          교체가 필요한 열전대·센서 <b>{items.length}건</b> — 차기교체일자가 {ALERT_DAYS}일 이내이거나 지난 항목입니다.
+          {canEdit && <span> 항목을 누르면 교체일자를 등록합니다.</span>}
+        </p>
 
         <div className="sda-lists">
+          <div className="sda-cols" aria-hidden="true">
+            <span>설비 · 위치</span><span>차기 교체</span><span>남은 날</span>{canEdit && <span />}
+          </div>
           {over.length > 0 && (
             <section>
-              <h4 className="is-over">교체일 지남</h4>
+              <h4 className="is-over">교체일 지남 <b>{over.length}</b></h4>
               <ul>{over.map((r) => <DueItem key={r.id} row={r} canEdit={canEdit} onPick={onPick} />)}</ul>
             </section>
           )}
           {soon.length > 0 && (
             <section>
-              <h4 className="is-soon">{ALERT_DAYS}일 이내 교체 예정</h4>
+              <h4 className="is-soon">{ALERT_DAYS}일 이내 교체 예정 <b>{soon.length}</b></h4>
               <ul>{soon.map((r) => <DueItem key={r.id} row={r} canEdit={canEdit} onPick={onPick} />)}</ul>
             </section>
           )}

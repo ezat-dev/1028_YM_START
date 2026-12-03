@@ -1,9 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as XLSX from 'xlsx';
-import {
-  IconGauge, IconPlus, IconTrash, IconFileSpreadsheet, IconUpload, IconX,
-  IconDownload, IconFileTypePdf, IconPrinter, IconSearch,
-} from '@tabler/icons-react';
 import SimpleTable from '../../components/ui/SimpleTable';
 import Modal from '../../components/ui/Modal';
 import Toast from '../../components/ui/Toast';
@@ -14,8 +10,15 @@ import {
   getList, getEquipNames, getById, createTempUniform, updateTempUniform,
   deleteTempUniform, previewFileUrl, downloadFileUrl,
 } from '../../api/quality/tempUniformApi';
+import '../../styles/baseList.css';
+import '../../styles/formSheet.css';
 import './TempUniformPage.css';
 
+/*
+ * 품질관리 > 온도균일성보고서 — 로 유효작업구역 온도균일성조사(TUS) 기록.
+ * 제목 한 줄(건수 · 합격 · 불합격) | 조회 줄 | 표 면 하나. 색 없는 글씨(먹색 · 회색)와 가는 선만 —
+ * 판정은 불합격만 굵은 먹색, 합격은 옅은 글씨.
+ */
 const EMPTY_FORM = {
   equipName: '', surveyDate: '', setTemp: '', maxTemp: '', minTemp: '', tolerance: '10',
   inspector: '', remark: '',
@@ -33,41 +36,32 @@ function formatFileSize(bytes) {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-function EquipText({ value }) {
-  return <span className="tu-equip-name">{value}</span>;
-}
+const Empty = () => <span className="tu-faint">-</span>;
 
-function TempText({ value, unit = true }) {
-  if (value === null || value === undefined) return <span className="tu-empty">-</span>;
-  return <span className="tu-num">{Number(value).toFixed(1)}{unit ? '℃' : ''}</span>;
+function TempText({ value }) {
+  if (value === null || value === undefined) return <Empty />;
+  return <span className="tu-num">{Number(value).toFixed(1)}</span>;
 }
 
 function DeviationText({ value }) {
-  if (value === null || value === undefined) return <span className="tu-empty">-</span>;
-  return <span className="tu-deviation">±{Number(value).toFixed(1)}℃</span>;
+  if (value === null || value === undefined) return <Empty />;
+  return <span className="tu-num tu-dev">±{Number(value).toFixed(1)}</span>;
 }
 
-function JudgmentTag({ value }) {
-  if (!value) return <span className="tu-empty">-</span>;
-  const pass = value === '합격';
-  return (
-    <span className={`tu-judgment-tag ${pass ? 'pass' : 'fail'}`}>
-      <span className="tu-judgment-dot" />
-      {value}
-    </span>
-  );
+function JudgmentText({ value }) {
+  if (!value) return <Empty />;
+  return <span className={value === '합격' ? 'tu-pass' : 'tu-fail'}>{value}</span>;
 }
 
 function MetaText({ value }) {
-  return value ? <span className="tu-meta-text" title={value}>{value}</span> : <span className="tu-empty">-</span>;
+  return value ? <span className="tu-meta" title={value}>{value}</span> : <Empty />;
 }
 
 function FileCell({ row, onView }) {
-  if (!row.fileName) return <span className="tu-empty">-</span>;
+  if (!row.fileName) return <Empty />;
   return (
-    <button type="button" className="tu-file-chip" title={row.origFileName} onClick={() => onView(row)}>
-      <IconFileTypePdf size={15} />
-      <span>{row.origFileName}</span>
+    <button type="button" className="tu-file-link" title={`${row.origFileName} 열기`} onClick={() => onView(row)}>
+      {row.origFileName}
     </button>
   );
 }
@@ -263,82 +257,77 @@ export default function TempUniformPage() {
 
   const columns = useMemo(() => [
     { key: 'no', title: 'No', width: 50, align: 'center', render: (r, idx) => idx + 1 },
-    { key: 'equipName', title: '설비명', width: 150, sortValue: (r) => r.equipName, render: (r) => <EquipText value={r.equipName} /> },
-    { key: 'surveyDate', title: '조사일자', width: 100, align: 'center', sortValue: (r) => r.surveyDate, render: (r) => <MetaText value={r.surveyDate} /> },
-    { key: 'setTemp', title: '설정온도', width: 90, align: 'right', render: (r) => <TempText value={r.setTemp} /> },
-    { key: 'maxTemp', title: '최고', width: 80, align: 'right', render: (r) => <TempText value={r.maxTemp} /> },
-    { key: 'minTemp', title: '최저', width: 80, align: 'right', render: (r) => <TempText value={r.minTemp} /> },
-    { key: 'deviation', title: '편차', width: 90, align: 'right', render: (r) => <DeviationText value={r.deviation} /> },
-    { key: 'judgment', title: '판정', width: 90, align: 'center', sortValue: (r) => r.judgment, render: (r) => <JudgmentTag value={r.judgment} /> },
+    { key: 'equipName', title: '설비명', width: 150, sortValue: (r) => r.equipName, render: (r) => <span className="tu-equip">{r.equipName}</span> },
+    { key: 'surveyDate', title: '조사일자', width: 100, align: 'center', sortValue: (r) => r.surveyDate, render: (r) => <span className="tu-num">{r.surveyDate || '-'}</span> },
+    { key: 'setTemp', title: '설정(℃)', width: 86, align: 'right', render: (r) => <TempText value={r.setTemp} /> },
+    { key: 'maxTemp', title: '최고(℃)', width: 80, align: 'right', render: (r) => <TempText value={r.maxTemp} /> },
+    { key: 'minTemp', title: '최저(℃)', width: 80, align: 'right', render: (r) => <TempText value={r.minTemp} /> },
+    { key: 'deviation', title: '편차(℃)', width: 84, align: 'right', render: (r) => <DeviationText value={r.deviation} /> },
+    { key: 'tolerance', title: '허용(±℃)', width: 80, align: 'right', render: (r) => <TempText value={r.tolerance} /> },
+    { key: 'judgment', title: '판정', width: 76, align: 'center', sortValue: (r) => r.judgment, render: (r) => <JudgmentText value={r.judgment} /> },
     { key: 'inspector', title: '검사자', width: 90, align: 'center', render: (r) => <MetaText value={r.inspector} /> },
     { key: 'fileName', title: '성적서', width: 200, render: (r) => <FileCell row={r} onView={(row) => setViewerFile(row)} /> },
     { key: 'regDt', title: '등록일', width: 100, align: 'center', sortValue: (r) => r.regDt, render: (r) => <MetaText value={(r.regDt || '').slice(0, 10)} /> },
     { key: 'remark', title: '비고', width: 200, render: (r) => <MetaText value={r.remark} /> },
   ], []);
 
+  const pickFile = (f) => {
+    if (!f) return;
+    if (f.type && f.type !== 'application/pdf' && !/\.pdf$/i.test(f.name)) {
+      setFormError('성적서는 PDF 파일만 첨부할 수 있습니다.');
+      return;
+    }
+    setFormError('');
+    setFileNew(f);
+  };
+  const setF = (k) => (e) => setForm((s) => ({ ...s, [k]: e.target.value }));
+
   return (
-    <div className="mes-page tu-page mes-page-fill">
-      <div className="tu-header-card">
-        <div className="tu-header-top">
-          <div className="mes-page-heading">
-            <div className="mes-page-icon tu-page-icon">
-              <IconGauge size={20} />
-            </div>
-            <div>
-              <h2 className="mes-page-title">온도균일성보고서</h2>
-              <p className="mes-page-desc">로(furnace) 유효작업구역 온도균일성조사(TUS) 기록을 관리합니다.</p>
-            </div>
-          </div>
-          <div className="tu-header-actions">
-            <button type="button" className="mes-btn mes-btn-secondary" onClick={() => setPrintOpen(true)}>
-              <IconPrinter size={15} /> 인쇄
-            </button>
-            <button
-              type="button"
-              className="mes-btn mes-btn-primary"
-              disabled={!permission.canCreate}
-              title={!permission.canCreate ? '등록 권한이 없습니다' : undefined}
-              onClick={openCreate}
-            >
-              <IconPlus size={15} /> 등록
-            </button>
-          </div>
+    <div className="mes-page bl-page tu-page mes-page-fill">
+      <header className="bl-top">
+        <h2 className="mes-page-title">온도균일성보고서</h2>
+        <div className="bl-count">
+          <span><b>{summary.total}</b>건</span>
+          <span>합격 <b>{summary.pass}</b></span>
+          <span>불합격 <b>{summary.fail}</b></span>
         </div>
+      </header>
 
-        <div className="tu-header-sep" />
-
-        <div className="tu-header-controls">
-          <select className="mes-field-inline" value={equipSel} onChange={(e) => setEquipSel(e.target.value)}>
-            <option value="">전체 설비</option>
-            {equipOptions.map((e) => <option key={e} value={e}>{e}</option>)}
-          </select>
-          <select className="mes-field-inline" value={judgmentSel} onChange={(e) => setJudgmentSel(e.target.value)}>
-            <option value="">전체 판정</option>
-            <option value="합격">합격</option>
-            <option value="불합격">불합격</option>
-          </select>
-          <input type="date" className="mes-field-inline" value={fromSel} onChange={(e) => setFromSel(e.target.value)} />
-          <span className="tu-range-sep">~</span>
-          <input type="date" className="mes-field-inline" value={toSel} onChange={(e) => setToSel(e.target.value)} />
-          <button type="button" className="mes-btn mes-btn-secondary" onClick={handleSearch}>
-            <IconSearch size={15} /> 조회
-          </button>
-          <span className="tu-doc-count">
-            총 {summary.total}건 · <span className="tu-count-pass">합격 {summary.pass}</span> · <span className="tu-count-fail">불합격 {summary.fail}</span>
-          </span>
-          <div className="tu-header-spacer" />
+      <div className="bl-bar">
+        <select className="mes-field-inline" value={equipSel} onChange={(e) => setEquipSel(e.target.value)} aria-label="설비">
+          <option value="">전체 설비</option>
+          {equipOptions.map((e) => <option key={e} value={e}>{e}</option>)}
+        </select>
+        <select className="mes-field-inline" value={judgmentSel} onChange={(e) => setJudgmentSel(e.target.value)} aria-label="판정">
+          <option value="">전체 판정</option>
+          <option value="합격">합격</option>
+          <option value="불합격">불합격</option>
+        </select>
+        <span className="bl-sep" aria-hidden="true" />
+        <span className="bl-text">조사일자</span>
+        <input type="date" className="mes-field-inline" value={fromSel} max={toSel || undefined} onChange={(e) => setFromSel(e.target.value)} aria-label="시작일" />
+        <span className="bl-text" aria-hidden="true">~</span>
+        <input type="date" className="mes-field-inline" value={toSel} min={fromSel || undefined} onChange={(e) => setToSel(e.target.value)} aria-label="종료일" />
+        <button type="button" className="mes-btn mes-btn-secondary" onClick={handleSearch}>조회</button>
+        <div className="bl-actions bl-bar-actions">
+          <button type="button" className="mes-btn mes-btn-secondary" onClick={() => setPrintOpen(true)}>인쇄</button>
+          <button type="button" className="mes-btn mes-btn-secondary" onClick={handleExportExcel} disabled={!rows.length}>엑셀</button>
           {permission.canDelete && (
-            <button type="button" className="mes-btn mes-btn-danger" onClick={handleDeleteSelected}>
-              <IconTrash size={15} /> 선택 삭제
-            </button>
+            <button type="button" className="mes-btn mes-btn-secondary" onClick={handleDeleteSelected}>선택 삭제</button>
           )}
-          <button type="button" className="mes-btn mes-btn-secondary" onClick={handleExportExcel}>
-            <IconFileSpreadsheet size={15} /> 엑셀
+          <button
+            type="button"
+            className="mes-btn mes-btn-primary"
+            disabled={!permission.canCreate}
+            title={!permission.canCreate ? '등록 권한이 없습니다' : undefined}
+            onClick={openCreate}
+          >
+            조사 기록 등록
           </button>
         </div>
       </div>
 
-      <div className="mes-card mes-card-fill tu-table-card">
+      <div className="mes-card mes-card-fill bl-sheet">
         <div className="tu-table-wrap">
           <SimpleTable
             data={rows}
@@ -355,107 +344,91 @@ export default function TempUniformPage() {
       </div>
 
       {formOpen && (
-        <Modal title={editing ? '온도균일성조사 기록 수정' : '온도균일성조사 기록 등록'} onClose={() => setFormOpen(false)} large>
-          <form onSubmit={handleSubmit}>
-            <div className="mes-form-grid">
-              <div className="mes-field">
-                <label>설비명 *</label>
-                <input value={form.equipName} onChange={(e) => setForm({ ...form, equipName: e.target.value })} placeholder="예) 소입로 1호기" />
-              </div>
-              <div className="mes-field">
-                <label>조사일자 *</label>
-                <input type="date" value={form.surveyDate} onChange={(e) => setForm({ ...form, surveyDate: e.target.value })} />
-              </div>
-              <div className="mes-field">
-                <label>설정온도(℃) *</label>
-                <input type="number" step="0.1" value={form.setTemp} onChange={(e) => setForm({ ...form, setTemp: e.target.value })} />
-              </div>
-              <div className="mes-field">
-                <label>허용오차(±℃)</label>
-                <input type="number" step="0.1" value={form.tolerance} onChange={(e) => setForm({ ...form, tolerance: e.target.value })} />
-              </div>
-              <div className="mes-field">
-                <label>최고 측정값(℃) *</label>
-                <input type="number" step="0.1" value={form.maxTemp} onChange={(e) => setForm({ ...form, maxTemp: e.target.value })} />
-              </div>
-              <div className="mes-field">
-                <label>최저 측정값(℃) *</label>
-                <input type="number" step="0.1" value={form.minTemp} onChange={(e) => setForm({ ...form, minTemp: e.target.value })} />
-              </div>
-              <div className="mes-field">
-                <label>편차 / 판정</label>
-                <div className="tu-preview-box">
-                  {deviationPreview ? (
-                    <>
-                      <span className="tu-num">±{deviationPreview.dev.toFixed(1)}℃</span>
-                      {deviationPreview.pass !== null && (
-                        <span className={`tu-judgment-tag ${deviationPreview.pass ? 'pass' : 'fail'}`}>
-                          <span className="tu-judgment-dot" />
-                          {deviationPreview.pass ? '합격' : '불합격'}
-                        </span>
-                      )}
-                    </>
-                  ) : <span className="mes-hint">측정값을 입력하면 자동 계산됩니다</span>}
-                </div>
-              </div>
-              <div className="mes-field">
-                <label>검사자</label>
-                <input value={form.inspector} onChange={(e) => setForm({ ...form, inspector: e.target.value })} />
-              </div>
-              <div className="mes-field mes-field-full">
-                <label>비고</label>
-                <input value={form.remark} onChange={(e) => setForm({ ...form, remark: e.target.value })} />
-              </div>
-            </div>
+        <Modal title={editing ? `온도균일성조사 수정 — ${editing.equipName} · ${editing.surveyDate}` : '온도균일성조사 등록'} onClose={() => setFormOpen(false)} large className="tu-modal">
+          <form onSubmit={handleSubmit} className="fs-form">
+            <table className="fs-sheet">
+              <colgroup><col className="fs-th" /><col /><col className="fs-th" /><col /></colgroup>
+              <tbody>
+                <tr>
+                  <th><label htmlFor="tu-equip">설비명<em>*</em></label></th>
+                  <td>
+                    <input id="tu-equip" list="tu-equip-list" value={form.equipName} onChange={setF('equipName')} placeholder="예) 소입로 1호기" maxLength={50} />
+                    <datalist id="tu-equip-list">{equipOptions.map((e) => <option key={e} value={e} />)}</datalist>
+                  </td>
+                  <th><label htmlFor="tu-date">조사일자<em>*</em></label></th>
+                  <td><input id="tu-date" type="date" value={form.surveyDate} onChange={setF('surveyDate')} /></td>
+                </tr>
+                <tr>
+                  <th><label htmlFor="tu-set">설정온도<em>*</em></label></th>
+                  <td><div className="fs-unit"><input id="tu-set" type="number" step="0.1" inputMode="decimal" value={form.setTemp} onChange={setF('setTemp')} /><span>℃</span></div></td>
+                  <th><label htmlFor="tu-tol">허용오차</label></th>
+                  <td><div className="fs-unit"><input id="tu-tol" type="number" step="0.1" inputMode="decimal" value={form.tolerance} onChange={setF('tolerance')} /><span>±℃</span></div></td>
+                </tr>
+                <tr>
+                  <th><label htmlFor="tu-max">최고 측정값<em>*</em></label></th>
+                  <td><div className="fs-unit"><input id="tu-max" type="number" step="0.1" inputMode="decimal" value={form.maxTemp} onChange={setF('maxTemp')} /><span>℃</span></div></td>
+                  <th><label htmlFor="tu-min">최저 측정값<em>*</em></label></th>
+                  <td><div className="fs-unit"><input id="tu-min" type="number" step="0.1" inputMode="decimal" value={form.minTemp} onChange={setF('minTemp')} /><span>℃</span></div></td>
+                </tr>
+                <tr>
+                  <th>편차 · 판정</th>
+                  <td className="fs-ro">
+                    {deviationPreview ? (
+                      <>
+                        <b className="tu-num">±{deviationPreview.dev.toFixed(1)}℃</b>
+                        {deviationPreview.pass !== null && (
+                          <span className={deviationPreview.pass ? 'tu-pass' : 'tu-fail'}>{deviationPreview.pass ? '합격' : '불합격'}</span>
+                        )}
+                      </>
+                    ) : <span className="fs-faint">측정값을 넣으면 계산됩니다</span>}
+                  </td>
+                  <th><label htmlFor="tu-insp">검사자</label></th>
+                  <td><input id="tu-insp" value={form.inspector} onChange={setF('inspector')} maxLength={50} /></td>
+                </tr>
+                <tr>
+                  <th><label htmlFor="tu-remark">비고</label></th>
+                  <td colSpan={3}><input id="tu-remark" value={form.remark} onChange={setF('remark')} maxLength={300} /></td>
+                </tr>
+                <tr>
+                  <th>성적서 (PDF)</th>
+                  <td
+                    colSpan={3}
+                    className="tu-file-cell"
+                    onDragOver={(e) => e.preventDefault()}
+                    onDrop={(e) => { e.preventDefault(); pickFile(e.dataTransfer.files?.[0]); }}
+                  >
+                    <div className="tu-file-row">
+                      {fileNew ? (
+                        <>
+                          <span className="tu-file-name" title={fileNew.name}>{fileNew.name}</span>
+                          <span className="tu-file-size">{formatFileSize(fileNew.size)} · 새 파일</span>
+                          <button type="button" className="fs-link" onClick={() => setFileNew(null)}>빼기</button>
+                        </>
+                      ) : fileKept ? (
+                        <>
+                          <span className="tu-file-name" title={fileKept.origFileName}>{fileKept.origFileName}</span>
+                          <span className="tu-file-size">{formatFileSize(fileKept.fileSize)}</span>
+                        </>
+                      ) : <span className="fs-faint">첨부한 파일 없음</span>}
+                      <button type="button" className="fs-link tu-file-pick" onClick={() => fileInputRef.current?.click()}>
+                        {fileNew || fileKept ? '다른 파일로 바꾸기' : '파일 선택'}
+                      </button>
+                    </div>
+                    <input
+                      ref={fileInputRef}
+                      type="file"
+                      accept="application/pdf"
+                      hidden
+                      onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; pickFile(f); }}
+                    />
+                  </td>
+                </tr>
+              </tbody>
+            </table>
 
-            <div className="tu-dropzone-wrap">
-              <label>성적서 첨부(PDF)</label>
-              <div
-                className="tu-dropzone"
-                onDragOver={(e) => e.preventDefault()}
-                onDrop={(e) => {
-                  e.preventDefault();
-                  const f = e.dataTransfer.files?.[0];
-                  if (f) setFileNew(f);
-                }}
-                onClick={() => fileInputRef.current?.click()}
-              >
-                <IconUpload size={20} />
-                <span>PDF 파일을 끌어다 놓거나 클릭하여 선택</span>
-              </div>
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept="application/pdf"
-                style={{ display: 'none' }}
-                onChange={(e) => {
-                  const f = e.target.files?.[0];
-                  e.target.value = '';
-                  if (f) setFileNew(f);
-                }}
-              />
-              {(fileKept || fileNew) && (
-                <ul className="tu-file-list">
-                  {fileNew ? (
-                    <li className="tu-file-new">
-                      <IconFileTypePdf size={16} />
-                      <span className="tu-file-name" title={fileNew.name}>{fileNew.name}</span>
-                      <span className="tu-file-size">{formatFileSize(fileNew.size)}</span>
-                      <button type="button" onClick={() => setFileNew(null)}><IconX size={13} /></button>
-                    </li>
-                  ) : (
-                    <li>
-                      <IconFileTypePdf size={16} />
-                      <span className="tu-file-name" title={fileKept.origFileName}>{fileKept.origFileName}</span>
-                      <span className="tu-file-size">{formatFileSize(fileKept.fileSize)}</span>
-                    </li>
-                  )}
-                </ul>
-              )}
-            </div>
-
-            {formError && <div className="mes-error" style={{ marginTop: 4 }}>{formError}</div>}
+            {formError && <div className="mes-error">{formError}</div>}
             <div className="mes-modal-footer">
+              <span className="fs-foot-note">편차 = 설정온도와 최고 · 최저의 차이 중 큰 값. 허용오차 안이면 합격. PDF는 끌어다 놓아도 됩니다.</span>
               <button type="button" className="mes-btn mes-btn-secondary" onClick={() => setFormOpen(false)}>취소</button>
               <button type="submit" className="mes-btn mes-btn-primary" disabled={saving}>{saving ? '저장 중...' : '저장'}</button>
             </div>
@@ -464,11 +437,10 @@ export default function TempUniformPage() {
       )}
 
       {viewerFile && (
-        <Modal title={viewerFile.origFileName} onClose={() => setViewerFile(null)} xl>
-          <div className="tu-viewer-toolbar">
-            <a className="mes-btn mes-btn-secondary" href={downloadFileUrl(viewerFile.id)}>
-              <IconDownload size={13} /> 다운로드
-            </a>
+        <Modal title={viewerFile.origFileName} onClose={() => setViewerFile(null)} xl className="tu-viewer">
+          <div className="tu-viewer-bar">
+            <span>{viewerFile.equipName} · {viewerFile.surveyDate}</span>
+            <a className="mes-btn mes-btn-secondary" href={downloadFileUrl(viewerFile.id)}>다운로드</a>
           </div>
           <iframe title="성적서" src={previewFileUrl(viewerFile.id)} className="tu-viewer-iframe" />
         </Modal>
@@ -504,18 +476,15 @@ function PrintPreview({ rows, filters, summary, onClose }) {
   }, [filters]);
 
   return (
-    <Modal title="온도균일성조사보고서 인쇄 미리보기" onClose={onClose} xl>
+    <Modal title="온도균일성조사보고서 인쇄 미리보기" onClose={onClose} xl className="tu-print-modal">
       <div className="tu-print-toolbar">
-        <span className="mes-hint">현재 조회된 {rows.length}건이 인쇄됩니다.</span>
-        <button type="button" className="mes-btn mes-btn-primary" onClick={() => window.print()}>
-          <IconPrinter size={15} /> 인쇄
-        </button>
+        <span>지금 조회된 {rows.length}건을 인쇄합니다.</span>
+        <button type="button" className="mes-btn mes-btn-primary" onClick={() => window.print()}>인쇄</button>
       </div>
 
       <div className="tu-print-sheet">
         <div className="tu-print-header">
           <h1>온도균일성조사보고서 관리대장</h1>
-          <p className="tu-print-subtitle">Temperature Uniformity Survey Log</p>
         </div>
 
         <div className="tu-print-meta">
@@ -552,7 +521,7 @@ function PrintPreview({ rows, filters, summary, onClose }) {
                 <td className="tu-print-num">{Number(r.maxTemp).toFixed(1)}</td>
                 <td className="tu-print-num">{Number(r.minTemp).toFixed(1)}</td>
                 <td className="tu-print-num">±{Number(r.deviation).toFixed(1)}</td>
-                <td className={`tu-print-center tu-print-judgment ${r.judgment === '합격' ? 'pass' : 'fail'}`}>{r.judgment}</td>
+                <td className={`tu-print-center${r.judgment === '합격' ? '' : ' tu-print-fail'}`}>{r.judgment}</td>
                 <td className="tu-print-center">{r.inspector}</td>
                 <td>{r.remark}</td>
               </tr>

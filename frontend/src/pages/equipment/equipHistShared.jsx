@@ -1,9 +1,4 @@
 import { useRef, useState } from 'react';
-import {
-  IconPaperclip, IconUpload, IconDownload, IconExternalLink, IconX, IconArrowBackUp,
-  IconFileTypePdf, IconPhoto, IconFileSpreadsheet, IconFileText, IconFileZip, IconVideo, IconFile,
-  IconFileTypeDoc, IconFileTypePpt, IconRuler2,
-} from '@tabler/icons-react';
 import { uploadAttachments, deleteAttachments, attachUrl } from '../../api/equipment/equipAttachApi';
 
 /*
@@ -42,31 +37,27 @@ export const QUICK = [
 // 등록·수정자 표시 — '홍길동 (hong)'
 export const who = (name, id) => (name || id ? `${name || '-'}${id ? ` (${id})` : ''}` : '');
 
-/** 표 셀 — 1줄 등록, (수정됐으면) 2줄 수정 */
+/** 표 셀 — 마지막 변경 한 줄(옅은 글씨). 등록 · 수정 자세한 내용은 마우스를 올리면 */
 export function AuditCell({ row }) {
   const reg = who(row.regUserName, row.regUserId) || '-';
   const upd = who(row.updUserName, row.updUserId);
+  const last = upd ? { dt: row.updDt, name: row.updUserName || row.updUserId } : { dt: row.regDt, name: row.regUserName || row.regUserId };
+  const title = [`등록 ${reg} · ${fmtDt(row.regDt)}`, upd ? `수정 ${upd} · ${fmtDt(row.updDt)}` : ''].filter(Boolean).join('\n');
   return (
-    <span className="dtm-audit">
-      <span title={`등록 ${reg} · ${fmtDt(row.regDt)}`}><em>등록</em>{reg}<small>{shortDt(row.regDt)}</small></span>
-      {upd && <span className="is-upd" title={`수정 ${upd} · ${fmtDt(row.updDt)}`}><em>수정</em>{upd}<small>{shortDt(row.updDt)}</small></span>}
+    <span className="dtm-audit" title={title} style={{ color: '#7d8793' }}>
+      <span>{shortDt(last.dt)} {last.name || '-'}{upd ? ' (수정)' : ''}</span>
     </span>
   );
 }
 
-/** 폼 아래 등록/수정자 줄 */
+/** 폼 아래 등록 · 수정자 한 줄(formSheet.css의 fs-note) */
 export function FormAudit({ editing, user }) {
-  return editing ? (
-    <div className="dtm-form-audit">
-      <span><em>등록</em>{who(editing.regUserName, editing.regUserId) || '-'} · {fmtDt(editing.regDt)}</span>
-      {(editing.updUserName || editing.updUserId) && <span><em>마지막 수정</em>{who(editing.updUserName, editing.updUserId)} · {fmtDt(editing.updDt)}</span>}
-      <span className="is-me"><em>이번 수정</em>{who(user?.userName, user?.loginId) || '-'}</span>
-    </div>
-  ) : (
-    <div className="dtm-form-audit">
-      <span className="is-me"><em>등록자</em>{who(user?.userName, user?.loginId) || '-'}</span>
-    </div>
-  );
+  const me = who(user?.userName, user?.loginId) || '-';
+  if (!editing) return <p className="fs-note">등록자 {me}</p>;
+  const parts = [`등록 ${who(editing.regUserName, editing.regUserId) || '-'} ${fmtDt(editing.regDt)}`];
+  if (editing.updUserName || editing.updUserId) parts.push(`마지막 수정 ${who(editing.updUserName, editing.updUserId)} ${fmtDt(editing.updDt)}`);
+  parts.push(`이번 수정 ${me}`);
+  return <p className="fs-note">{parts.join(' · ')}</p>;
 }
 
 /* ───────────────────────── 첨부파일 ───────────────────────── */
@@ -89,18 +80,10 @@ export function fmtSize(bytes) {
   return `${(bytes / 1024 / 1024).toFixed(1)}MB`;
 }
 
-function FileIcon({ name, size = 18 }) {
+// 이미지가 아닌 파일은 아이콘 대신 확장자 글자(PDF · XLSX …)
+function ExtText({ name }) {
   const ext = extOf(name);
-  if (ext === 'pdf') return <IconFileTypePdf size={size} className="eqh-fi is-pdf" />;
-  if (IMAGE_EXT.includes(ext)) return <IconPhoto size={size} className="eqh-fi is-img" />;
-  if (['xls', 'xlsx', 'csv'].includes(ext)) return <IconFileSpreadsheet size={size} className="eqh-fi is-xls" />;
-  if (['doc', 'docx', 'hwp', 'hwpx'].includes(ext)) return <IconFileTypeDoc size={size} className="eqh-fi is-doc" />;
-  if (['ppt', 'pptx'].includes(ext)) return <IconFileTypePpt size={size} className="eqh-fi is-ppt" />;
-  if (['dwg', 'dxf'].includes(ext)) return <IconRuler2 size={size} className="eqh-fi is-cad" />;
-  if (['zip', '7z'].includes(ext)) return <IconFileZip size={size} className="eqh-fi" />;
-  if (['mp4', 'mov', 'avi'].includes(ext)) return <IconVideo size={size} className="eqh-fi is-video" />;
-  if (ext === 'txt') return <IconFileText size={size} className="eqh-fi" />;
-  return <IconFile size={size} className="eqh-fi" />;
+  return <span className="eqa-ext">{ext ? ext.toUpperCase() : 'FILE'}</span>;
 }
 
 /** 폼 안 첨부 편집 — 드래그&드롭 또는 '파일 선택'으로 여러 개 추가, 기존 파일은 '삭제 표시'(저장할 때 지움).
@@ -140,17 +123,20 @@ export function AttachEditor({ state, setState, onError }) {
   const dropPending = (idx) => setState((s) => ({ ...s, pending: s.pending.filter((_, i) => i !== idx) }));
 
   return (
-    <div className="eqh-attach">
-      <div
-        className={`eqh-drop${drag ? ' is-drag' : ''}`}
-        onDragOver={(e) => { e.preventDefault(); setDrag(true); }}
-        onDragLeave={() => setDrag(false)}
-        onDrop={(e) => { e.preventDefault(); setDrag(false); add(e.dataTransfer.files); }}
-      >
-        <IconUpload size={18} />
-        <span>파일을 여기로 끌어오거나</span>
-        <button type="button" className="mes-btn mes-btn-secondary eqh-drop-btn" onClick={() => inputRef.current?.click()}>파일 선택</button>
-        <small>PDF·이미지·오피스·한글·도면·압축·동영상 · 1개 20MB · 최대 {MAX_ATTACH}개</small>
+    <div
+      className={`eqa${drag ? ' is-drag' : ''}`}
+      onDragOver={(e) => { e.preventDefault(); setDrag(true); }}
+      onDragLeave={() => setDrag(false)}
+      onDrop={(e) => { e.preventDefault(); setDrag(false); add(e.dataTransfer.files); }}
+    >
+      <div className="eqa-bar">
+        <button type="button" className="mes-btn mes-btn-secondary eqa-pick" onClick={() => inputRef.current?.click()}>파일 추가</button>
+        <span className="eqa-hint">
+          {total} / {MAX_ATTACH}개
+          {state.pending.length > 0 && ` · 새 파일 ${state.pending.length}`}
+          {state.removed.size > 0 && ` · 삭제 예정 ${state.removed.size}`}
+          {' · 끌어다 놓아도 됩니다 · 1개 20MB'}
+        </span>
         <input
           ref={inputRef}
           type="file"
@@ -162,35 +148,28 @@ export function AttachEditor({ state, setState, onError }) {
       </div>
 
       {(state.saved.length > 0 || state.pending.length > 0) && (
-        <ul className="eqh-files">
+        <ul className="eqa-files">
           {state.saved.map((a) => {
             const off = state.removed.has(a.attachId);
             return (
               <li key={`s${a.attachId}`} className={off ? 'is-removed' : ''}>
-                <FileIcon name={a.origName} />
-                <a className="eqh-file-name" href={attachUrl(a.attachId)} target="_blank" rel="noreferrer" title={a.origName}>{a.origName}</a>
-                <span className="eqh-file-meta">{off ? '저장하면 삭제' : fmtSize(a.fileSize)}</span>
-                <button type="button" className="eqh-file-x" onClick={() => toggleRemove(a.attachId)} title={off ? '삭제 취소' : '삭제'} aria-label={off ? `${a.origName} 삭제 취소` : `${a.origName} 삭제`}>
-                  {off ? <IconArrowBackUp size={14} /> : <IconX size={14} />}
+                <a className="eqa-name" href={attachUrl(a.attachId)} target="_blank" rel="noreferrer" title={a.origName}>{a.origName}</a>
+                <span className="eqa-meta">{off ? '저장하면 삭제' : fmtSize(a.fileSize)}</span>
+                <button type="button" className="eqa-act" onClick={() => toggleRemove(a.attachId)} aria-label={off ? `${a.origName} 삭제 취소` : `${a.origName} 삭제`}>
+                  {off ? '취소' : '삭제'}
                 </button>
               </li>
             );
           })}
           {state.pending.map((f, i) => (
-            <li key={`p${f.name}${f.size}${i}`} className="is-new">
-              <FileIcon name={f.name} />
-              <span className="eqh-file-name" title={f.name}>{f.name}</span>
-              <span className="eqh-file-meta"><em>새 파일</em>{fmtSize(f.size)}</span>
-              <button type="button" className="eqh-file-x" onClick={() => dropPending(i)} title="빼기" aria-label={`${f.name} 빼기`}><IconX size={14} /></button>
+            <li key={`p${f.name}${f.size}${i}`}>
+              <span className="eqa-name" title={f.name}>{f.name}</span>
+              <span className="eqa-meta">새 파일 · {fmtSize(f.size)}</span>
+              <button type="button" className="eqa-act" onClick={() => dropPending(i)} aria-label={`${f.name} 빼기`}>빼기</button>
             </li>
           ))}
         </ul>
       )}
-      <div className="eqh-attach-count">
-        <IconPaperclip size={13} /> {total} / {MAX_ATTACH}
-        {state.removed.size > 0 && <span> · 삭제 예정 {state.removed.size}</span>}
-        {state.pending.length > 0 && <span> · 새 파일 {state.pending.length}</span>}
-      </div>
     </div>
   );
 }
@@ -201,27 +180,25 @@ export async function applyAttachChanges(refType, refId, state, user) {
   if (state.pending.length) await uploadAttachments(refType, refId, state.pending, user);
 }
 
-/** 상세 보기용 첨부 목록 — 이미지는 썸네일, 나머지는 아이콘. 미리보기/다운로드 */
+/** 상세 보기용 첨부 목록 — 이미지는 작은 사진, 나머지는 확장자 글자. 보기 · 다운로드는 글자 링크 */
 export function AttachList({ items, emptyText = '첨부파일이 없습니다.', tagOf }) {
-  if (!items?.length) return <p className="eqh-detail-empty">{emptyText}</p>;
+  if (!items?.length) return <p className="eqa-empty">{emptyText}</p>;
   return (
-    <ul className="eqh-attach-view">
+    <ul className="eqa-view">
       {items.map((a) => {
         const img = IMAGE_EXT.includes(extOf(a.origName));
         const tag = tagOf?.(a);
         return (
           <li key={a.attachId}>
-            <a className="eqh-thumb" href={attachUrl(a.attachId)} target="_blank" rel="noreferrer" aria-label={`${a.origName} 미리보기`}>
-              {img ? <img src={attachUrl(a.attachId)} alt="" loading="lazy" /> : <FileIcon name={a.origName} size={26} />}
+            <a className="eqa-thumb" href={attachUrl(a.attachId)} target="_blank" rel="noreferrer" aria-label={`${a.origName} 미리보기`}>
+              {img ? <img src={attachUrl(a.attachId)} alt="" loading="lazy" /> : <ExtText name={a.origName} />}
             </a>
-            <div className="eqh-attach-info">
-              <span className="eqh-attach-name" title={a.origName}>{tag && <em>{tag}</em>}{a.origName}</span>
-              <small>{fmtSize(a.fileSize)} · {who(a.regUserName, a.regUserId) || '-'} · {shortDt(a.regDt)}</small>
-            </div>
-            <div className="eqh-attach-act">
-              <a href={attachUrl(a.attachId)} target="_blank" rel="noreferrer" title="새 창에서 보기" aria-label={`${a.origName} 새 창에서 보기`}><IconExternalLink size={15} /></a>
-              <a href={attachUrl(a.attachId, true)} title="다운로드" aria-label={`${a.origName} 다운로드`}><IconDownload size={15} /></a>
-            </div>
+            <span className="eqa-name" title={a.origName}>{tag && <em>{tag} · </em>}{a.origName}</span>
+            <span className="eqa-meta">{fmtSize(a.fileSize)} · {who(a.regUserName, a.regUserId) || '-'} · {shortDt(a.regDt)}</span>
+            <span className="eqa-links">
+              <a href={attachUrl(a.attachId)} target="_blank" rel="noreferrer">보기</a>
+              <a href={attachUrl(a.attachId, true)}>다운로드</a>
+            </span>
           </li>
         );
       })}
@@ -229,8 +206,8 @@ export function AttachList({ items, emptyText = '첨부파일이 없습니다.',
   );
 }
 
-/** 목록 표의 첨부 개수 */
+/** 목록 표의 첨부 개수 — 글자만 */
 export function ClipCount({ n }) {
   if (!n) return null;
-  return <span className="eqh-clip" title={`첨부 ${n}개`}><IconPaperclip size={12} />{n}</span>;
+  return <span className="eqa-clip" title={`첨부 ${n}개`}>첨부 {n}</span>;
 }

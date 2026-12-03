@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { SERIES_COLORS, tempAt } from './mbf1Data';
 import { QUENCH_ZONES } from './mbf1Layout';
+import { useCompactView } from '../integrated/compactView';
 
 /*
  * MBF1호기 온도 — 현재 온도와 최근 3시간 추이를 한 칸에.
@@ -169,7 +170,7 @@ const devText = (pv, sp) => { const d = Math.round((pv - sp) * 10) / 10; return 
  * 3·4존처럼 관리 범위가 같은 존 여러 개는 한 칸에 값을 나란히, 게이지 하나에 점 여러 개.
  * 가열로는 관리 범위 밖이면 빨강, 나머지는 SP와 10℃ 넘게 벌어지면 주황. 마우스를 올리면 그래프에서 그 선만 진하게.
  */
-function Stat({ name, items, range, sp, focus, onFocus }) {
+function Stat({ name, items, range, sp, focus, onFocus, compact }) {
   const outs = items.map((it) => (range ? it.pv < range.min || it.pv > range.max : false));
   const warn = !range && sp != null && items.some((it) => Math.abs(it.pv - sp) > WARN_GAP);
   const multi = items.length > 1;
@@ -186,13 +187,14 @@ function Stat({ name, items, range, sp, focus, onFocus }) {
         ))}
       </div>
       {range
-        ? <Gauge range={range} items={items.map((it, i) => ({ ...it, out: outs[i] }))} />
+        ? (compact ? <em className="mtt-stat-sub">범위 {range.min}~{range.max}</em> : <Gauge range={range} items={items.map((it, i) => ({ ...it, out: outs[i] }))} />)
         : <em className="mtt-stat-sub">SP {sp}<span>{devText(items[0].pv, sp)}</span></em>}
     </div>
   );
 }
 
 export default function Mbf1TempTrend({ data }) {
+  const compact = useCompactView();
   const { pattern, groups, now } = data;
   const [idx, setIdx] = useState(0);
   const [paused, setPaused] = useState(false);
@@ -204,6 +206,7 @@ export default function Mbf1TempTrend({ data }) {
     return ORDER.map((k) => ({
       key: k,
       name: groups[k].name,
+      zoneGroups: groups[k].zoneGroups,
       channels: groups[k].channels,
       lines: groups[k].channels.map((ch, i) => buildLine(ch, SERIES_COLORS[i % SERIES_COLORS.length], now)),
     }));
@@ -213,7 +216,7 @@ export default function Mbf1TempTrend({ data }) {
 
   // 10초마다 다음 묶음(마우스를 올려 두면 멈춤)
   useEffect(() => {
-    if (paused || !slides.length) return undefined;
+    if (compact || paused || !slides.length) return undefined;
     const t = setTimeout(() => go((idx + 1) % ORDER.length), SLIDE_MS);
     return () => clearTimeout(t);
   }, [idx, paused, cycle, slides.length, go]);
@@ -223,28 +226,54 @@ export default function Mbf1TempTrend({ data }) {
   const pv = (ch) => tempAt(ch.target, ch.seed, now);
   const colorOf = (i) => SERIES_COLORS[i % SERIES_COLORS.length];
 
+  const cpCell = () => {
+    const cp = (Math.round((pattern.cp + Math.sin(now / 12000) * 0.01) * 100) / 100).toFixed(2);
+    return (
+      <div key="cp" className="mtt-stat is-cp" title={`CP · 현재 ${cp}% / 설정 ${pattern.cp}%`}>
+        <div className="mtt-stat-vals">
+          <div className="mtt-stat-val"><span>CP</span><b>{cp}<small>%</small></b></div>
+        </div>
+        <em className="mtt-stat-sub">SP {pattern.cp}</em>
+      </div>
+    );
+  };
+
   const cellsOf = (s) => {
     const item = (c, i) => ({ key: c.key, name: c.name, pv: pv(c), color: colorOf(i) });
+    // 모바일 — 가열로도 다른 묶음처럼 존마다 한 칸 · 'SP 값 ±편차'로(관리 범위 대신 패턴 설정값)
+    if (compact && s.key === 'quench') {
+      const cells = s.channels.map((c, i) => <Stat key={c.key} name={c.name} items={[item(c, i)]} sp={c.target} focus={focus} onFocus={setFocus} compact />);
+      if (pattern?.cp != null) cells.push(cpCell());
+      return cells;
+    }
     if (s.key !== 'quench') {
-      return s.channels.map((c, i) => <Stat key={c.key} name={c.name} items={[item(c, i)]} sp={c.sp} focus={focus} onFocus={setFocus} />);
+      return s.channels.map((c, i) => <Stat key={c.key} name={c.name} items={[item(c, i)]} sp={c.sp} focus={focus} onFocus={setFocus} compact={compact} />);
     }
     const byKey = new Map(s.channels.map((c, i) => [c.key, item(c, i)]));
-    const cells = QUENCH_ZONES.map((g) => (
-      <Stat key={g.name} name={g.name} items={g.zones.map((z) => byKey.get(`q${z}`))} range={g} focus={focus} onFocus={setFocus} />
+    const cells = (s.zoneGroups ?? QUENCH_ZONES).map((g) => (
+      <Stat key={g.name} name={g.name} items={g.zones.map((z) => byKey.get(`q${z}`))} range={g} focus={focus} onFocus={setFocus} compact={compact} />
     ));
-    if (pattern?.cp != null) {
-      const cp = (Math.round((pattern.cp + Math.sin(now / 12000) * 0.01) * 100) / 100).toFixed(2);
-      cells.push(
-        <div key="cp" className="mtt-stat is-cp" title={`CP · 현재 ${cp}% / 설정 ${pattern.cp}%`}>
-          <div className="mtt-stat-vals">
-            <div className="mtt-stat-val"><span>CP</span><b>{cp}<small>%</small></b></div>
-          </div>
-          <em className="mtt-stat-sub">SP {pattern.cp}</em>
-        </div>,
-      );
-    }
+    if (pattern?.cp != null) cells.push(cpCell());
     return cells;
   };
+
+  // 간단 보기(모바일) — 묶음마다 제목 + 값, 탭 · 그래프 없음
+  if (compact) {
+    return (
+      <div className="mtt is-compact">
+        <div className="mtt-head">
+          <b>온도</b>
+          <small className="mtt-badge">{pattern?.partNo ? `${pattern.partNo} 패턴 · ` : ''}예시 값</small>
+        </div>
+        {slides.map((s) => (
+          <section key={s.key} className="mtt-group">
+            <h4>{s.name}</h4>
+            <div className={`mtt-now is-${s.key}`}>{cellsOf(s)}</div>
+          </section>
+        ))}
+      </div>
+    );
+  }
 
   return (
     <div className="mtt" onMouseEnter={() => setPaused(true)} onMouseLeave={() => { setPaused(false); setFocus(null); setCycle((c) => c + 1); }}>

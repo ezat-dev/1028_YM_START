@@ -9,7 +9,7 @@
 //   progress: 0~1,
 //   zoneFrom, zoneTo: 진행 중일 때 이 LOT 트레이들이 차지한 구간 번호(0~13, constants/furnaceLayout STAGES 순서)
 //                     — 실데이터에서는 PLC 트래킹 테이블에서 이 LOT번호가 있는 칸의 처음·끝
-//   result: 'run' | 'ok' | 'check', note: '퀜칭로 3존 온도 상한 초과' (품질 확인 사유),
+//   result: 'run' | 'ok' | 'check', note: '소입로 3존 온도 상한 초과' (품질 확인 사유),
 //   sp: { q: [5], t: [5], cp, qs, ts, unit },
 // }
 // 현황: { updatedAt, furnaces: [{ code, name, status, idleReason, alarm,
@@ -26,7 +26,7 @@ const PITCH_MIN = [11, 14];      // 이송 주기(분) — 설비마다 이 범�
 const HISTORY_DAYS = 62;         // 이력은 최근 두 달까지 만들어 둔다
 const PAST_CHECK_CHANCE = 0.03;  // 지난 LOT 중 품질 확인 비율
 const PREV_SHOW = 3;             // 현황 카드의 직전 LOT 개수
-const PAST_NOTES = ['CP 하한 이탈', '오일조 온도 하한', '벨트 속도 편차', '템퍼링로 2존 온도 편차'];
+const PAST_NOTES = ['CP 하한 이탈', '유조 온도 하한', '벨트 속도 편차', '소려로 2존 온도 편차'];
 // 화면 예시: 앞 LOT가 다 빠지기 전에 다음 LOT를 넣는 설비 — 값은 LOT 사이 빈칸(피치) 범위.
 //  빈칸 5~6 → 장입 간격 9~10피치 → 로 안에 최대 2건 (예시는 설비당 최대 2건)
 //  (화면은 3건까지 보여줄 수 있다 — 빈칸을 1~2로 주면 3건 예시가 된다)

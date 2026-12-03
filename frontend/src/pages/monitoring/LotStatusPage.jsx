@@ -1,10 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import * as XLSX from 'xlsx';
-import {
-  IconPackages, IconRefresh, IconHistory, IconLayoutGrid, IconAlertTriangleFilled, IconTool,
-  IconFileSpreadsheet, IconArrowRight, IconCircleCheckFilled,
-} from '@tabler/icons-react';
+import { IconRefresh, IconFileSpreadsheet } from '@tabler/icons-react';
 import DataTable from '../../components/ui/DataTable';
 import { STATUS_LABEL, fetchMockPatterns, FURNACES } from '../../mocks/furnaceMock';
 import { createLotStatusMock } from '../../mocks/lotStatusMock';
@@ -13,10 +10,11 @@ import { STAGES } from '../../constants/furnaceLayout';
 import './LotStatusPage.css';
 
 /*
- * 모니터링 > LOT 현황
- *  - 현재 현황: 설비 6대 각각의 '진행 중 LOT'과 '직전 LOT'
+ * 모니터링 > LOT 현황 — LOT 트래킹과 같은 톤(흰 작업면 · 가는 선 · 글씨, 글자 뒤 배경 없음)
+ *  - 현재 현황: 왼쪽 = 진행 중 LOT(호기별 묶음, LOT 한 건 한 줄 · 칸마다 위 주요 값 / 아래 보조 값),
+ *              오른쪽 = 최근 완료 LOT(모든 호기, 완료 시각 순)
  *  - 과거 이력: 완료된 LOT를 기간·설비·결과·검색어로 조회 + 엑셀
- * 우측 상단 전환 버튼으로 두 화면을 오가고, 주소(?view=history)에도 남겨 새로고침·링크 공유 때 그대로 열린다.
+ * 위쪽 글자 탭으로 두 화면을 오가고, 주소(?view=history)에도 남겨 새로고침·링크 공유 때 그대로 열린다.
  * 지금은 목업(USE_MOCK) — DB API가 준비되면 false로 바꾸면 된다(데이터 형식은 mocks/lotStatusMock.js 주석).
  */
 const USE_MOCK = true;
@@ -46,16 +44,6 @@ const range = (arr) => {
 
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-// 진행 막대 아래 구간 묶음 이름 — STAGES 순서(장입, 퀜칭 1~5, 오일, 세정, 템퍼링 1~5, 배출)에 맞춘 칸 범위
-const STAGE_GROUPS = [
-  { label: '장입', from: 1, to: 2, kind: 'load' },
-  { label: '퀜칭로', from: 2, to: 7, kind: 'q' },
-  { label: '오일', from: 7, to: 8, kind: 'oil' },
-  { label: '세정', from: 8, to: 9, kind: 'wash' },
-  { label: '템퍼링로', from: 9, to: 14, kind: 't' },
-  { label: '배출', from: 14, to: 15, kind: 'out' },
-];
-
 export default function LotStatusPage() {
   const [params, setParams] = useSearchParams();
   const view = params.get('view') === 'history' ? 'history' : 'current';
@@ -76,41 +64,35 @@ export default function LotStatusPage() {
     setParams(next, { replace: true });
   };
 
-  const viewSwitch = (
-    <div className="lst-switch" role="tablist" aria-label="보기 전환">
-      <button type="button" role="tab" aria-selected={view === 'current'} className={view === 'current' ? 'is-on' : ''} onClick={() => switchView('current')}>
-        <IconLayoutGrid size={15} /> 현재 현황
-      </button>
-      <button type="button" role="tab" aria-selected={view === 'history'} className={view === 'history' ? 'is-on' : ''} onClick={() => switchView('history')}>
-        <IconHistory size={15} /> 과거 이력
-      </button>
-    </div>
+  const tabs = (
+    <nav className="ls-tabs" role="tablist" aria-label="보기 전환">
+      <button type="button" role="tab" aria-selected={view === 'current'} className={view === 'current' ? 'is-on' : ''} onClick={() => switchView('current')}>현재 현황</button>
+      <button type="button" role="tab" aria-selected={view === 'history'} className={view === 'history' ? 'is-on' : ''} onClick={() => switchView('history')}>과거 이력</button>
+    </nav>
   );
 
   return (
-    <div className="mes-page lst-page mes-page-fill mes-page-compact">
+    <div className="mes-page lst-page ls-page mes-page-fill mes-page-compact">
       {view === 'history'
-        ? <HistoryView source={source} viewSwitch={viewSwitch} />
-        : <CurrentView source={source} viewSwitch={viewSwitch} />}
+        ? <HistoryView source={source} tabs={tabs} />
+        : <CurrentView source={source} tabs={tabs} />}
     </div>
   );
 }
 
-function PageTitle() {
+function Title({ tabs }) {
   return (
-    <div className="lst-title">
-      <div className="mes-page-icon"><IconPackages size={20} /></div>
-      <div>
-        <h2 className="mes-page-title">LOT 현황</h2>
-        {USE_MOCK && <span className="lst-mock-badge" title="DB 연동 전 예시 데이터입니다">화면 예시 · MOCK</span>}
-      </div>
-    </div>
+    <>
+      <h2 className="mes-page-title">LOT 현황</h2>
+      {USE_MOCK && <span className="ls-note" title="DB 연동 전 예시 데이터입니다">예시 데이터</span>}
+      {tabs}
+    </>
   );
 }
 
 /* ───────────────────────── 현재 현황 ───────────────────────── */
 
-function CurrentView({ source, viewSwitch }) {
+function CurrentView({ source, tabs }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -139,221 +121,154 @@ function CurrentView({ source, viewSwitch }) {
     weight: furnaces.reduce((a, f) => a + (f.today?.weightKg ?? 0), 0),
     check: furnaces.reduce((a, f) => a + (f.today?.checkCount ?? 0) + (f.running ?? []).filter((l) => l.note).length, 0),
   };
+  // 최근 완료 — 모든 호기의 직전 LOT를 완료 시각 최신 순으로
+  const doneList = furnaces
+    .flatMap((f) => (f.previous ?? []).map((l) => ({ ...l, code: f.code })))
+    .sort((x, y) => y.endAt - x.endAt);
 
   return (
     <>
-      <div className="lst-header">
-        <PageTitle />
-        <dl className="lst-kpis">
-          <div className="lst-kpi" title={`LOT 진행 중인 설비 ${summary.busy}대`}><dt>진행 중 LOT</dt><dd>{summary.running}<small>건 · {summary.busy}/{furnaces.length || 6}대</small></dd></div>
-          <div className="lst-kpi"><dt>금일 완료</dt><dd>{summary.done}<small>LOT</small></dd></div>
-          <div className="lst-kpi"><dt>금일 처리량</dt><dd>{fmtTon(summary.weight)}<small>t</small></dd></div>
-          <div className={`lst-kpi${summary.check ? ' is-check' : ''}`}><dt>품질 확인</dt><dd>{summary.check}<small>건</small></dd></div>
+      <header className="ls-top">
+        <Title tabs={tabs} />
+        <dl className="ls-kpi">
+          <div title={`LOT 진행 중인 설비 ${summary.busy}대`}><dt>진행 중</dt><dd>{summary.running}<small>건 · {summary.busy}/{furnaces.length || 6}대</small></dd></div>
+          <div><dt>금일 완료</dt><dd>{summary.done}<small>LOT</small></dd></div>
+          <div><dt>금일 처리량</dt><dd>{fmtTon(summary.weight)}<small>t</small></dd></div>
+          <div className={summary.check ? 'is-red' : ''}><dt>품질 확인</dt><dd>{summary.check}<small>건</small></dd></div>
         </dl>
-        <div className="lst-head-right">
-          <span className={`lst-updated${error ? ' is-error' : ''}`} title={`${POLL_MS / 1000}초마다 갱신`}>
-            {error ? '갱신 실패' : '갱신'} <b>{data ? hms(data.updatedAt) : '-'}</b>
-          </span>
-          <button type="button" className={`mes-btn mes-btn-secondary lst-icon-btn${loading ? ' is-spinning' : ''}`} onClick={load} title="새로고침" aria-label="새로고침">
-            <IconRefresh size={15} />
+        <div className={`ls-link${error ? ' is-stale' : ''}`} title={`${POLL_MS / 1000}초마다 갱신`}>
+          <span>{error ? '갱신 실패' : '갱신'}</span>
+          <strong>{data ? hms(data.updatedAt) : '-'}</strong>
+          <button type="button" className={`ls-icon-btn${loading ? ' is-spinning' : ''}`} onClick={load} title="새로고침" aria-label="새로고침">
+            <IconRefresh size={14} />
           </button>
-          {viewSwitch}
         </div>
-      </div>
+      </header>
 
       {!data ? (
-        <div className="lst-loading">{error ? 'LOT 현황을 불러오지 못했습니다.' : 'LOT 현황을 불러오는 중…'}</div>
+        <div className="ls-loading">{error ? 'LOT 현황을 불러오지 못했습니다.' : 'LOT 현황을 불러오는 중…'}</div>
       ) : (
-        <div className="lst-grid-wrap">
-          <div className="lst-grid">
-            {furnaces.map((f) => <FurnaceCard key={f.code} f={f} now={data.updatedAt} />)}
-          </div>
+        <div className="ls-board">
+          {/* 왼쪽: 진행 중 LOT — 호기별로 묶고, LOT 한 건 = 한 줄(위 큰 글씨 · 아래 작은 글씨 두 단) */}
+          <section className="ls-sheet ls-live" aria-label="진행 중 LOT">
+            <div className="ls-live-head" aria-hidden="true">
+              <span className="ls-name">설비</span>
+              <div className="ls-cols">
+                <span>LOT 번호</span><span>제품</span><span>현재 위치</span><span className="is-r">진행</span>
+                <span>배출 예상</span><span className="ls-col-cond">조건</span><span className="is-r">수량 · 중량</span>
+              </div>
+            </div>
+            <div className="ls-live-body">
+              {furnaces.map((f) => <FurnaceGroup key={f.code} f={f} now={data.updatedAt} />)}
+            </div>
+          </section>
+
+          {/* 오른쪽: 최근 완료 LOT — 모든 호기를 완료 시각 순으로 */}
+          <section className="ls-sheet ls-done" aria-label="최근 완료 LOT">
+            <header className="ls-done-head">
+              <h3>최근 완료</h3>
+              <span>호기별 최근 {doneList.length ? Math.max(...furnaces.map((f) => f.previous?.length ?? 0)) : 0}건</span>
+            </header>
+            <div className="ls-done-cols" aria-hidden="true">
+              <span>완료</span><span>LOT · 설비 · 품명</span><span className="is-r">결과</span>
+            </div>
+            <ol className="ls-done-list">
+              {doneList.length === 0 && <li className="ls-empty">완료된 LOT가 없습니다</li>}
+              {doneList.map((l) => (
+                <li
+                  key={l.lotNo}
+                  className="ls-done-row"
+                  title={[
+                    `${l.lotNo} · ${l.partNo} ${l.productName} · ${l.company}`,
+                    `${hm(l.startAt)} → ${hm(l.endAt)} (${fmtDur(l.endAt - l.startAt)}) · ${l.weightKg.toLocaleString()} kg`,
+                    l.note ? `품질 확인: ${l.note}` : '',
+                  ].filter(Boolean).join('\n')}
+                >
+                  <span className="ls-done-time">{hm(l.endAt)}</span>
+                  <span className="ls-two">
+                    <b>{l.lotNo}</b>
+                    <small><span className="ls-done-code">{l.code}</span> · {l.productName}</small>
+                  </span>
+                  <span className={`ls-res${l.result === 'check' ? ' is-check' : ''}`}>{l.result === 'check' ? '품질 확인' : '정상'}</span>
+                </li>
+              ))}
+            </ol>
+          </section>
         </div>
       )}
     </>
   );
 }
 
-function StatusPill({ status, idleReason }) {
+function FurnaceGroup({ f, now }) {
+  const idle = f.status === 'idle';
+  const stateText = idle ? (f.idleReason ?? STATUS_LABEL.idle) : STATUS_LABEL[f.status];
   return (
-    <span className={`lst-status is-${status}`}>
-      {status === 'alarm' && <IconAlertTriangleFilled size={11} />}
-      {status === 'idle' && <IconTool size={11} />}
-      {status === 'idle' ? (idleReason ?? STATUS_LABEL.idle) : STATUS_LABEL[status]}
-    </span>
-  );
-}
-
-function ResultBadge({ lot }) {
-  if (lot.result === 'check') {
-    return <span className="lst-badge is-check" title={lot.note ?? '품질 확인'}><IconAlertTriangleFilled size={11} /><span>품질 확인</span></span>;
-  }
-  if (lot.result === 'run') return <span className="lst-badge is-run"><i /><span>진행 중</span></span>;
-  return <span className="lst-badge is-ok" title="정상"><IconCircleCheckFilled size={11} /><span>정상</span></span>;
-}
-
-function FurnaceCard({ f, now }) {
-  return (
-    <section className={`lst-card is-${f.status}`} aria-label={`${f.code} ${f.name}`}>
-      <header className="lst-card-head">
+    <section className={`ls-group is-${f.status}${f.running?.length ? '' : ' is-empty'}`} aria-label={`${f.code} ${stateText}`}>
+      <div className="ls-name" title={f.name}>
         <strong>{f.code}</strong>
-        <span className="lst-card-name">{f.name}</span>
-        <StatusPill status={f.status} idleReason={f.idleReason} />
-        <span className="lst-card-today" title="오늘 완료한 LOT 수">금일 완료 <b>{f.today?.doneCount ?? 0}</b></span>
-      </header>
-
-      <div className="lst-current">
-        {f.running?.length ? <RunningLots lots={f.running} now={now} alarm={f.alarm} /> : (
-          <>
-            <div className="lst-sec-label">진행 중 LOT</div>
-            <div className="lst-empty">
-              {f.status === 'idle' ? <IconTool size={18} /> : null}
-              <strong>진행 중인 LOT 없음</strong>
-              <span>{f.status === 'idle' ? `${f.idleReason ?? '정지'} — 설비 정지 중` : '다음 LOT 장입 대기'}</span>
-            </div>
-          </>
-        )}
+        <span className={`ls-state is-${f.status}`}>{stateText}</span>
+        <span className="ls-today">금일 완료 {f.today?.doneCount ?? 0}</span>
       </div>
-
-      <div className="lst-prev">
-        <div className="lst-sec-label">직전 LOT <span>완료 · 최근순</span></div>
-        {f.previous?.length ? (
-          <ul className="lst-prev-list">
-            {f.previous.map((l) => <PrevLot key={l.lotNo} lot={l} />)}
-          </ul>
-        ) : <div className="lst-prev-empty">이력 없음</div>}
+      <div className="ls-lines">
+        {f.alarm && <div className="ls-alarm" title={f.alarm.message}>알람 — {f.alarm.message}</div>}
+        {f.running?.length
+          ? f.running.map((l) => <RunLine key={l.lotNo} lot={l} now={now} alarm={f.alarm} />)
+          : <div className="ls-empty">{idle ? `설비 정지 · ${f.idleReason ?? '정지'}` : '진행 중인 LOT 없음 · 다음 LOT 장입 대기'}</div>}
       </div>
     </section>
   );
 }
 
-// 로 안의 LOT 구분 색 — 배출에 가까운 LOT부터 차례로(구간 색·알람 색과 겹치지 않는 계열)
-const LOT_COLORS = ['#2f5bb5', '#0e8a7e', '#7a4fc4'];
-
-/** 차지한 구간 이름 — '퀜칭로 2~5존', '오일조 ~ 템퍼링 2존', '장입' */
+/** 차지한 구간 이름 — '소입로 2~5존', '유조 · 유절 ~ 소려 2존', '장입' */
 function zoneRange(from, to) {
   const a = STAGES[from];
   const b = STAGES[to];
   if (!a || !b) return '-';
   if (from === to) return a.name;
-  if (a.kind === b.kind && a.zone && b.zone) return `${a.kind === 'q' ? '퀜칭로' : '템퍼링로'} ${a.zone}~${b.zone}존`;
-  const short = (s) => (s.kind === 'q' ? `퀜칭 ${s.zone}존` : s.kind === 't' ? `템퍼링 ${s.zone}존` : s.name);
+  if (a.kind === b.kind && a.zone && b.zone) return `${a.kind === 'q' ? '소입로' : '소려로'} ${a.zone}~${b.zone}존`;
+  const short = (s) => (s.kind === 'q' ? `소입 ${s.zone}존` : s.kind === 't' ? `소려 ${s.zone}존` : s.name);
   return `${short(a)} ~ ${short(b)}`;
 }
 
-/**
- * 진행 중 LOT — 동시에 여러 LOT가 로 안에 있을 수 있다.
- * 위: 로 전체 막대에 LOT별 색으로 차지한 구간을 칠하고, 아래: LOT마다 한 줄(같은 색 표시)로 상세.
- */
-function RunningLots({ lots, now, alarm }) {
-  const alarmIdx = alarm ? STAGES.findIndex((s) => s.key === alarm.zone) : -1;
-  const owner = new Array(STAGES.length).fill(-1);
-  lots.forEach((l, li) => {
-    for (let z = l.zoneFrom; z <= l.zoneTo; z += 1) owner[z] = li;
-  });
-
-  return (
-    <div className={`lst-lot${lots.length >= 3 ? ' is-n3' : ''}`}>
-      {/* 배지 + 막대 — 넓은 카드는 위아래, 낮은 카드는 한 줄로 */}
-      <div className={`lst-run-top${alarm ? ' has-alarm' : ''}`}>
-      <div className="lst-run-head">
-        <span className="lst-badge is-run"><i />진행 중 LOT</span>
-        {lots.length > 1 && <span className="lst-run-multi">{lots.length}건<span className="lst-run-multi-long"> 동시 진행</span></span>}
-        {/* 설비 알람은 LOT마다 반복하지 않고 여기 한 번 */}
-        {alarm && (
-          <span className="lst-badge is-check lst-alarm-badge" title={alarm.message}>
-            <IconAlertTriangleFilled size={11} />알람 발생 진행 중
-          </span>
-        )}
-      </div>
-
-      <div className="lst-occ">
-        <div className="lst-route" role="img" aria-label={lots.map((l) => `${l.lotNo} ${zoneRange(l.zoneFrom, l.zoneTo)}`).join(', ')}>
-          {STAGES.map((s, i) => {
-            const li = owner[i];
-            return (
-              <i
-                key={s.key}
-                className={`is-${s.kind}${li >= 0 ? ' is-lot' : ''}${i === alarmIdx ? ' is-alarm' : ''}`}
-                style={li >= 0 ? { '--lot': LOT_COLORS[li % LOT_COLORS.length] } : undefined}
-                title={li >= 0 ? `${s.name} · ${lots[li].lotNo}` : s.name}
-              >
-                {s.zone ?? ''}
-              </i>
-            );
-          })}
-        </div>
-        <div className="lst-route-labels" aria-hidden="true">
-          {STAGE_GROUPS.map((g) => (
-            <span key={g.label} className={`is-${g.kind}`} style={{ gridColumn: `${g.from} / ${g.to}` }}>{g.label}</span>
-          ))}
-        </div>
-      </div>
-      </div>
-
-      <ul className={`lst-run-list is-n${Math.min(lots.length, 3)}`}>
-        {lots.map((l, li) => <RunRow key={l.lotNo} lot={l} now={now} color={LOT_COLORS[li % LOT_COLORS.length]} alarm={alarm} />)}
-      </ul>
-    </div>
-  );
-}
-
-/**
- * 진행 중 LOT 한 건. 넓은 카드: [LOT번호 · 품명 · 품번 … %] / [구간 · 장입 · 남은 시간] / (높은 카드) [수량·설정값]
- * 좁은 카드: [LOT번호 … %] / [품명 · 품번] / [구간 · 장입 · 남은 시간] — CSS grid 영역만 바꿔 줄을 나눈다.
- */
-function RunRow({ lot, now, color, alarm }) {
+/** 진행 중 LOT 한 줄 — 칸마다 위(주요 값) · 아래(보조 값) 두 단 */
+function RunLine({ lot, now, alarm }) {
   const remain = lot.expectedEndAt - now;
   const pct = Math.round(lot.progress * 100);
+  const alarmIdx = alarm ? STAGES.findIndex((s) => s.key === alarm.zone) : -1;
+  const cp = lot.sp?.cp != null ? `CP ${Number(lot.sp.cp).toFixed(2)}%` : '';
   return (
-    <li className="lst-run-row" style={{ '--lot': color }} title={`${lot.lotNo} · ${lot.productName} · ${lot.partNo} · ${lot.company} · ${lot.patternCode}`}>
-      <span className="lst-run-dot" aria-hidden="true" />
-      <span className="lst-lotno">{lot.lotNo}</span>
-      {/* 설비 알람은 머리줄에 한 번 표시 — LOT 줄에는 품질 확인 사유가 따로 있을 때만 */}
-      {!alarm && lot.note && (
-        <span className="lst-badge is-check lst-note-badge" title={lot.note}>
-          <IconAlertTriangleFilled size={11} /><span>품질 확인</span>
-        </span>
-      )}
-      <span className="lst-run-prod">
-        <strong className="lst-lot-prod">{lot.productName}</strong>
-        <span className="lst-lot-sub">{lot.partNo} · {lot.company} · {lot.patternCode}</span>
+    <div className={`ls-line ls-cols${lot.note ? ' is-check' : ''}`} title={lot.note ? `품질 확인: ${lot.note}` : undefined}>
+      <span className="ls-two">
+        <b className="ls-lot">{lot.lotNo}</b>
+        <small>장입 {hm(lot.startAt)}</small>
       </span>
-      <span className="lst-run-pct">{pct}<small>%</small></span>
-      <div className="lst-run-info">
-        <span className="lst-run-zone">{zoneRange(lot.zoneFrom, lot.zoneTo)}</span>
-        <span className="lst-run-in"><em>장입</em><b>{hm(lot.startAt)}</b></span>
-        <span className="lst-run-remain">
-          {remain >= 60000 ? <>남은 <b>{fmtDur(remain)}</b><em className="lst-run-eta"> ({hm(lot.expectedEndAt)} 완료)</em></> : '곧 배출'}
-        </span>
-      </div>
-      <div className="lst-run-meta">
-        트레이 <b>{lot.trayCount}</b><span aria-hidden="true">·</span>
-        <b>{lot.qty.toLocaleString()}</b> ea<span aria-hidden="true">·</span>
-        <b>{lot.weightKg.toLocaleString()}</b> kg<span aria-hidden="true">·</span>
-        퀜칭 {range(lot.sp?.q)}℃ · 템퍼링 {range(lot.sp?.t)}℃{lot.sp?.cp != null && <> · CP {Number(lot.sp.cp).toFixed(2)}%</>}
-      </div>
-    </li>
-  );
-}
-
-/** 직전(완료) LOT 한 줄 — LOT번호 | 품명 | 장입→배출 | 결과 */
-function PrevLot({ lot }) {
-  const title = [
-    `${lot.lotNo} · ${lot.partNo} ${lot.productName} · ${lot.company}`,
-    `${hm(lot.startAt)} → ${hm(lot.endAt)} (${fmtDur(lot.endAt - lot.startAt)}) · ${lot.weightKg.toLocaleString()} kg`,
-    lot.note ? `품질 확인: ${lot.note}` : '',
-  ].filter(Boolean).join('\n');
-  return (
-    <li className="lst-prev-row" title={title}>
-      <span className="lst-prev-lot">{lot.lotNo}</span>
-      <span className="lst-prev-prod">{lot.productName}</span>
-      <span className="lst-prev-when">
-        <span className="lst-prev-start">{hm(lot.startAt)}<IconArrowRight size={10} /></span>
-        <span className="lst-prev-end-label">완료 </span>{hm(lot.endAt)}
+      <span className="ls-two">
+        <b>{lot.productName}{lot.note && <i className="ls-flag">품질 확인</i>}</b>
+        <small>{lot.partNo} · {lot.company} · {lot.patternCode}</small>
       </span>
-      <ResultBadge lot={lot} />
-    </li>
+      <span className="ls-two">
+        <b>{zoneRange(lot.zoneFrom, lot.zoneTo)}</b>
+        <span className="ls-mini" style={{ '--n': STAGES.length }} aria-hidden="true">
+          {STAGES.map((s, i) => (
+            <i key={s.key} className={`${i >= lot.zoneFrom && i <= lot.zoneTo ? 'is-here' : ''}${i === alarmIdx ? ' is-alarm' : ''}`} />
+          ))}
+        </span>
+      </span>
+      <span className="ls-pct">{pct}<small>%</small></span>
+      <span className="ls-two">
+        <b>{remain >= 60000 ? hm(lot.expectedEndAt) : '곧 배출'}</b>
+        <small>{remain >= 60000 ? `남은 ${fmtDur(remain)}` : '배출 대기'}</small>
+      </span>
+      <span className="ls-two ls-col-cond">
+        <b>소입 {range(lot.sp?.q)}℃</b>
+        <small>소려 {range(lot.sp?.t)}℃{cp ? ` · ${cp}` : ''}</small>
+      </span>
+      <span className="ls-two is-r">
+        <b>{lot.qty.toLocaleString()}<em>ea</em></b>
+        <small>{lot.weightKg.toLocaleString()} kg · 트레이 {lot.trayCount}</small>
+      </span>
+    </div>
   );
 }
 
@@ -366,7 +281,7 @@ const QUICK_RANGES = [
   { key: '30d', label: '30일', from: () => daysAgo(29), to: () => daysAgo(0) },
 ];
 
-function HistoryView({ source, viewSwitch }) {
+function HistoryView({ source, tabs }) {
   const [from, setFrom] = useState(() => daysAgo(6));
   const [to, setTo] = useState(() => daysAgo(0));
   const [code, setCode] = useState('');
@@ -428,8 +343,8 @@ function HistoryView({ source, viewSwitch }) {
     {
       title: '결과', field: 'result', width: 96, hozAlign: 'center',
       formatter: (c) => (c.getValue() === 'check'
-        ? '<span class="lst-badge is-check">품질 확인</span>'
-        : '<span class="lst-badge is-ok">정상</span>'),
+        ? '<span class="ls-res is-check">품질 확인</span>'
+        : '<span class="ls-res">정상</span>'),
     },
     { title: '비고', field: 'note', minWidth: 150, formatter: (c) => (c.getValue() ? `<span class="lst-t-note" title="${esc(c.getValue())}">${esc(c.getValue())}</span>` : '<span class="lst-t-empty">-</span>') },
   ], []);
@@ -457,24 +372,23 @@ function HistoryView({ source, viewSwitch }) {
 
   return (
     <>
-      <div className="lst-header is-history">
-        <PageTitle />
-        <dl className="lst-kpis">
-          <div className="lst-kpi"><dt>조회 LOT</dt><dd>{totals.count.toLocaleString()}<small>건</small></dd></div>
-          <div className="lst-kpi"><dt>처리량</dt><dd>{fmtTon(totals.weight)}<small>t</small></dd></div>
-          <div className="lst-kpi"><dt>수량</dt><dd>{totals.qty.toLocaleString()}<small>ea</small></dd></div>
-          <div className={`lst-kpi${totals.check ? ' is-check' : ''}`}><dt>품질 확인</dt><dd>{totals.check}<small>건</small></dd></div>
+      <header className="ls-top">
+        <Title tabs={tabs} />
+        <dl className="ls-kpi">
+          <div><dt>조회 LOT</dt><dd>{totals.count.toLocaleString()}<small>건</small></dd></div>
+          <div><dt>처리량</dt><dd>{fmtTon(totals.weight)}<small>t</small></dd></div>
+          <div><dt>수량</dt><dd>{totals.qty.toLocaleString()}<small>ea</small></dd></div>
+          <div className={totals.check ? 'is-red' : ''}><dt>품질 확인</dt><dd>{totals.check}<small>건</small></dd></div>
         </dl>
-        <div className="lst-head-right">{viewSwitch}</div>
-      </div>
+      </header>
 
-      <div className="mes-card lst-filter">
-        <div className="lst-quick" role="group" aria-label="기간 빠른 선택">
+      <div className="ls-filter">
+        <div className="ls-quick" role="group" aria-label="기간 빠른 선택">
           {QUICK_RANGES.map((q) => (
-            <button key={q.key} type="button" className={activeQuick === q.key ? 'is-on' : ''} onClick={() => applyQuick(q)}>{q.label}</button>
+            <button key={q.key} type="button" className={activeQuick === q.key ? 'is-on' : ''} aria-pressed={activeQuick === q.key} onClick={() => applyQuick(q)}>{q.label}</button>
           ))}
         </div>
-        <div className="lst-dates">
+        <div className="ls-dates">
           <input type="date" className="mes-field-inline" value={from} max={to} onChange={(e) => setFrom(e.target.value)} aria-label="시작일" />
           <span aria-hidden="true">~</span>
           <input type="date" className="mes-field-inline" value={to} min={from} max={daysAgo(0)} onChange={(e) => setTo(e.target.value)} aria-label="종료일" />
@@ -489,7 +403,7 @@ function HistoryView({ source, viewSwitch }) {
           <option value="check">품질 확인</option>
         </select>
         <input
-          className="mes-field-inline lst-keyword"
+          className="mes-field-inline ls-keyword"
           value={keyword}
           onChange={(e) => setKeyword(e.target.value)}
           onKeyDown={(e) => { if (e.key === 'Enter') search(); }}
@@ -497,8 +411,8 @@ function HistoryView({ source, viewSwitch }) {
           aria-label="검색어"
         />
         <button type="button" className="mes-btn mes-btn-primary" onClick={search} disabled={loading}>조회</button>
-        <div className="lst-filter-spacer" />
-        <span className="lst-filter-info">
+        <div className="ls-filter-spacer" />
+        <span className="ls-filter-info">
           {error ? <span className="is-error">조회 실패</span> : searchedAt ? <>조회 {hms(searchedAt)}</> : null}
         </span>
         <button type="button" className="mes-btn mes-btn-secondary" onClick={exportExcel} disabled={!rows.length}>
@@ -506,10 +420,8 @@ function HistoryView({ source, viewSwitch }) {
         </button>
       </div>
 
-      <div className="mes-card mes-card-fill lst-table-card">
-        <div className="lst-table-wrap">
-          <DataTable data={rows} columns={columns} options={tableOptions} height="100%" />
-        </div>
+      <div className="ls-table-card">
+        <DataTable data={rows} columns={columns} options={tableOptions} height="100%" />
       </div>
     </>
   );

@@ -1,9 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  IconChartBar, IconPlayerPlayFilled, IconPlayerPauseFilled, IconAlertTriangleFilled,
-  IconArrowsExchange, IconFlame, IconRotateClockwise, IconRefresh, IconMaximize, IconMinimize,
-} from '@tabler/icons-react';
 import { FURNACES, STATUS_LABEL, fetchMockPatterns } from '../../mocks/furnaceMock';
+import { zonesOf } from '../../constants/furnaceZones';
 import { useSidebar } from '../../context/SidebarContext';
 import './ProdStatusPage.css';
 
@@ -14,16 +11,20 @@ import './ProdStatusPage.css';
  * 화면 안에서 흉내 낸다. 현장 PLC 태그를 확인한 뒤 simulate()/initFurnaces()를 실데이터 조회로 바꾸면 된다.
  */
 
-// 벨트 위치: 장입 → 퀜칭로 1~5존 → 오일조 → 세정 → 템퍼링로 1~5존 → 배출
-const STAGES = [
-  { key: 'load', label: '장입', kind: 'load' },
-  ...[1, 2, 3, 4, 5].map((z) => ({ key: `q${z}`, label: `${z}`, kind: 'q', zone: z })),
-  { key: 'oil', label: '오일조', kind: 'oil' },
-  { key: 'wash', label: '세정', kind: 'wash' },
-  ...[1, 2, 3, 4, 5].map((z) => ({ key: `t${z}`, label: `${z}`, kind: 't', zone: z })),
-  { key: 'out', label: '배출', kind: 'out' },
-];
-const N = STAGES.length;
+// 벨트 위치: 장입 → 소입로 1~n존 → 유조 · 유절 → 중간세척 → 소려로 1~m존 → 방청 · 배출. 존 수는 호기마다 다르다(constants/furnaceZones)
+const range = (n) => Array.from({ length: n }, (_, i) => i + 1);
+function stagesOf(code) {
+  const { quench, temper } = zonesOf(code);
+  return [
+    { key: 'load', label: '장입', kind: 'load' },
+    ...range(quench).map((z) => ({ key: `q${z}`, label: `${z}`, kind: 'q', zone: z })),
+    { key: 'oil', label: '유조 · 유절', kind: 'oil' },
+    { key: 'wash', label: '중간세척', kind: 'wash' },
+    ...range(temper).map((z) => ({ key: `t${z}`, label: `${z}`, kind: 't', zone: z })),
+    { key: 'out', label: '방청 · 배출', kind: 'out' },
+  ];
+}
+const KIND_NAME = { q: '소입로', t: '소려로' };
 const TICK_MS = 2500;            // 온도 갱신 주기
 // 벨트는 로마다 따로, 틱마다 이 확률로 한 칸 전진 → 평균 약 12.5초에 한 칸, 장입~배출 약 3분
 const BELT_STEP_CHANCE = 0.2;
@@ -54,16 +55,18 @@ const SLIDES = [
 ];
 const SLIDE_MS = 8000;
 
-// 비가동 사유 — 범주형 1~3번 색 (흰 바탕 색약 검증 통과, 청록은 대비가 낮아 항상 글자 라벨과 함께)
+// 비가동 사유 — 색 없이 글자로만
 const DOWN_CAUSES = [
-  { key: 'plan', label: '계획', color: '#2a78d6' },
-  { key: 'fail', label: '이상', color: '#eb6834' },
-  { key: 'wait', label: '대기', color: '#1baf7a' },
+  { key: 'plan', label: '계획' },
+  { key: 'fail', label: '이상' },
+  { key: 'wait', label: '대기' },
 ];
+// 도넛 · 진행 막대는 한 가지 먹색(색은 알람에만 쓴다)
+const INK = '#4d5966';
 const POWER_TARGET_KWH = 4800; // 설비당 일 전력 목표(목업)
 const DONE_LOT_SHOW = 5; // LOT 장의 최근 완료 이력 — 최근 몇 개만
 
-const ALARM_POOL = ['오일조 온도 하한', '벨트 속도 편차', 'CP 하한', '배기팬 과부하', '세정조 수위 하한', '템퍼링로 2존 온도 편차'];
+const ALARM_POOL = ['유조 온도 하한', '벨트 속도 편차', 'CP 하한', '배기팬 과부하', '세정조 수위 하한', '소려로 2존 온도 편차'];
 
 const pad = (n, l = 2) => String(n).padStart(l, '0');
 const rand = (a, b) => a + Math.random() * (b - a);
@@ -119,6 +122,8 @@ function initFurnaces(patterns) {
   return FURNACES.map((def, i) => {
     const pattern = patterns[i % patterns.length];
     const idle = def.status === 'idle';
+    const stages = stagesOf(def.code);
+    const N = stages.length;
     const stopH = idle ? Math.min(6, elapsedH) : 0; // 정지 로는 6시간 전부터 점검
     // 완료 이력 — 정지 로는 점검 들어가기 전까지, 가동 로는 몇 분 간격으로 최근에 배출된 것들
     const doneLots = [];
@@ -147,6 +152,7 @@ function initFurnaces(patterns) {
     const f = {
       ...def,
       no: i + 1,
+      stages,
       pattern,
       lots: [],
       processed: Math.round(rand(18, 42)),
@@ -181,21 +187,11 @@ function initFurnaces(patterns) {
       }
     }
     f.feed = feed;
-    STAGES.forEach((s) => { f.pv[s.key] = zonePv(f, s); });
+    stages.forEach((s) => { f.pv[s.key] = zonePv(f, s); });
     return f;
   });
 }
 
-function heatStyle(stage, pv, idle) {
-  if (pv == null) return undefined;
-  if (idle) return { '--heat': 'hsl(210, 10%, 90%)', '--heat-ink': 'var(--mes-text-sub)' };
-  if (stage.kind === 'q') {
-    const k = Math.min(1, Math.max(0, (pv - 820) / 120));
-    return { '--heat': `hsl(${36 - k * 26}, ${72 + k * 8}%, ${70 - k * 14}%)`, '--heat-ink': '#3d1608' };
-  }
-  const k = Math.min(1, Math.max(0, (pv - 150) / 60));
-  return { '--heat': `hsl(${44 - k * 10}, ${70 + k * 10}%, ${86 - k * 12}%)`, '--heat-ink': '#4a2a06' };
-}
 
 export default function ProdStatusPage() {
   const [patterns, setPatterns] = useState(null);
@@ -263,7 +259,7 @@ export default function ProdStatusPage() {
     if (!patterns) return;
     setFurnaces(initFurnaces(patterns));
     setEvents([
-      { id: 'e0', time: timeText(), code: 'MBF4', type: 'alarm', text: '퀜칭로 3존 온도 상한 초과' },
+      { id: 'e0', time: timeText(), code: 'MBF4', type: 'alarm', text: '소입로 3존 온도 상한 초과' },
       { id: 'e1', time: timeText(), code: 'MBF6', type: 'idle', text: '정기 점검으로 정지' },
     ]);
   }, [patterns]);
@@ -300,6 +296,7 @@ export default function ProdStatusPage() {
         let lots = f.lots.filter((l) => !l.leaving);
         let processed = f.processed;
         let { doneLots, feed } = f;
+        const N = f.stages.length;
         if (Math.random() < BELT_STEP_CHANCE) {
           lots = lots.map((l) => {
             if (l.pos >= N - 1) {
@@ -320,7 +317,7 @@ export default function ProdStatusPage() {
         }
         const powerKwh = f.powerKwh + (rand(185, 210) * TICK_MS) / 3600000;
         const nf = { ...f, pattern, changedAt, lots, processed, doneLots, feed, powerKwh, elapsedMin: f.elapsedMin + TICK_MS / 60000, pv: {} };
-        STAGES.forEach((st) => { nf.pv[st.key] = zonePv(nf, st); });
+        f.stages.forEach((st) => { nf.pv[st.key] = zonePv(nf, st); });
         return nf;
       });
 
@@ -358,11 +355,8 @@ export default function ProdStatusPage() {
       {/* 상단 한 줄 — 제목 · 요약 수치 · 최근 이벤트 · 시계. 로 카드에 높이를 최대한 내주려고 한 줄로 압축 */}
       <div className="itg-header-card">
         <div className="itg-title">
-          <div className="mes-page-icon"><IconChartBar size={20} /></div>
-          <div>
-            <h2 className="mes-page-title">종합생산현황</h2>
-            <span className="itg-mock-badge" title="현장 PLC 확인 후 실데이터로 교체 예정">화면 예시 · MOCK</span>
-          </div>
+          <h2 className="mes-page-title">종합생산현황</h2>
+          <span className="itg-note" title="현장 PLC 확인 후 실데이터로 교체 예정">예시 데이터</span>
         </div>
 
         <dl className="itg-kpis">
@@ -393,10 +387,9 @@ export default function ProdStatusPage() {
             className={`itg-auto${autoSlide ? ' is-on' : ''}`}
             onClick={() => setAutoSlide((v) => !v)}
             aria-pressed={autoSlide}
-            aria-label="카드 아래 정보 자동 넘김"
             title={autoSlide ? '카드 아래 정보를 8초마다 자동으로 넘기는 중 (누르면 멈춤)' : '카드 아래 정보 자동 넘김 켜기'}
           >
-            <IconRotateClockwise size={15} />
+            자동 넘김
           </button>
           <span className={`itg-live-dot${paused ? ' is-paused' : ''}`} aria-hidden="true" />
           <span className="itg-clock" title={clock}>{clock.slice(11)}</span>
@@ -405,30 +398,27 @@ export default function ProdStatusPage() {
             className="mes-btn mes-btn-secondary itg-pause"
             onClick={() => setPaused((v) => !v)}
             aria-pressed={paused}
-            aria-label={paused ? '움직임 다시 시작' : '움직임 잠시 멈춤'}
             title={paused ? '움직임 다시 시작' : '움직임 잠시 멈춤'}
           >
-            {paused ? <IconPlayerPlayFilled size={14} /> : <IconPlayerPauseFilled size={14} />}
+            {paused ? '재생' : '멈춤'}
           </button>
           <button
             type="button"
             className={`mes-btn mes-btn-secondary itg-pause itg-refresh${refreshing ? ' is-spinning' : ''}`}
             onClick={loadPatterns}
             disabled={refreshing}
-            aria-label="새로고침"
-            title="새로고침 — 패턴·제품 정보를 다시 불러옵니다"
+            title="패턴·제품 정보를 다시 불러옵니다"
           >
-            <IconRefresh size={14} />
+            {refreshing ? '불러오는 중' : '새로고침'}
           </button>
           <button
             type="button"
             className={`mes-btn mes-btn-secondary itg-pause itg-fullscreen${sidebarHidden ? ' is-on' : ''}`}
             onClick={sidebarHidden ? exitFullscreen : enterFullscreen}
             aria-pressed={sidebarHidden}
-            aria-label={sidebarHidden ? '전체화면 끝내기' : '전체화면'}
-            title={sidebarHidden ? '전체화면 끝내기 (Esc)' : '전체화면 — 왼쪽 메뉴를 감추고 크게 보기'}
+            title={sidebarHidden ? '전체화면 끝내기 (Esc)' : '왼쪽 메뉴를 감추고 크게 보기'}
           >
-            {sidebarHidden ? <IconMinimize size={15} /> : <IconMaximize size={15} />}
+            {sidebarHidden ? '화면 복귀' : '전체화면'}
           </button>
         </div>
       </div>
@@ -456,6 +446,7 @@ function FurnaceCard({ f, slide, autoSlide, onPickSlide, onHold }) {
   const idle = f.status === 'idle';
   const justChanged = Date.now() - f.changedAt < 6000;
   const p = f.pattern;
+  const zc = zonesOf(f.code);
 
   return (
     <section className={`itg-card is-${f.status}`} aria-label={`${f.code} ${STATUS_LABEL[f.status]}`}>
@@ -464,31 +455,30 @@ function FurnaceCard({ f, slide, autoSlide, onPickSlide, onHold }) {
           <strong>{f.code}</strong>
           <span>{f.name}</span>
           <span className={`itg-status is-${f.status}`}>
-            {f.status === 'alarm' && <IconAlertTriangleFilled size={12} />}
             {idle ? (f.idleReason ?? STATUS_LABEL.idle) : STATUS_LABEL[f.status]}
           </span>
         </div>
         <div className={`itg-pattern${justChanged ? ' is-changed' : ''}`} title="현재 패턴">
-          {justChanged && <IconArrowsExchange size={13} />}
           <span className="itg-pattern-code">{p.patternCode}</span>
           {p.patternName && <span className="itg-pattern-name">{p.patternName}</span>}
+          {justChanged && <span className="itg-pattern-new">변경</span>}
         </div>
       </header>
 
-      <div className="itg-line">
-        {/* 구역 이름 줄 */}
+      <div className="itg-line" style={{ '--cols': f.stages.length }}>
+        {/* 구역 이름 줄 — 칸 수는 호기마다(소입·소려 존 수가 다름) */}
         <div className="itg-groups" aria-hidden="true">
           <span style={{ gridColumn: '1 / 2' }}>장입</span>
-          <span className="is-q" style={{ gridColumn: '2 / 7' }}><IconFlame size={11} /> 퀜칭로</span>
-          <span style={{ gridColumn: '7 / 8' }}>오일</span>
-          <span style={{ gridColumn: '8 / 9' }}>세정</span>
-          <span className="is-t" style={{ gridColumn: '9 / 14' }}>템퍼링로</span>
-          <span style={{ gridColumn: '14 / 15' }}>배출</span>
+          <span className="is-q" style={{ gridColumn: `2 / ${2 + zc.quench}` }}>소입로</span>
+          <span style={{ gridColumn: `${2 + zc.quench} / ${3 + zc.quench}` }}>오일</span>
+          <span style={{ gridColumn: `${3 + zc.quench} / ${4 + zc.quench}` }}>세정</span>
+          <span className="is-t" style={{ gridColumn: `${4 + zc.quench} / ${4 + zc.quench + zc.temper}` }}>소려로</span>
+          <span style={{ gridColumn: `${4 + zc.quench + zc.temper} / ${5 + zc.quench + zc.temper}` }}>배출</span>
         </div>
 
         {/* 존 온도 */}
         <div className="itg-zones">
-          {STAGES.map((st) => {
+          {f.stages.map((st) => {
             const pv = f.pv[st.key];
             const alarm = f.status === 'alarm' && f.alarm?.zone === st.key;
             const sv = st.kind === 'q' ? p.q[st.zone - 1] : st.kind === 't' ? p.t[st.zone - 1] : null;
@@ -496,8 +486,7 @@ function FurnaceCard({ f, slide, autoSlide, onPickSlide, onHold }) {
               <div
                 key={st.key}
                 className={`itg-zone is-${st.kind}${alarm ? ' is-alarm' : ''}`}
-                style={heatStyle(st, pv, idle)}
-                title={pv != null ? `${st.kind === 'q' ? '퀜칭로' : '템퍼링로'} ${st.zone}존 · PV ${pv}℃ / SV ${sv}℃` : undefined}
+                title={pv != null ? `${KIND_NAME[st.kind]} ${st.zone}존 · PV ${pv}℃ / SV ${sv}℃` : undefined}
               >
                 {pv != null ? (
                   <>
@@ -544,7 +533,6 @@ function FurnaceCard({ f, slide, autoSlide, onPickSlide, onHold }) {
               {sl.key === 'alarm' && f.alarms.some((a) => a.active) && <i className="itg-tab-dot" aria-label="진행 중 알람 있음" />}
             </button>
           ))}
-          {autoSlide && <span key={slide} className="itg-slide-timer" aria-hidden="true" />}
         </div>
         <div className="itg-slide-viewport">
           <div className="itg-slide-track" style={{ transform: `translateX(-${slide * 100}%)` }}>
@@ -566,7 +554,7 @@ function LotSlide({ f }) {
     <div className="itg-lot">
       {current ? (
         <div className="itg-lot-now" aria-live="polite">
-          <span className="itg-lot-tag is-current"><i aria-hidden="true" />진행 중</span>
+          <span className="itg-lot-tag is-current">진행 중</span>
           <span className="itg-lot-no">{current.lotNo}</span>
           <span className="itg-lot-company" title={current.company}>{current.company}</span>
           <span className="itg-lot-part">{current.partNo}</span>
@@ -606,7 +594,6 @@ function AlarmSlide({ alarms }) {
       {list.map((a) => (
         <li key={a.id} className={a.active ? 'is-active' : ''}>
           <span className={`itg-alarm-state${a.active ? ' is-active' : ''}`}>
-            {a.active && <IconAlertTriangleFilled size={11} />}
             {a.active ? '진행' : '해제'}
           </span>
           {/* 월/일 시:분 — 해제된 건 시작 ~ 종료, 진행 중은 시작 ~ 진행 중 */}
@@ -669,7 +656,7 @@ function fmtMin(m) {
   return v < 60 ? `${v}분` : `${Math.floor(v / 60)}시간${v % 60 ? ` ${v % 60}분` : ''}`;
 }
 
-/** 오늘 vs 어제 같은 시각 차이 — 좋아진 쪽은 초록, 나빠진 쪽은 빨강(글자 + ▲▼로, 색만으로 구분하지 않음) */
+/** 오늘 vs 어제 같은 시각 차이 — 색 없이 ▲▼와 숫자로만 */
 function Diff({ value, unit, digits = 0, goodWhenUp, neutral }) {
   const v = Number(value.toFixed(digits));
   if (v === 0) return <span className="itg-diff">변동 없음</span>;
@@ -697,7 +684,7 @@ function EnergySlide({ f }) {
 
   const powerDonut = (
     <Donut
-      segments={[{ value: f.powerKwh, color: '#2a78d6', label: '금일 전력량', title: `${Math.round(f.powerKwh).toLocaleString()} kWh` }]}
+      segments={[{ value: f.powerKwh, color: INK, label: '금일 전력량', title: `${Math.round(f.powerKwh).toLocaleString()} kWh` }]}
       total={POWER_TARGET_KWH}
       label={`금일 전력량 ${Math.round(f.powerKwh).toLocaleString()} kWh, 일 목표 대비 ${Math.round(powerPct)}%`}
     >
@@ -706,7 +693,7 @@ function EnergySlide({ f }) {
   );
   const utilDonut = (
     <Donut
-      segments={[{ value: util, color: '#1baf7a', label: '가동', title: `가동률 ${util.toFixed(1)}%` }]}
+      segments={[{ value: util, color: INK, label: '가동', title: `가동률 ${util.toFixed(1)}%` }]}
       total={100}
       label={`가동률 ${util.toFixed(1)}%`}
     >
@@ -785,7 +772,7 @@ function EnergySlide({ f }) {
       <p className="itg-down-causes">
         <span className="itg-down-causes-label">비가동 {fmtMin(downTotal)}</span>
         {downParts.length ? downParts.map((dc) => (
-          <span key={dc.key} className="itg-down-cause"><i style={{ background: dc.color }} />{dc.label} {fmtMin(f.down[dc.key])}</span>
+          <span key={dc.key} className="itg-down-cause">{dc.label} {fmtMin(f.down[dc.key])}</span>
         )) : <span className="itg-down-cause">사유 없음</span>}
       </p>
     </div>
@@ -800,13 +787,14 @@ function devClass(dev) {
   return '';
 }
 
-/** 운전 조건 — 위: 회사·제품·주요 조건 / 아래: 퀜칭로·템퍼링로 존별 SP 표 */
+/** 운전 조건 — 위: 회사·제품·주요 조건 / 아래: 소입로·소려로 존별 SP 표(그 호기의 존 수만큼) */
 function CondSlide({ f }) {
   const p = f.pattern;
   const idle = f.status === 'idle';
+  const zc = zonesOf(f.code);
   const furnaces = [
-    { key: 'q', label: '퀜칭로', sp: p.q, speed: p.qs },
-    { key: 't', label: '템퍼링로', sp: p.t, speed: p.ts ?? p.qs },
+    { key: 'q', label: '소입로', sp: p.q.slice(0, zc.quench), speed: p.qs },
+    { key: 't', label: '소려로', sp: p.t.slice(0, zc.temper), speed: p.ts ?? p.qs },
   ];
   const meta = [
     ['회사', p.company ?? '-', 'is-company'],
@@ -830,7 +818,7 @@ function CondSlide({ f }) {
             <b>{fu.label}</b>
             <small>{idle ? '정지' : `${fu.speed ?? '-'} ${p.unit ?? ''}`}</small>
           </span>
-          <span className="itg-cond-zones">
+          <span className="itg-cond-zones" style={{ '--zc': Math.max(zc.quench, zc.temper) }}>
             {fu.sp.map((sp, z) => {
               const pv = f.pv[`${fu.key}${z + 1}`];
               const dev = pv != null ? pv - sp : 0;

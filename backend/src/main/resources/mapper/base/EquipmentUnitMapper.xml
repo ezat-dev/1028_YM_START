@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="EquipmentUnitMapper">
+
+    <!-- 기준정보 > 설비관리 — 호기 아래 하위 설비 (base_equipment_unit) -->
+
+    <select id="selectByEquip" parameterType="long" resultType="com.mes.domain.base.EquipmentUnit">
+        SELECT * FROM base_equipment_unit
+        WHERE equip_id = #{equipId}
+        ORDER BY sort_order, unit_id
+    </select>
+
+    <select id="selectById" parameterType="long" resultType="com.mes.domain.base.EquipmentUnit">
+        SELECT * FROM base_equipment_unit WHERE unit_id = #{unitId}
+    </select>
+
+    <select id="selectByName" parameterType="map" resultType="com.mes.domain.base.EquipmentUnit">
+        SELECT * FROM base_equipment_unit WHERE equip_id = #{equipId} AND unit_name = #{unitName}
+    </select>
+
+    <select id="selectMaxSort" parameterType="long" resultType="int">
+        SELECT IFNULL(MAX(sort_order), 0) FROM base_equipment_unit WHERE equip_id = #{equipId}
+    </select>
+
+    <insert id="insert" parameterType="com.mes.domain.base.EquipmentUnit" useGeneratedKeys="true" keyProperty="unitId">
+        INSERT INTO base_equipment_unit (
+            equip_id, unit_name, unit_type, zone_no, sort_order, unit_status,
+            maker, model_name, install_date, use_yn, remark, reg_user_name, upd_user_name
+        ) VALUES (
+            #{equipId}, #{unitName}, #{unitType}, #{zoneNo}, #{sortOrder}, #{unitStatus},
+            #{maker}, #{modelName}, #{installDate}, #{useYn}, #{remark}, #{regUserName}, #{regUserName}
+        )
+    </insert>
+
+    <update id="update" parameterType="com.mes.domain.base.EquipmentUnit">
+        UPDATE base_equipment_unit SET
+            unit_name = #{unitName},
+            unit_type = #{unitType},
+            zone_no = #{zoneNo},
+            sort_order = #{sortOrder},
+            unit_status = #{unitStatus},
+            maker = #{maker},
+            model_name = #{modelName},
+            install_date = #{installDate},
+            use_yn = #{useYn},
+            remark = #{remark},
+            upd_user_name = #{updUserName}
+        WHERE unit_id = #{unitId}
+    </update>
+
+    <delete id="delete" parameterType="long">
+        DELETE FROM base_equipment_unit WHERE unit_id = #{unitId}
+    </delete>
+
+</mapper>

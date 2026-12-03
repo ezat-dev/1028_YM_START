@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="AuthGroupMapper">
+
+    <!-- 기준정보 > 사용자권한 — 권한 그룹 (base_auth_group · base_auth_group_menu, 구성원 = base_user.group_id) -->
+
+    <select id="selectList" resultType="com.mes.domain.base.AuthGroup">
+        SELECT g.group_id, g.group_name, g.description, g.use_yn, g.reg_dt, g.upd_dt,
+               (SELECT COUNT(*) FROM base_user u WHERE u.group_id = g.group_id) AS member_count
+        FROM base_auth_group g
+        ORDER BY g.group_id
+    </select>
+
+    <select id="selectById" resultType="com.mes.domain.base.AuthGroup">
+        SELECT g.group_id, g.group_name, g.description, g.use_yn, g.reg_dt, g.upd_dt,
+               (SELECT COUNT(*) FROM base_user u WHERE u.group_id = g.group_id) AS member_count
+        FROM base_auth_group g
+        WHERE g.group_id = #{groupId}
+    </select>
+
+    <select id="selectByName" resultType="com.mes.domain.base.AuthGroup">
+        SELECT group_id, group_name, description, use_yn, reg_dt, upd_dt
+        FROM base_auth_group
+        WHERE group_name = #{groupName}
+    </select>
+
+    <insert id="insert" parameterType="com.mes.domain.base.AuthGroup" useGeneratedKeys="true" keyProperty="groupId">
+        INSERT INTO base_auth_group (group_name, description, use_yn, reg_dt, upd_dt)
+        VALUES (#{groupName}, #{description}, #{useYn}, NOW(), NOW())
+    </insert>
+
+    <update id="update" parameterType="com.mes.domain.base.AuthGroup">
+        UPDATE base_auth_group
+        SET group_name = #{groupName},
+            description = #{description},
+            use_yn = #{useYn},
+            upd_dt = NOW()
+        WHERE group_id = #{groupId}
+    </update>
+
+    <!-- 구성원은 FK(ON DELETE SET NULL)로 '그룹 없음'이 되고, 메뉴 권한은 CASCADE로 함께 지워진다 -->
+    <delete id="delete">
+        DELETE FROM base_auth_group WHERE group_id = #{groupId}
+    </delete>
+
+    <select id="selectMenus" resultType="com.mes.domain.base.Auth">
+        SELECT menu_path, can_create, can_read, can_update, can_delete
+        FROM base_auth_group_menu
+        WHERE group_id = #{groupId}
+    </select>
+
+    <delete id="deleteMenus">
+        DELETE FROM base_auth_group_menu WHERE group_id = #{groupId}
+    </delete>
+
+    <insert id="insertMenus" parameterType="map">
+        INSERT INTO base_auth_group_menu (group_id, menu_path, can_create, can_read, can_update, can_delete, upd_dt)
+        VALUES
+        <foreach collection="items" item="item" separator=",">
+            (#{groupId}, #{item.menuPath}, #{item.canCreate}, #{item.canRead}, #{item.canUpdate}, #{item.canDelete}, NOW())
+        </foreach>
+    </insert>
+
+    <!-- 구성원 넣기 — 다른 그룹에 있던 사용자는 이 그룹으로 옮겨진다(한 사용자 = 한 그룹) -->
+    <update id="assignMembers" parameterType="map">
+        UPDATE base_user
+        SET group_id = #{groupId}, upd_dt = NOW()
+        WHERE user_id IN
+        <foreach collection="userIds" item="id" open="(" separator="," close=")">#{id}</foreach>
+    </update>
+
+    <update id="removeMember" parameterType="map">
+        UPDATE base_user
+        SET group_id = NULL, upd_dt = NOW()
+        WHERE user_id = #{userId} AND group_id = #{groupId}
+    </update>
+
+</mapper>

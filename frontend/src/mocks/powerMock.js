@@ -13,14 +13,34 @@ import { FURNACES, seededRandom } from './furnaceMock';
 const HOUR = 3600000;
 
 // 설비별 부하 특성(목업) — 평균 유효전력(kW)과 역률
+// 설비마다 기본 부하가 꽤 다르게(큰 노 · 작은 노), 날마다 생산량 따라 오르내리게
 const PROFILE = {
-  MBF1: { kw: 214, pf: 0.93 },
-  MBF2: { kw: 198, pf: 0.855 }, // 역률이 낮은 예시
-  MBF3: { kw: 226, pf: 0.92 },
-  MBF4: { kw: 205, pf: 0.9 },
-  MBF5: { kw: 188, pf: 0.94 },
-  MBF6: { kw: 176, pf: 0.91 },
+  MBF1: { kw: 246, pf: 0.93, swing: 0.18 },
+  MBF2: { kw: 168, pf: 0.855, swing: 0.25 }, // 역률이 낮은 예시 · 작업량 들쭉날쭉
+  MBF3: { kw: 272, pf: 0.92, swing: 0.12 }, // 가장 큰 노 · 꾸준함
+  MBF4: { kw: 205, pf: 0.9, swing: 0.2 },
+  MBF5: { kw: 146, pf: 0.94, swing: 0.3 }, // 작은 노 · 작업 있는 날만 많이
+  MBF6: { kw: 192, pf: 0.91, swing: 0.22 },
 };
+const dayStartOf = (ms) => { const d = new Date(ms); d.setHours(0, 0, 0, 0); return d.getTime(); };
+
+/** 그날 그 설비의 생산 수준(0.55~1.25배) — 주말은 낮게, 같은 날이면 언제 물어봐도 같은 값 */
+function dayLevel(code, dayStart) {
+  const p = PROFILE[code];
+  const r = seededRandom(`${code}-day-${dayStart}`);
+  const dow = new Date(dayStart).getDay();
+  const weekend = dow === 0 ? 0.6 : dow === 6 ? 0.82 : 1;
+  const level = 1 + (r() - 0.5) * 2 * p.swing;
+  return Math.max(0.45, level * weekend);
+}
+
+/** 그날 정비 · 대기로 멈춘 시간대 — 약 12% 확률로 3~9시간(그 시간은 보온 전력만) */
+function dayStop(code, dayStart) {
+  const r = seededRandom(`${code}-stop-${dayStart}`);
+  if (r() > 0.12) return null;
+  const from = Math.floor(r() * 16);
+  return { from, to: from + 3 + Math.floor(r() * 7) };
+}
 const IDLE_KW = 58;          // 정지(보온) 중 전력
 const IDLE_HOURS = 6;        // MBF6는 6시간 전부터 정기 점검
 const START_WH = { MBF1: 1284503122, MBF2: 1190744018, MBF3: 1342019877, MBF4: 1218830450, MBF5: 1102397412, MBF6: 1167720903 };
@@ -34,10 +54,13 @@ function hourUsage(def, hourStart, now) {
   const p = PROFILE[def.code];
   const rnd = seededRandom(`${def.code}-${hourStart}`);
   const h = new Date(hourStart).getHours();
-  const idle = def.status === 'idle' && hourStart >= floorHour(now) - (IDLE_HOURS - 1) * HOUR;
-  // 낮 시간 조금 높고 새벽 조금 낮은 완만한 굴곡 + 잡음
-  const shape = 1 + 0.05 * Math.sin(((h - 8) / 24) * Math.PI * 2);
-  const kw = idle ? IDLE_KW * (0.95 + rnd() * 0.1) : p.kw * shape * (0.94 + rnd() * 0.1);
+  const day0 = dayStartOf(hourStart);
+  const stop = dayStop(def.code, day0);
+  const idle = (def.status === 'idle' && hourStart >= floorHour(now) - (IDLE_HOURS - 1) * HOUR)
+    || (stop && h >= stop.from && h < stop.to);
+  // 주간(08~20시) 높고 새벽 낮은 굴곡 + 그날 생산 수준 + 잡음
+  const shape = 1 + 0.12 * Math.sin(((h - 8) / 24) * Math.PI * 2);
+  const kw = idle ? IDLE_KW * (0.9 + rnd() * 0.2) : p.kw * shape * dayLevel(def.code, day0) * (0.9 + rnd() * 0.2);
   const pf = Math.min(0.99, Math.max(0.78, (idle ? p.pf - 0.06 : p.pf) + (rnd() - 0.5) * 0.03));
   const kvar = kw * Math.tan(Math.acos(pf));
   const frac = Math.min(1, Math.max(0, (now - hourStart) / HOUR)); // 진행 중인 시간은 지금까지 비율만

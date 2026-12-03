@@ -76,23 +76,25 @@ if step == "run":
     t = wait_for(lambda: all(k in groups() for k in ("LOGTEST", "MCTEST", "SILENT", "REFUSED")), 40)
     check("새 PLC 4대가 폴링 목록에 들어옴", t is not None, f"{t:.0f}초" if t else "")
     time.sleep(14)   # 응답 없는 PLC가 10초 타임아웃을 한 번 이상 겪게 둔다
+    OK = [p for p in ("default", "LOGTEST", "MCTEST") if p in groups()]   # 실기 LS(default)가 비활성이면 뺀다
+    if "default" not in OK: print("SKIP 실기 LS(default) 비활성 — 시뮬레이터 PLC만 검사")
 
     print("== 2. PLC별 상태")
     g = groups()
-    for pid in ("default", "LOGTEST", "MCTEST", "SILENT", "REFUSED"):
+    for pid in OK + ["SILENT", "REFUSED"]:
         x = g[pid]; print(f"   {pid:8} ok={x['lastOk']} streak={x['failStreak']} cycle={x['lastCycleMs']}ms last={x['lastPollAt']}")
-    check("정상 PLC 3대 lastOk", all(g[p]["lastOk"] for p in ("default", "LOGTEST", "MCTEST")))
+    check(f"정상 PLC {len(OK)}대 lastOk", all(g[p]["lastOk"] for p in OK))
     check("문제 PLC 2대 lastOk=false", not g["SILENT"]["lastOk"] and not g["REFUSED"]["lastOk"],
           f"SILENT {g['SILENT']['failStreak']}회, REFUSED {g['REFUSED']['failStreak']}회")
 
     print("== 3. 문제 PLC가 있어도 정상 PLC가 2초 주기를 지키는지 (20초 관찰)")
-    seen = {p: set() for p in ("default", "LOGTEST", "MCTEST", "SILENT")}
+    seen = {p: set() for p in OK + ["SILENT"]}
     t0 = time.time()
     while time.time() - t0 < 20:
         g = groups()
         for p in seen: seen[p].add(g[p]["lastPollAt"])
         time.sleep(0.25)
-    for p in ("default", "LOGTEST", "MCTEST"):
+    for p in OK:
         n = len(seen[p]); check(f"{p}: 20초 동안 {n}바퀴 (2초 주기면 약 10)", 9 <= n <= 11, f"{n}바퀴")
     print(f"   참고: 응답 없는 PLC는 20초 동안 {len(seen['SILENT'])}바퀴 (자기만 느림)")
 

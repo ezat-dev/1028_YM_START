@@ -32,3 +32,10 @@ export function deletePatterns(patternIds, userName) {
 export function getHistory(patternId) {
   return axiosInstance.get(`/api/base/pattern/${patternId}/history`).then((res) => res.data);
 }
+
+/** 엑셀 업로드 — 등록(patternId 없음) · 수정(patternId 있음)을 한 번에. 하나라도 실패하면 모두 되돌림 */
+export function bulkSavePatterns(rows, userName) {
+  return axiosInstance
+    .post('/api/base/pattern/bulk', rows, { params: { userName: userName || undefined }, timeout: 60000 })
+    .then((res) => res.data);
+}

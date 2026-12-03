@@ -14,6 +14,8 @@ public class Pattern {
     private String patternCode; // 패턴코드 (비워서 등록하면 PT0001 형식으로 채번)
     private String patternName; // 패턴명
     private Long productId; // 제품 FK
+    private String equipCode; // 호기(설비코드, 예: MBF1). 빈 값이면 공통(모든 호기)
+    private String rowRef; // 엑셀 업로드 때 어느 시트 · 몇 행인지(오류 안내용, DB 칸 아님)
     private BigDecimal chargeWeightKg; // 장입량 kg
     private BigDecimal q1Zone; // 퀜칭로 1존 ℃
     private BigDecimal q2Zone; // 퀜칭로 2존 ℃
@@ -192,6 +194,22 @@ public class Pattern {
 
     public void setTemperSpeed(BigDecimal temperSpeed) {
         this.temperSpeed = temperSpeed;
+    }
+
+    public String getRowRef() {
+        return rowRef;
+    }
+
+    public void setRowRef(String rowRef) {
+        this.rowRef = rowRef;
+    }
+
+    public String getEquipCode() {
+        return equipCode;
+    }
+
+    public void setEquipCode(String equipCode) {
+        this.equipCode = equipCode;
     }
 
     public String getSpeedUnit() {
