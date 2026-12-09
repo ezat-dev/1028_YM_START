@@ -19,6 +19,7 @@ import com.mes.domain.monitoring.PlcDevice;
 import com.mes.domain.monitoring.Trend;
 import com.mes.domain.monitoring.TempTag;
 import com.mes.domain.monitoring.TempMemo;
+import com.mes.domain.monitoring.TrendCfg;
 import com.mes.domain.monitoring.LotStatus;
 import com.mes.domain.monitoring.LotTracking;
 
@@ -172,6 +173,11 @@ public class MonitoringDaoImpl implements MonitoringDao {
     }
 
     @Override
+    public int updateAlarmUserState(Map<String, Object> params) {
+        return ezScadaSession.update("AlarmMapper.updateAlarmUserState", params);
+    }
+
+    @Override
     public List<AlarmRank> selectAlarmRankByTag(Map<String, Object> params) {
         return ezScadaSession.selectList("AlarmMapper.selectAlarmRankByTag", params);
     }
@@ -321,6 +327,16 @@ public class MonitoringDaoImpl implements MonitoringDao {
     @Override
     public void deleteMemo(int tcCnt) {
         ezScadaSession.update("TrendSettingsMapper.deleteMemo", tcCnt);
+    }
+
+    @Override
+    public List<TrendCfg> selectTrendCfgList() {
+        return ezScadaSession.selectList("TrendSettingsMapper.selectTrendCfgList");
+    }
+
+    @Override
+    public void upsertTrendCfg(TrendCfg cfg) {
+        ezScadaSession.insert("TrendSettingsMapper.upsertTrendCfg", cfg);
     }
 
     private Map<String, Object> params(int offset, int size, String keyword) {

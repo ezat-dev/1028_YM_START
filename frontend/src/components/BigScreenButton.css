@@ -1,0 +1,20 @@
+/* 대형 모니터링 아이콘 단추 — 글자 없는 정사각에 가깝게 */
+.bigscreen-btn { flex-shrink: 0; }
+.bigscreen-btn.mes-btn { padding-left: 9px; padding-right: 9px; }
+
+/* 아이콘만(통합모니터링 호기 단추 옆) */
+.bigscreen-btn.is-plain {
+  display: inline-grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--mes-text-sub);
+  cursor: pointer;
+  transition: color .12s;
+}
+.bigscreen-btn.is-plain:hover { color: var(--mes-text); }
+.bigscreen-btn:focus-visible { outline: 2px solid var(--mes-accent); outline-offset: 1px; }

@@ -198,18 +198,21 @@
 
 .fp-seq {
   flex-shrink: 0;
-  min-width: 40px;
-  height: 34px;
+  /* 알람 태그 코드(AL-151) — 배경 없이 얇은 테두리 칸, 고정폭 숫자 */
+  width: 62px;
+  height: 30px;
   padding: 0 6px;
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: 8px;
-  background: var(--mes-surface);
-  border: 1px solid var(--mes-line);
+  border-radius: 2px;
+  background: transparent;
+  border: 1px solid #c9d0d8;
+  font-family: Consolas, 'SF Mono', Menlo, monospace;
   font-size: 12px;
-  font-weight: 800;
-  color: var(--mes-text-sub);
+  font-weight: 600;
+  letter-spacing: .02em;
+  color: #343b45;
   font-variant-numeric: tabular-nums;
 }
 
@@ -563,3 +566,150 @@
 .fp-badge,
 .fp-badge.is-sel,
 .fp-badge.is-alarm { padding: 0; border: 0; border-radius: 0; background: none; font-weight: 400; color: #7d8793; }
+
+/* ── 왼쪽 설비 목록(SAVE · LIST 공통) — 셀렉트 대신 클릭으로 고른다(2026-12-04) ── */
+.fp-equip-panel {
+  flex: 0 0 260px; /* 사용자관리 부서 목록(--us-side)과 같은 폭 */
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--mes-surface);
+  border: 1px solid var(--mes-border);
+  border-radius: var(--mes-radius-lg);
+  box-shadow: var(--mes-shadow-sm);
+  overflow: hidden;
+}
+.fp-equip-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.fp-equip-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 10px 0 12px;
+  border: 0;
+  border-left: 2px solid transparent;
+  border-radius: 2px;
+  background: transparent;
+  font: inherit;
+  font-size: 13.5px;
+  color: #343b45;
+  text-align: left;
+  cursor: pointer;
+}
+.fp-equip-item:hover { background: #f5f6f8; }
+.fp-equip-item.is-active {
+  border-left-color: #1d2530;
+  background: #eff1f4;
+  color: #1d2530;
+  font-weight: 600;
+}
+.fp-equip-item:focus-visible { outline: 2px solid #343b45; outline-offset: -2px; }
+.fp-equip-name { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fp-equip-cnt { flex-shrink: 0; font-size: 12px; font-weight: 400; color: #66707c; font-variant-numeric: tabular-nums; }
+
+/* 좁은 화면에선 설비 목록을 위쪽 가로 줄로 */
+@media (max-width: 900px) {
+  .fp-panels { flex-wrap: wrap; }
+  .fp-equip-panel { flex: 1 1 100%; }
+  .fp-equip-panel .fp-panel-hd { display: none; }
+  .fp-equip-list { flex-direction: row; overflow-x: auto; overflow-y: hidden; }
+  .fp-equip-item { flex-shrink: 0; border-left: 0; border-bottom: 2px solid transparent; }
+  .fp-equip-item.is-active { border-bottom-color: #1d2530; }
+}
+
+/* ── 2026-12-04 F/PROOF LIST 새 서식 — 날짜 머리 + 세션 줄, 표는 회색 머리 · 칸 테두리, 색 글자/배지 없음 ── */
+.fp-day { display: flex; flex-direction: column; }
+.fp-day + .fp-day { margin-top: 10px; }
+.fp-day-hd {
+  margin: 0;
+  padding: 4px 10px 6px;
+  border-bottom: 1px solid #d5dae1;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #4d5966;
+  font-variant-numeric: tabular-nums;
+}
+
+.fp-session,
+.fp-session.date-c0,
+.fp-session.date-c1 {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 42px;
+  padding: 0 12px 0 10px;
+  border: 0;
+  border-left: 2px solid transparent;
+  border-bottom: 1px solid #edf0f3;
+  border-radius: 0;
+  background: transparent;
+  font: inherit;
+  text-align: left;
+  color: #1d2530;
+  cursor: pointer;
+}
+.fp-session:hover { background: #f5f6f8; border-color: transparent; border-bottom-color: #edf0f3; }
+.fp-session.is-active,
+.fp-session.is-active:hover {
+  border-left-color: #1d2530;
+  background: #eff1f4;
+}
+.fp-session:focus-visible { outline: 2px solid #343b45; outline-offset: -2px; }
+
+.fp-session-equip { font-size: 13.5px; font-weight: 600; color: #1d2530; white-space: nowrap; }
+.fp-session-time { font-size: 13px; color: #343b45; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fp-time-sep { margin: 0 6px; color: #9aa3ad; }
+.fp-time-open,
+.fp-no-clear { font-size: inherit; font-weight: 600; color: #1d2530; }
+
+.fp-alarm-cnt,
+.fp-alarm-cnt.is-zero {
+  margin: 0;
+  padding: 0;
+  border-radius: 0;
+  background: none;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #1d2530;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.fp-alarm-cnt.is-zero { font-weight: 400; color: #9aa3ad; }
+
+/* 알람 상세 표 */
+.fp-detail-table { font-size: 13px; }
+.fp-detail-table th,
+.fp-detail-table td { border: 1px solid #dfe3e8; }
+.fp-detail-table tr > :first-child { border-left: 0; }
+.fp-detail-table tr > :last-child { border-right: 0; }
+.fp-detail-table th {
+  padding: 7px 12px;
+  background: #f1f3f6;
+  border-top: 0;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #343b45;
+}
+.fp-detail-table td { height: 38px; padding: 4px 12px; }
+.fp-detail-table tbody tr:hover td { background: #f7f8fa; }
+.fp-tag-name { font-size: 12.5px; font-weight: 400; color: #4d5966; }
+.fp-alarm-msg { font-size: 13px; font-weight: 500; color: #1d2530; }
+.fp-time-cell { font-size: 12.5px; color: #343b45; }
+/* LIST: 세션 목록은 폭 고정, 알람 상세 표가 남은 폭을 다 쓴다(메시지 · 시각이 한 줄에 들어가게) */
+.fp-panel-sessions { flex: 0 0 360px; }
+.fp-alarm-msg,
+.fp-tag-name { white-space: nowrap; }
+@media (max-width: 1440px) { .fp-panel-sessions { flex-basis: 320px; } }
+@media (max-width: 900px) { .fp-panel-sessions { flex: 1 1 100%; } }
+@media (min-width: 901px) and (max-width: 1440px) { .fp-equip-panel { flex-basis: 220px; } }

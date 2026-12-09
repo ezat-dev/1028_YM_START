@@ -127,7 +127,7 @@
 .tu-print-sign em { flex: 1; min-height: 48px; font-style: normal; }
 
 @media print {
-  body * { visibility: hidden; }
+  body:has(.tu-print-sheet) * { visibility: hidden; }
   .tu-print-sheet,
   .tu-print-sheet * { visibility: visible; }
   .tu-print-sheet { position: absolute; top: 0; left: 0; width: 100%; padding: 0; border: none; border-radius: 0; }

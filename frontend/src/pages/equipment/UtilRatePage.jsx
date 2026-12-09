@@ -19,7 +19,7 @@ import './UtilRatePage.css';
 const USE_MOCK = true;
 const POLL_MS = 60000;
 const TARGET = 0.85;      // 가동률 목표
-const HISTORY_DAYS = 60;  // 한 번에 받아 두는 기간(현재·직전 기간·추이 모두 이 안에서 계산)
+const MAX_DAYS = 92;      // 날짜 조회 최대 기간
 const LOCAL_TZ = Intl.DateTimeFormat().resolvedOptions().timeZone;
 const STATES = ['run', 'plan', 'fail', 'wait'];
 
@@ -35,6 +35,7 @@ const equipIdx = (code) => Math.max(0, FURNACES.findIndex((f) => f.code === code
 const equipGray = (code) => EQUIP_COLORS[equipIdx(code)];
 const equipDash = (code) => EQUIP_DASH[equipIdx(code)];
 
+// 빠른 기간 — 누르면 날짜 칸이 그 기간으로 바뀐다. 날짜를 직접 고르면 맞는 버튼이 없으면 아무것도 안 눌린 상태
 const RANGES = [
   { key: 'today', label: '오늘', days: 1, prevLabel: '어제' },
   { key: '7d', label: '최근 7일', days: 7, prevLabel: '직전 7일' },
@@ -46,6 +47,31 @@ const ymd = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate(
 const daysAgo = (n) => { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - n); return d; };
 const hm = (ms) => { const d = new Date(ms); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
 const hms = (ms) => { const d = new Date(ms); return `${hm(ms)}:${pad(d.getSeconds())}`; };
+const parseDay = (s) => new Date(`${s}T00:00:00`);
+const addDays = (s, n) => { const d = parseDay(s); d.setDate(d.getDate() + n); return d; };
+const dayDiff = (a, b) => Math.round((parseDay(b) - parseDay(a)) / 864e5);
+const md = (s) => `${s.slice(5, 7)}/${s.slice(8, 10)}`;
+
+/** 조회 기간(from ~ to, 포함) → 비교 기간 · 추이 기간 · 글씨 */
+function makeRange(from, to) {
+  const today = ymd(daysAgo(0));
+  const days = dayDiff(from, to) + 1;
+  const preset = to === today ? RANGES.find((r) => r.days === days) : null;
+  const trendDays = Math.max(7, days);
+  return {
+    key: preset?.key ?? 'custom',
+    from,
+    to,
+    days,
+    isToday: to === today,
+    label: preset?.label ?? (days === 1 ? to : `${from} ~ ${to}`),
+    prevLabel: preset?.prevLabel ?? (days === 1 ? '전날' : `직전 ${days}일`),
+    prevFrom: ymd(addDays(from, -days)),
+    prevTo: ymd(addDays(from, -1)),
+    trendDays,
+    trendFrom: ymd(addDays(to, -(trendDays - 1))),
+  };
+}
 
 /** 분 → '22.6h' (1시간 미만은 '35분') */
 function fmtH(min) {
@@ -78,19 +104,25 @@ function sumRows(rows) {
 export default function UtilRatePage() {
   const permission = usePermission('/equipment/utilRate');
   const [source] = useState(() => (USE_MOCK ? createUtilMock() : { getUtilDays }));
-  const [rangeKey, setRangeKey] = useState('today');
+  // 조회 기간 — 기본은 오늘 하루
+  const [from, setFrom] = useState(() => ymd(daysAgo(0)));
+  const [to, setTo] = useState(() => ymd(daysAgo(0)));
   const [rows, setRows] = useState(null);
   const [loadedAt, setLoadedAt] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(false);
 
+  const range = useMemo(() => makeRange(from, to), [from, to]);
+  // 조회 기간 + 직전 비교 기간 + 추이 기간을 한 번에 받는다
+  const fetchFrom = range.prevFrom < range.trendFrom ? range.prevFrom : range.trendFrom;
+
   const load = useCallback(() => {
     setLoading(true);
-    return source.getUtilDays({ from: ymd(daysAgo(HISTORY_DAYS - 1)), to: ymd(daysAgo(0)) })
+    return source.getUtilDays({ from: fetchFrom, to })
       .then((list) => { setRows(list); setLoadedAt(Date.now()); setError(false); })
       .catch(() => setError(true))
       .finally(() => setTimeout(() => setLoading(false), 300));
-  }, [source]);
+  }, [source, fetchFrom, to]);
 
   useEffect(() => {
     load();
@@ -98,7 +130,21 @@ export default function UtilRatePage() {
     return () => clearInterval(id);
   }, [load]);
 
-  const range = RANGES.find((r) => r.key === rangeKey);
+  const pickPreset = (r) => { setFrom(ymd(daysAgo(r.days - 1))); setTo(ymd(daysAgo(0))); };
+  // 날짜를 바꾸면 시작 ≤ 끝, 최대 기간 안으로 맞춘다
+  const changeFrom = (v) => {
+    if (!v) return;
+    setFrom(v);
+    if (v > to) setTo(v);
+    else if (dayDiff(v, to) >= MAX_DAYS) setTo(ymd(addDays(v, MAX_DAYS - 1)));
+  };
+  const changeTo = (v) => {
+    if (!v) return;
+    setTo(v);
+    if (v < from) setFrom(v);
+    else if (dayDiff(from, v) >= MAX_DAYS) setFrom(ymd(addDays(v, -(MAX_DAYS - 1))));
+  };
+  const todayStr = ymd(daysAgo(0));
   const view = useMemo(() => (rows ? buildView(rows, range) : null), [rows, range]);
 
   if (!permission.loading && !permission.canRead) {
@@ -118,10 +164,15 @@ export default function UtilRatePage() {
         <div className="bl-actions">
           <div className="ut-seg" role="tablist" aria-label="조회 기간">
             {RANGES.map((r) => (
-              <button key={r.key} type="button" role="tab" aria-selected={rangeKey === r.key} className={rangeKey === r.key ? 'is-on' : ''} onClick={() => setRangeKey(r.key)}>
+              <button key={r.key} type="button" role="tab" aria-selected={range.key === r.key} className={range.key === r.key ? 'is-on' : ''} onClick={() => pickPreset(r)}>
                 {r.label}
               </button>
             ))}
+          </div>
+          <div className="ut-dates">
+            <input type="date" className="mes-field-inline" value={from} max={todayStr} onChange={(e) => changeFrom(e.target.value)} aria-label="시작일" />
+            <span aria-hidden="true">~</span>
+            <input type="date" className="mes-field-inline" value={to} max={todayStr} onChange={(e) => changeTo(e.target.value)} aria-label="종료일" />
           </div>
           <span className="ut-updated" title={USE_MOCK ? 'DB 연동 전 예시 데이터입니다' : undefined}>
             {error ? '조회 실패' : USE_MOCK ? '예시 데이터 · 갱신' : '갱신'} <b>{loadedAt ? hms(loadedAt) : '-'}</b>
@@ -146,14 +197,9 @@ export default function UtilRatePage() {
 
 /** 받아 둔 일자 데이터 → 화면용 묶음 */
 function buildView(rows, range) {
-  const today = ymd(daysAgo(0));
-  const curFrom = ymd(daysAgo(range.days - 1));
-  const prevFrom = ymd(daysAgo(range.days * 2 - 1));
-  const prevTo = ymd(daysAgo(range.days));
-  const trendDays = Math.max(7, range.days);
-  const trendFrom = ymd(daysAgo(trendDays - 1));
+  const { from: curFrom, to: curTo, prevFrom, prevTo, trendDays, trendFrom } = range;
 
-  const inCur = rows.filter((r) => r.date >= curFrom && r.date <= today);
+  const inCur = rows.filter((r) => r.date >= curFrom && r.date <= curTo);
   const inPrev = rows.filter((r) => r.date >= prevFrom && r.date <= prevTo);
 
   const equips = FURNACES.map((f) => {
@@ -179,7 +225,7 @@ function buildView(rows, range) {
 
   // 추이 — 날짜별 설비 가동률
   const trendDates = [];
-  for (let i = trendDays - 1; i >= 0; i -= 1) trendDates.push(daysAgo(i));
+  for (let i = trendDays - 1; i >= 0; i -= 1) trendDates.push(addDays(curTo, -i));
   const trend = FURNACES.map((f) => ({
     code: f.code,
     color: equipGray(f.code),
@@ -198,10 +244,13 @@ function buildView(rows, range) {
     fleet,
     fleetPrev,
     causes,
-    today: rows.filter((r) => r.date === today),
+    today: rows.filter((r) => r.date === curTo), // 타임라인은 조회 끝 날짜 하루
+    day: curTo,
+    isToday: range.isToday,
     trend,
     fleetTrend,
     trendFrom,
+    trendTo: curTo,
     trendDays,
   };
 }
@@ -348,15 +397,15 @@ function CauseCard({ view, range }) {
 
 /** 오늘 가동 타임라인 — 설비 6줄 × 0~24시, 정지 구간을 색 띠로 */
 function Timeline({ view }) {
-  const day0 = daysAgo(0).getTime();
+  const day0 = parseDay(view.day).getTime();
   const now = Date.now();
   const nowPct = ((now - day0) / (24 * 3600000)) * 100;
   return (
     <section className="ut-sheet ut-card ut-timeline">
       <header className="ut-card-head">
         <div>
-          <h3>오늘 가동 타임라인</h3>
-          <p>0시 ~ 지금</p>
+          <h3>{view.isToday ? '오늘' : view.day} 가동 타임라인</h3>
+          <p>{view.isToday ? '0시 ~ 지금' : '0시 ~ 24시'}</p>
         </div>
         <Legend />
       </header>
@@ -388,7 +437,7 @@ function Timeline({ view }) {
             </div>
           );
         })}
-        <div className="ut-tl-now" style={{ '--xr': nowPct / 100 }} aria-hidden="true"><span>지금 {hm(now)}</span></div>
+        {view.isToday && <div className="ut-tl-now" style={{ '--xr': nowPct / 100 }} aria-hidden="true"><span>지금 {hm(now)}</span></div>}
       </div>
     </section>
   );
@@ -492,7 +541,7 @@ function TrendChart({ view }) {
       <header className="ut-card-head">
         <div>
           <h3>가동률 추이</h3>
-          <p>최근 {view.trendDays}일 · 점선 = 전체 평균</p>
+          <p>{view.isToday ? `최근 ${view.trendDays}일` : `${md(view.trendFrom)} ~ ${md(view.trendTo)}`} · 점선 = 전체 평균</p>
         </div>
         <div className="ut-toggles" role="group" aria-label="설비 표시 — 누르면 숨김/표시">
           {view.equips.map((e) => {

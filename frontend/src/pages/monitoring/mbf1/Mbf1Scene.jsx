@@ -15,6 +15,7 @@ import ProductFlow from '../mbf3/flow';
 import { ChuteVibrator, ExitCooler, OilTank1 } from './Mbf1Parts3d';
 import './mbf1.css';
 import '../mbf3/mbf3.css';
+import { useSceneToolSlot } from '../integrated/compactView';
 
 /*
  * 1 · 2호기 설비 그림 — 풀 3D(three.js). 그림 틀은 MBF3 3D와 같고 호기 구성(존 · FAN 수 · 램프)은 layout(mbf1Layout3d)으로 받는다:
@@ -29,44 +30,40 @@ const TIP_W = 230;
 
 // 리프트 램프(L01) 상태 이름 — 상승 MC 1 / 하강 MC 1 / 둘 다 0
 const LIFT_LABEL = { up: '리프트 상승', down: '리프트 하강', stop: '리프트 동작 없음' };
-const srcOf = (s) => (<>{s.plc}<br /><small>원본 <code>{s.addr}</code>{s.no != null && ` · 엑셀 No.${s.no}`}</small></>);
+// 정보 창 줄 — 이름 칸 · 값 칸만. 원본(엑셀) 주소는 제어반 옆에 작게
+const Where = ({ src }) => (src ? <>{src.plc} <small>{src.addr}</small></> : null);
+const Addr = ({ tag }) => (tag ? <code>{tag}</code> : <span className="is-none">미지정</span>);
 
 function LiftRows({ state, lift }) {
   return (
     <>
-      <dt>현재 상태</dt>
+      <dt>상태</dt>
       <dd><em className={`is-${state}`}>{LIFT_LABEL[state] ?? '확인 불가'}</em></dd>
       {[['up', '상승'], ['down', '하강']].map(([k, name]) => (
         <Fragment key={k}>
           <dt>{name} MC</dt>
-          <dd>
-            <code>{lift[k].tag}</code> <small>신호 {state === k ? 1 : 0}</small><br />
-            {lift[k].sig}<br />
-            {srcOf(lift[k].src)}
-          </dd>
+          <dd><Addr tag={lift[k].tag} /></dd>
         </Fragment>
       ))}
+      {lift.up.src && (<><dt>제어반</dt><dd><Where src={lift.up.src} /></dd></>)}
     </>
   );
 }
 
-/** 묶음 램프 툴팁 — 묶인 신호마다 상태 · 주소 */
+/** 묶음 램프 — 묶인 신호마다 한 줄: 이름 | 상태 · 주소 */
 function GroupRows({ lamp, all }) {
   return lamp.group.map((m) => {
     const st = all?.[m.id] ?? 'stop';
     return (
       <Fragment key={m.id}>
         <dt>{m.name}</dt>
-        <dd>
-          <em className={`is-${st}`}>{STATE_LABEL[st] ?? '확인 불가'}</em> <small>신호 {st === 'run' ? 1 : 0}</small><br />
-          {m.tag ? <code>{m.tag}</code> : <span className="is-none">미지정</span>}
-          {m.src && <><br />{srcOf(m.src)}</>}
-        </dd>
+        <dd><em className={`is-${st}`}>{STATE_LABEL[st] ?? '확인 불가'}</em> <small><Addr tag={m.tag} /></small></dd>
       </Fragment>
     );
   });
 }
 
+/** 램프 정보 창 — 이름 / 구간 · 램프 번호 / 상태 · PLC 주소 · 제어반 */
 export function LampTip({ lamp, state, rect, lift, all }) {
   const label = STATE_LABEL[state] ?? '확인 불가';
   const flip = rect.right + 12 + TIP_W > window.innerWidth;
@@ -74,15 +71,14 @@ export function LampTip({ lamp, state, rect, lift, all }) {
   return createPortal(
     <div className="m3-tip is-float" role="tooltip" style={style}>
       <b>{lamp.full}</b>
-      <span>{zoneOf.get(lamp.zone)?.name ?? ''} · 램프 {lamp.id}</span>
+      <span>{zoneOf.get(lamp.zone)?.name ?? ''} · {lamp.id}</span>
       {lamp.group ? <dl><GroupRows lamp={lamp} all={all} /></dl> : lamp.lift ? <dl><LiftRows state={state} lift={lift} /></dl> : (
       <dl>
-        <dt>현재 상태</dt>
-        <dd><em className={`is-${state}`}>{label}</em> <small>신호 {state === 'run' ? 1 : 0}</small></dd>
+        <dt>상태</dt>
+        <dd><em className={`is-${state}`}>{label}</em></dd>
         <dt>PLC 주소</dt>
-        <dd>{lamp.tag ? <code>{lamp.tag}</code> : <span className="is-none">미지정 (엑셀에 신호 없음)</span>}</dd>
-        {lamp.sig && (<><dt>엑셀 신호</dt><dd>{lamp.sig}</dd></>)}
-        {lamp.src && (<><dt>위치</dt><dd>{srcOf(lamp.src)}</dd></>)}
+        <dd><Addr tag={lamp.tag} /></dd>
+        {lamp.src && (<><dt>제어반</dt><dd><Where src={lamp.src} /></dd></>)}
       </dl>
       )}
     </div>,
@@ -223,7 +219,7 @@ export function LineEquipment({ layout, state, feedOn, temps, charge }) {
 
       {/* ── 소입로(존 · FAN 수는 layout) ── */}
       <Furnace kind="quench" charge={QUENCH.charge} x0={QUENCH.x0} x1={QUENCH.x1} zones={QUENCH.zones}
-        hot={on('L13') || on('L12')} burnerOn={on('L12')} beltOn={line} temps={temps?.quench}
+        hot={on('L13') || on('L12')} burnerOn={on('L12')} beltOn={line} temps={temps?.quench} sps={temps?.quenchSp}
         fans={QUENCH_FANS.map((f) => ({ x: f.x, on: on(f.id) }))} stacks={[{ x: QUENCH.x0 - VEST / 2, h: 1.7, base: 2.95, smoke: qSmoke }]}
         blowerX={blowerX.quench} />
 
@@ -232,7 +228,7 @@ export function LineEquipment({ layout, state, feedOn, temps, charge }) {
       <group position={[midShift, 0, 0]}>
         {!OIL_UNDER && (
           <group userData={{ tint: 'accent' }}>
-            <OilTank1 on={{ agit: on('L14'), conv: on('L19'), hx: on('L18'), flow: line }} dropsAt={FLOW.oilDrops} />
+            <OilTank1 on={{ agit: on('L14'), conv: on('L19'), hx: on('L18'), flow: line }} dropsAt={FLOW.oilDrops} shark={layout.code === 'MBF3'} />
           </group>
         )}
         <SepConveyor on={{ conv: on('L20'), blower: on('L21') }} y={EQ.sep.y} chute={CHUTES.sep.map(([cx, cy]) => [cx - midShift, cy])} />
@@ -256,7 +252,7 @@ export function LineEquipment({ layout, state, feedOn, temps, charge }) {
 
       {/* ── 소려로(존 · FAN 수는 layout) ── */}
       <Furnace kind="temper" charge={TEMPER.charge} x0={TEMPER.x0} x1={TEMPER.x1} zones={TEMPER.zones}
-        hot={on('L32') || on('L31')} burnerOn={on('L31')} beltOn={line} temps={temps?.temper} exitVestibule
+        hot={on('L32') || on('L31')} burnerOn={on('L31')} beltOn={line} temps={temps?.temper} sps={temps?.temperSp} exitVestibule
         fans={TEMPER_FANS.map((f) => ({ x: f.x, on: on(f.id) }))}
         stacks={[{ x: TEMPER.x0 - VEST / 2, h: 1.4, base: 2.95, smoke: tSmoke }, { x: TEMPER.x1 + VEST / 2, h: 1.4, base: 2.95 }]}
         blowerX={blowerX.temper} />
@@ -306,6 +302,7 @@ export default function Mbf1Scene({ layout, state, feedOn, title, note, temps, c
   const wrap = useRef();
   // 전체 보기 — 그림 칸만 화면 가득. 폰은 가로로 고정, 아이폰은 화면 고정 + 세로면 돌려서(utils/fullscreen)
   const { full, pseudo, toggle: toggleFull } = useFullscreen(wrap);
+  const slot = useSceneToolSlot();
   const counts = useMemo(() => {
     const c = { run: 0, stop: 0, alarm: 0 };
     // 리프트 상승 · 하강은 '운전'으로 센다
@@ -329,6 +326,7 @@ export default function Mbf1Scene({ layout, state, feedOn, title, note, temps, c
         <button type="button" className="m3-reset" onClick={() => controls.current?.reset()} title="처음 시점으로">
           <IconRefresh size={13} />시점 초기화
         </button>
+        {!full && slot}
         <button type="button" className="m3-reset" onClick={toggleFull} title={full ? '원래 크기로 (Esc)' : '그림을 화면 가득'}>
           {full ? <IconMinimize size={13} /> : <IconMaximize size={13} />}{full ? '전체 보기 종료' : '전체 보기'}
         </button>

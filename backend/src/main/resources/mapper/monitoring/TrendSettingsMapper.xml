@@ -160,4 +160,18 @@
         UPDATE tb_temp_memo SET tc_yn = 'N' WHERE tc_cnt = #{value}
     </update>
 
+    <!-- TREND 설비별 화면 설정(펜 색 · Y축 배정 · 축 설정 JSON) — backend/sql/trend_cfg_20261204.sql -->
+    <select id="selectTrendCfgList" resultType="com.mes.domain.monitoring.TrendCfg">
+        SELECT equip_id, cfg_json, upd_user, DATE_FORMAT(upd_dt, '%Y-%m-%d %H:%i:%s') AS upd_dt
+        FROM tb_trend_cfg
+    </select>
+
+    <insert id="upsertTrendCfg" parameterType="com.mes.domain.monitoring.TrendCfg">
+        INSERT INTO tb_trend_cfg (equip_id, cfg_json, upd_user)
+        VALUES (#{equipId}, #{cfgJson}, #{updUser})
+        ON DUPLICATE KEY UPDATE
+            cfg_json = VALUES(cfg_json),
+            upd_user = VALUES(upd_user)
+    </insert>
+
 </mapper>

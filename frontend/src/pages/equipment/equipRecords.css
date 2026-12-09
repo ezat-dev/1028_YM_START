@@ -190,7 +190,6 @@ a.eqa-name:hover { text-decoration: underline; text-underline-offset: 3px; }
 .eqa-links a:hover { color: #1d2733; text-decoration: underline; text-underline-offset: 3px; }
 
 .eqa-empty { margin: 0; padding: 6px 0; font-size: 13px; color: #7d8793; }
-.eqa-clip { flex-shrink: 0; font-size: 12px; color: #7d8793; white-space: nowrap; }
 
 @media (max-width: 1280px) {
   .eqr .eqr-search { width: 170px; }

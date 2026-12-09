@@ -167,9 +167,13 @@ a.mo-row.is-alarm:active { background: #f9dcd8; }
 .mo-equip-view .mtt.is-compact .mtt-stat-sub { font-size: var(--mo-fs-unit); }
 /* 세로 작은 그림 — 아래 온도 경로 없이 설비만 꽉 차게: 그림 높이는 설비 비율에 맞춰 낮게, 위 줄은 한 줄(제목 · 시점 초기화는 위 드롭다운 · 전체 보기에서) */
 .mo-equip-view .itg3-drawing { height: auto; min-height: 0; padding: 6px 6px 4px; }
-.mo-equip-view .m3-wrap:not(.is-full):not(.is-pseudo-full) .m3-canvas { flex: none; height: 104px; }
+/* 한 줄 그림(폴더블을 편 화면 · 태블릿) — 높이를 폭에 맞춰 키워 라인이 폭을 다 쓰게(설비 비율: 높이 ≈ 폭 × 0.154 + 44px) */
+.mo-equip-view .m3-wrap:not(.is-full):not(.is-pseudo-full) { container-type: inline-size; }
+.mo-equip-view .m3-wrap:not(.is-full):not(.is-pseudo-full) .m3-canvas { flex: none; height: clamp(104px, calc(15.4cqw + 44px), 260px); background: #fff; }
+/* 램프를 끈 기본 — 램프 자리 없이 설비 비율(조금 내려다본 시점의 폭 ÷ 약 8.8)에 맞춰 높이를 줄여 라인이 폭을 꽉 채우게 */
+.mo-equip-view .m3-wrap.is-lamp-off:not(.is-full):not(.is-pseudo-full):not(.is-fold) .m3-canvas { height: clamp(64px, calc(11.4cqw + 6px), 230px); }
 .mo-equip-view .m3-wrap:not(.is-full):not(.is-pseudo-full) .mb-legend-title,
-.mo-equip-view .m3-wrap:not(.is-full):not(.is-pseudo-full) .m3-reset:not(:last-of-type) { display: none; }
+.mo-equip-view .m3-wrap:not(.is-full):not(.is-pseudo-full) .m3-reset:not(:last-of-type):not(.m3-lamp-btn) { display: none; }
 .mo-equip-view .m3-wrap:not(.is-full):not(.is-pseudo-full) .mb-legend { flex-wrap: nowrap; padding: 2px 2px 6px; }
 .mo-equip-view .m3-wrap:not(.is-full):not(.is-pseudo-full) .mb-legend .m3-reset { margin-left: auto; }
 /* LOT 칸 — LOT 번호를 짧게 보이므로 LOT 칸은 좁게, 품번 · 품명을 넓게. 진행 중 정보는 2줄(회사 · 품번 / 품명 · 패턴) */
@@ -286,6 +290,11 @@ a.mo-row.is-alarm:active { background: #eef0f3; }
 .mo-dev-more { padding: 10px 14px; font-size: var(--mo-fs-cap); }
 /* 설비 › LOT '진행 중' 번호 — 큰 숫자 대신 옆 정보(회사 · 품번)와 같은 크기 · 굵기 */
 .mo-equip-view .mbl-no { font-size: var(--mo-fs-label); font-weight: 600; color: var(--mo-ink); letter-spacing: 0; }
+/* 설비 › LOT '진행 중' — 2줄: 왼쪽 칸에 '진행 중' / 번호, 오른쪽 2칸에 회사 · 품번 / 품명 · 패턴 */
+.mo-equip-view .mbl-now:not(.is-empty) { grid-template-columns: max-content minmax(0, 1fr) minmax(0, 1fr); gap: 4px 12px; }
+.mo-equip-view .mbl-now:not(.is-empty) .mbl-tag { grid-column: 1; grid-row: 1; }
+.mo-equip-view .mbl-now:not(.is-empty) .mbl-no { grid-column: 1; grid-row: 2; }
+.mo-equip-view .mbl-now:not(.is-empty) .mbl-meta { display: contents; }
 
 /* ── 요약 — 한 줄 목록(최근 완료 LOT · 발생 중 알람) · 펼치기 · 금일 전력량 ── */
 .mo-card-head .mo-fold { padding: 0 6px; border: 0; background: none; font: inherit; font-size: var(--mo-fs-label); color: var(--mo-sub); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
@@ -325,7 +334,7 @@ a.mo-row.mo-line-row.is-alarm:active { background: #eef0f3; }
 
 /* 위 줄 왼쪽 로고 — PC 사이드바와 같은 모양(짙은 회색 칸 + 육각형 · SMART MES) */
 .mo-brand { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 8px; min-width: 0; color: var(--mo-ink); text-decoration: none; -webkit-tap-highlight-color: transparent; }
-.mo-brand-mark { flex-shrink: 0; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 2px; background: #343b45; color: #fff; }
+.mo-brand-logo { flex-shrink: 0; display: block; height: 26px; width: auto; } /* 회사 로고(assets/logo.svg) */
 .mo-sr { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 .mo-top { position: relative; }
 
@@ -343,3 +352,33 @@ a.mo-row.mo-line-row.is-alarm:active { background: #eef0f3; }
 .mo-top .mo-top-icon::after { content: ''; position: absolute; inset: -9px; }
 .mo-brand { position: relative; }
 .mo-brand::after { content: ''; position: absolute; inset: -9px; }
+/* 설비 화면 호기 선택 — 그림 위 줄 '전체 보기' 왼쪽, 같은 높이 */
+.mo-equip-view .mo-scene-sel { flex: 0 0 auto; width: auto; min-width: 0; height: var(--mo-ctl-h-sm); margin-left: auto; padding: 0 24px 0 8px; background-position: right 7px center; font-size: var(--mo-fs-cap); }
+/* 호기 선택 · 램프 · 전체 보기는 오른쪽에 한 묶음(간격은 gap만) — 점검표만 왼쪽 */
+.mo-equip-view .m3-wrap:not(.is-full):not(.is-pseudo-full) .mb-legend .mo-scene-sel + .m3-reset,
+.mo-equip-view .m3-wrap:not(.is-full):not(.is-pseudo-full) .mb-legend .m3-lamp-btn + .m3-reset { margin-left: 0; }
+.mo-equip-view .mb-legend .m3-legend-item,
+.mo-equip-view .mb-legend .m3-reset { flex-shrink: 0; white-space: nowrap; }
+.mo-equip-view .m3-wrap:not(.is-full):not(.is-pseudo-full) .mb-legend { gap: 8px; }
+.mo-equip-view .m3-wrap:not(.is-full):not(.is-pseudo-full) .mb-legend .m3-reset svg { display: none; }
+@media (max-width: 359px) {
+  .mo-equip-view .m3-wrap:not(.is-full):not(.is-pseudo-full) .mb-legend { gap: 5px; }
+  .mo-equip-view .m3-wrap:not(.is-full):not(.is-pseudo-full) .mb-legend .m3-reset { padding: 0 7px; }
+  .mo-equip-view .mo-scene-sel { padding: 0 20px 0 6px; background-position: right 5px center; }
+}
+
+/* 설비 그림 두 줄 접기(폰 세로) — 줄마다 이름 한 줄 + 캔버스, 높이는 그림이 정한다. 전체 보기는 한 줄 그대로 */
+.mo-equip-view .m3-wrap.is-fold:not(.is-full):not(.is-pseudo-full) .m3-canvas { flex: none; height: auto; display: flex; flex-direction: column; gap: 6px; overflow: visible; background: none; }
+.mo-equip-view .m3-fold-row { display: flex; flex-direction: column; gap: 3px; }
+.mo-equip-view .m3-fold-label { padding: 0 2px; font-size: var(--mo-fs-cap); color: var(--mo-faint); }
+.mo-equip-view .m3-fold-canvas { position: relative; height: 150px; overflow: hidden; border-radius: 2px; background: #fff; } /* 바탕 흰색 — PC 그림과 같은 색감 */
+.mo-equip-view .m3-fold-canvas canvas { touch-action: pan-y !important; cursor: grab; } /* 세로로 밀면 화면 스크롤, 가로는 돌려 보기 · 두 손가락은 확대 */ /* 조작기가 넣는 touch-action: none을 덮어 세로 스크롤 허용 */
+.mo-equip-view .m3-wrap.is-fold .m3-lamp-tile { width: 18px; height: 18px; }
+.mo-equip-view .m3-wrap.is-fold .m3-lamp-tile svg { width: 12px; height: 12px; }
+
+/* 두 줄 접기 — 다른 줄 로의 존 온도판 · 알람은 숨김(윗줄 = 소입로, 아랫줄 = 소려로) */
+.mo-equip-view .m3-fold-row.is-part0 [data-kind="temper"],
+.mo-equip-view .m3-fold-row.is-part1 [data-kind="quench"] { display: none; }
+/* 램프 보기 버튼 — 처음엔 램프 숨김, 누르면 보임 */
+.m3-wrap.is-lamp-off .m3-lamp { display: none; }
+.m3-reset.m3-lamp-btn.is-on { border-color: var(--mo-ink); background: var(--mo-ink); color: #fff; }

@@ -28,6 +28,25 @@ public class SparePart {
 
     private Integer currentStock;
     private String stockStatus;
+    /** 첨부 개수(목록) · 첨부 목록(상세) — equipment_attach ref_type = 'SPARE' */
+    private Integer attachCount;
+    private java.util.List<EquipAttach> attachments;
+
+    public Integer getAttachCount() {
+        return attachCount;
+    }
+
+    public void setAttachCount(Integer attachCount) {
+        this.attachCount = attachCount;
+    }
+
+    public java.util.List<EquipAttach> getAttachments() {
+        return attachments;
+    }
+
+    public void setAttachments(java.util.List<EquipAttach> attachments) {
+        this.attachments = attachments;
+    }
 
     public Long getId() {
         return id;

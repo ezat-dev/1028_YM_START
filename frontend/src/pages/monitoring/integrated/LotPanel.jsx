@@ -60,8 +60,8 @@ export default function LotPanel({ furnace }) {
     <div className="mbl">
       <div className="mbl-head">
         <b>LOT</b>
-        <span className="mbl-count">로 내 <b>{state?.inFurnace.length ?? 0}</b></span>
-        <span className="mbl-count">금일 처리 <b>{state?.processed ?? 0}</b></span>
+        {!compact && <span className="mbl-count">로 내 <b>{state?.inFurnace.length ?? 0}</b></span>}
+        {!compact && <span className="mbl-count">금일 처리 <b>{state?.processed ?? 0}</b></span>}
         {!compact && <Link to="/monitoring/prodStatus" className="mbl-more">종합생산현황<IconChevronRight size={13} /></Link>}
       </div>
 

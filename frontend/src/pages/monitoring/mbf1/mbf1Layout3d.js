@@ -230,7 +230,8 @@ const TOP_Y = { skip: 5.5, feeder: 4.5, fwash: 3.7, quench: 5.9, oil: 4.4, sep: 
 function basePos(l, warp, zoneDx = ZONE_DX) {
   // x3(그린 설비 자리로 정한 램프 — FAN · 출구 설비)는 이미 그 자리라 구간 이동(zoneDx)을 더하지 않는다
   const x = l.x3 ?? warp(sx(l.x)) + (zoneDx[l.zone] ?? 0);
-  return l.row === 'top' ? [x, TOP_Y[l.zone] ?? 4.5, -0.2] : [x, 0.05, 2.7];
+  // dy: 아래 줄 램프만 바닥보다 조금 내려 놓을 때(출구 슈트 진동기)
+  return l.row === 'top' ? [x, TOP_Y[l.zone] ?? 4.5, -0.2] : [x, 0.05 + (l.dy ?? 0), 2.7];
 }
 const LAMP_GAP = 2.4;
 const LAMP_SHIFT = 1.3;
@@ -355,7 +356,7 @@ function makeLayout(code) {
   const EXIT = s.exit ? {
     fans: Array.from({ length: nf }, (_, i) => TEMPER.x1 + 0.6 + fanW / 2 + i * (fanW + 0.05)),
     fanW,
-    vibX: s.exit.vib ? EQ.rust.outX - 0.1 : null,
+    vibX: s.exit.vib ? EQ.rust.outX - 0.9 : null, // 배출 끝에서 왼쪽으로 조금(슈트 그림과 겹치지 않게)
   } : null;
   const LIFT = s.lift ? { up: srcOf(s.lift.up), down: srcOf(s.lift.down) } : null;
 
@@ -372,7 +373,7 @@ function makeLayout(code) {
     BURNERS,
     ...(EXIT ? [
       { id: 'L37', zone: 'rust', row: 'top', x3: EXIT.fans[0], label: '출구\n냉각 FAN', full: '출구 냉각 FAN', fan: 'x1' },
-      { id: 'L38', zone: 'rust', row: 'bottom', x3: EXIT.vibX ?? EQ.rust.outX, label: '슈트\n진동기', full: '출구 슈트 진동기' },
+      { id: 'L38', zone: 'rust', row: 'bottom', x3: EXIT.vibX ?? EQ.rust.outX, dy: -0.5, label: '슈트\n진동기', full: '출구 슈트 진동기' },
     ] : []),
   ];
   // 화면에 그리는 램프 — 엑셀에 MASTER 주소가 있는 것만(리프트는 상승 MC 기준)

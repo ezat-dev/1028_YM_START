@@ -57,6 +57,9 @@
 .itg2-power.is-on .itg2-power-state { color: var(--mes-text); }
 .itg2-power.is-on .itg2-power-state i { background: #2f8a50; }
 .itg2-power:hover { border-color: var(--mes-border-strong); }
+/* 시연용 단추라 살짝 흐리게 — 마우스를 올리거나 고르면 또렷하게 */
+.itg2-power { opacity: .55; transition: opacity .15s; }
+.itg2-power:hover, .itg2-power:focus-visible { opacity: 1; }
 .itg2-power:focus-visible { outline: 2px solid var(--mes-accent); outline-offset: 1px; }
 
 /* 1~6호기 전환 — 헤더 우측 끝 */
@@ -320,7 +323,7 @@
 .mbl-list li { padding-top: calc(4px * var(--itg-k, 1)); padding-bottom: calc(4px * var(--itg-k, 1)); border-bottom: 1px solid #eef0f3; font-size: calc(12px * var(--itg-k, 1)); color: var(--mes-text-sub); }
 .mbl-list li > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mbl-time { font-size: calc(11.5px * var(--itg-k, 1)); color: var(--mes-text-faint); font-variant-numeric: tabular-nums; }
-.mbl-lot { font-weight: 600; color: var(--mes-text); font-variant-numeric: tabular-nums; }
+.mbl-lot { font-weight: 400; color: var(--mes-text); font-variant-numeric: tabular-nums; }
 .mbl-list li.mbl-none { display: block; padding: 24px 8px; border: 0; text-align: center; color: var(--mes-text-faint); }
 
 /* ── 머리 한 줄 통일(기준정보 · LOT 트래킹과 같은 톤) — 아이콘 없음 · 알약 없음 · 색 점 없음 ── */

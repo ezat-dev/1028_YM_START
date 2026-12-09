@@ -45,7 +45,7 @@ app:
   tempUniform-upload-dir: ${TEMP_UNIFORM_UPLOAD_DIR:./uploads/tempUniform}
   # 기준정보 > 제품관리 이미지 저장 경로. 실제 파일은 {이 경로}/product/{제품ID}/ 아래에 쌓인다.
   product-image-dir: ${PRODUCT_IMAGE_DIR:D:/ym_img}
-  # 설비관리 > 설비이력관리·수리이력관리 첨부파일(여러 개). 실제 파일은 {이 경로}/history|repair/{ID}/ 아래.
+  # 설비관리 > 설비이력관리·수리이력관리·SPARE 부품관리 첨부파일(여러 개). 실제 파일은 {이 경로}/history|repair|spare/{ID}/ 아래.
   equipment-file-dir: ${EQUIPMENT_FILE_DIR:./uploads/equipment}
   # 조건관리 > 설비점검표 항목 사진. 실제 파일은 {이 경로}/{점검표ID}/ 아래.
   equip-check-dir: ${EQUIP_CHECK_DIR:./uploads/equipCheck}

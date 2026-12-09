@@ -7,9 +7,10 @@ import { useToast } from '../../hooks/useToast';
 import { usePermission } from '../../hooks/usePermission';
 import { useAuth } from '../../context/AuthContext';
 import {
-  getList, getEquipNames, createPart, updatePart, deleteParts,
+  getList, getEquipNames, getById, createPart, updatePart, deleteParts,
   getHistory, createHistory, deleteHistory,
 } from '../../api/equipment/sparePartApi';
+import { AttachEditor, ATTACH_COLUMN, applyAttachChanges } from './equipHistShared';
 import '../../styles/baseList.css';
 import '../../styles/formSheet.css';
 import './equipRecords.css';
@@ -78,6 +79,9 @@ export default function SparePartPage() {
 
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState(null);
+  // 첨부파일(여러 개) — saved: 서버에 있는 것, removed: 지울 attachId, pending: 새로 올릴 File
+  const [attach, setAttach] = useState({ saved: [], removed: new Set(), pending: [] });
+  const [attachMsg, setAttachMsg] = useState('');
   const [form, setForm] = useState(EMPTY_FORM);
   const [initialQty, setInitialQty] = useState('');
   const [formError, setFormError] = useState('');
@@ -133,6 +137,8 @@ export default function SparePartPage() {
   const openCreatePart = () => {
     setEditing(null);
     setForm(EMPTY_FORM);
+    setAttach({ saved: [], removed: new Set(), pending: [] });
+    setAttachMsg('');
     setInitialQty('');
     setFormError('');
     setFormOpen(true);
@@ -148,7 +154,17 @@ export default function SparePartPage() {
       storageLocation: row.storageLocation || '', rackNo: row.rackNo || '', remark: row.remark || '',
     });
     setFormError('');
+    setAttach({ saved: [], removed: new Set(), pending: [] });
+    setAttachMsg(row.attachCount ? '첨부파일을 불러오는 중...' : '');
     setFormOpen(true);
+    if (row.attachCount) {
+      getById(row.id)
+        .then((res) => {
+          setAttach((st) => ({ ...st, saved: res.data?.attachments ?? [] }));
+          setAttachMsg('');
+        })
+        .catch(() => setAttachMsg('첨부파일 목록을 불러오지 못했습니다.'));
+    }
   }, [permission.canUpdate]);
 
   const handleSubmitPart = async (e) => {
@@ -160,22 +176,29 @@ export default function SparePartPage() {
     const payload = { ...form, partName: form.partName.trim(), equipName: form.equipName.trim(), safeStock: Number(form.safeStock) || 0 };
 
     setSaving(true);
+    let id = editing?.id;
     try {
       if (editing) {
         await updatePart(editing.id, payload);
-        showToast('수정되었습니다.');
       } else {
-        await createPart({ ...payload, regUserName: user?.userName ?? '' }, initialQty ? Number(initialQty) : undefined);
-        showToast('등록되었습니다.');
+        const res = await createPart({ ...payload, regUserName: user?.userName ?? '' }, initialQty ? Number(initialQty) : undefined);
+        id = res.data?.id;
       }
-      setFormOpen(false);
-      fetchParts();
-      fetchEquipNames();
     } catch (err) {
       setFormError(err.response?.data?.message ?? '저장에 실패했습니다.');
-    } finally {
       setSaving(false);
+      return;
     }
+    try {
+      if (id) await applyAttachChanges('SPARE', id, attach, user);
+      showToast(editing ? '수정되었습니다.' : '등록되었습니다.');
+    } catch (err) {
+      showToast(`부품은 저장했지만 첨부파일 처리에 실패했습니다: ${err.response?.data?.message ?? '네트워크 오류'}`, 'error');
+    }
+    setSaving(false);
+    setFormOpen(false);
+    fetchParts();
+    fetchEquipNames();
   };
 
   const handleDeleteSelectedParts = async () => {
@@ -278,15 +301,16 @@ export default function SparePartPage() {
 
   const partColumns = useMemo(() => [
     { key: 'no', title: 'No', width: 46, align: 'center', render: (r, idx) => idx + 1 },
-    { key: 'partName', title: '품명', width: 150, sortValue: (r) => r.partName, render: (r) => <span className="eqr-strong">{r.partName}</span> },
-    { key: 'equipName', title: '적용설비', width: 100, sortValue: (r) => r.equipName, render: (r) => <MetaText value={r.equipName} /> },
-    { key: 'standard', title: '규격', width: 120, render: (r) => <MetaText value={r.standard} /> },
-    { key: 'currentStock', title: '현재고', width: 90, align: 'right', render: (r) => <StockValue value={r.currentStock} unit={r.unit} status={r.stockStatus} /> },
-    { key: 'safeStock', title: '안전재고', width: 96, align: 'right', render: (r) => <span className="eqr-num">{r.safeStock}{r.unit}</span> },
-    { key: 'stockStatus', title: '재고상태', width: 96, align: 'center', render: (r) => <StatusTag value={r.stockStatus} /> },
-    { key: 'storageLocation', title: '보관위치', width: 92, render: (r) => <MetaText value={r.storageLocation} /> },
-    { key: 'regUserName', title: '등록자', width: 90, align: 'center', render: (r) => <MetaText value={r.regUserName} /> },
+    { key: 'partName', title: '품명', width: 150, sortValue: (r) => r.partName, render: (r) => <span className="eqr-ell eqr-strong" title={r.partName}>{r.partName}</span> },
+    { key: 'equipName', title: '적용설비', width: 116, sortValue: (r) => r.equipName, render: (r) => <MetaText value={r.equipName} /> },
+    { key: 'standard', title: '규격', width: 132, render: (r) => <MetaText value={r.standard} /> },
+    { key: 'currentStock', title: '현재고', width: 80, align: 'right', render: (r) => <StockValue value={r.currentStock} unit={r.unit} status={r.stockStatus} /> },
+    { key: 'safeStock', title: '안전재고', width: 80, align: 'right', render: (r) => <span className="eqr-num">{r.safeStock}{r.unit}</span> },
+    { key: 'stockStatus', title: '재고상태', width: 80, align: 'center', render: (r) => <StatusTag value={r.stockStatus} /> },
+    { key: 'storageLocation', title: '보관위치', width: 96, render: (r) => <MetaText value={r.storageLocation} /> },
+    { key: 'regUserName', title: '등록자', width: 72, align: 'center', render: (r) => <MetaText value={r.regUserName} /> },
     { key: 'remark', title: '비고', width: 200, render: (r) => <MetaText value={r.remark} /> },
+    ATTACH_COLUMN,
     {
       key: 'inout', title: '입고 · 사용', width: 110, align: 'center', fixed: true,
       render: (r) => (permission.canCreate ? (
@@ -499,11 +523,18 @@ export default function SparePartPage() {
                   <th><label htmlFor="sp-remark">비고</label></th>
                   <td><input id="sp-remark" value={form.remark} maxLength={300} onChange={(e) => setForm({ ...form, remark: e.target.value })} /></td>
                 </tr>
+                <tr>
+                  <th className="eqr-top">첨부파일</th>
+                  <td colSpan={3}>
+                    <AttachEditor state={attach} setState={setAttach} onError={setAttachMsg} />
+                    {attachMsg && <span className="fs-hint">{attachMsg}</span>}
+                  </td>
+                </tr>
               </tbody>
             </table>
             {formError && <div className="mes-error">{formError}</div>}
             <div className="mes-modal-footer">
-              {!editing && <span className="fs-foot-note">초기 재고를 넣으면 저장할 때 최초 입고로 기록됩니다.</span>}
+              <span className="fs-foot-note">{editing ? '부품 사진 · 도면 · 사양서 · 견적서를 첨부할 수 있습니다.' : '초기 재고를 넣으면 저장할 때 최초 입고로 기록됩니다.'}</span>
               <button type="button" className="mes-btn mes-btn-secondary" onClick={() => setFormOpen(false)}>취소</button>
               <button type="submit" className="mes-btn mes-btn-primary" disabled={saving}>{saving ? '저장 중...' : '저장'}</button>
             </div>

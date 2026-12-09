@@ -10,6 +10,7 @@ import CapabilityMonitor from './pages/quality/CapabilityMonitor';
 import MobileLayout from './pages/mobile/MobileLayout';
 import MobileHome from './pages/mobile/MobileHome';
 import MobileEquip from './pages/mobile/MobileEquip';
+import MobileCheck from './pages/mobile/MobileCheck';
 import MobileAlarm from './pages/mobile/MobileAlarm';
 import MobileRank from './pages/mobile/MobileRank';
 import MobileTrend from './pages/mobile/MobileTrend';
@@ -29,11 +30,14 @@ function renderMenuRoutes(routeList) {
   });
 }
 
-// CPK·PPK 전체 화면 — 사이드바 밖이라 해당 메뉴(/quality/cpk · /quality/ppk) 조회 권한으로 막는다
+// 대형 모니터링 전체 화면 — 사이드바 밖이라 처음 여는 화면의 메뉴 조회 권한으로 막는다
+//  /monitor/cpk · /monitor/ppk → 품질 CPK · PPK 메뉴, /monitor/show?page=/monitoring/… → 그 모니터링 메뉴
 function MonitorGate() {
-  const kind = window.location.pathname.split('/')[2] === 'ppk' ? 'ppk' : 'cpk';
+  const seg = window.location.pathname.split('/')[2];
+  const page = new URLSearchParams(window.location.search).get('page');
+  const menuPath = seg === 'cpk' || seg === 'ppk' ? `/quality/${seg}` : (page?.startsWith('/monitoring/') ? page : '/quality/cpk');
   return (
-    <PermissionGate menuPath={`/quality/${kind}`}>
+    <PermissionGate menuPath={menuPath}>
       <CapabilityMonitor />
     </PermissionGate>
   );
@@ -66,6 +70,7 @@ export default function App() {
           >
             <Route index element={<MobileHome />} />
             <Route path="equip" element={<MobileEquip />} />
+            <Route path="equip/check" element={<MobileCheck />} />
             <Route path="alarm" element={<MobileAlarm />} />
             <Route path="alarm/rank" element={<MobileRank />} />
             <Route path="rank" element={<Navigate to="/m/alarm/rank" replace />} />

@@ -1,0 +1,191 @@
+/* ── 시계열 DB 탭(화면 구성만) — tags.css 토큰 · 컴포넌트를 그대로 쓴다 (2026-12-07) ─────────
+   화면 한 장에 맞춘다: 페이지는 스크롤되지 않고, 폴더 목록 · 태그 표 · 오른쪽 설정 칸만 각자 안에서 스크롤.
+   모서리는 모두 직각, 글자 뒤 배경 없음(관리 화면 전체 규칙). */
+.tsdb{flex:1;min-width:0;display:flex;flex-direction:column;gap:12px;}
+
+/* 머리줄: 제목 · 안내 · 다시 불러오기 · ON/OFF */
+.tsdb-head{flex-shrink:0;}
+.tsdb-head .toolbar-title{white-space:nowrap;}
+.tsdb-head-note{font-size:12.5px;color:var(--text-faint);min-width:0;}
+.tsdb-run-text{font-size:13px;font-weight:600;color:var(--text-faint);white-space:nowrap;margin-left:6px;}
+.tsdb-run-text.is-on{color:var(--success);}
+
+/* ON / OFF — 두 칸짜리 스위치, 켜진 쪽만 채운다 */
+.tsdb-switch{
+  display:inline-flex;padding:0;gap:0;border:1px solid var(--text-faint);
+  background:var(--surface);cursor:pointer;font:inherit;
+}
+.tsdb-switch-opt{
+  min-width:50px;padding:6px 10px;font-size:12.5px;font-weight:700;
+  color:var(--text-faint);text-align:center;letter-spacing:.02em;transition:background .12s,color .12s;
+}
+.tsdb-switch:hover .tsdb-switch-opt{color:var(--text-dim);}
+.tsdb-switch:not(.is-on) .tsdb-switch-opt[data-v="off"]{background:var(--text-dim);color:#fff;}
+.tsdb-switch.is-on .tsdb-switch-opt[data-v="on"]{background:var(--text);color:#fff;}
+.tsdb-switch:focus-visible{outline:2px solid var(--accent);outline-offset:2px;}
+
+/* 3단: 폴더 · 설비 | 태그 | 요약 · 설정(2열) */
+.tsdb-body{display:grid;grid-template-columns:230px minmax(0,1fr) clamp(540px,40vw,760px);gap:12px;align-items:start;}
+
+/* 좌: 폴더 · 설비 */
+.tsdb-src{width:auto;display:flex;flex-direction:column;}
+.tsdb-src .sidebar-head{flex-shrink:0;}
+.tsdb-src-head2{border-top:1px solid var(--border);}
+.tsdb-src-list{max-height:calc(50vh - 110px);min-height:60px;}
+.tsdb-src-list .folder-row:focus-visible{outline:2px solid var(--accent);outline-offset:-2px;}
+.tsdb-src-empty{padding:12px 10px;color:var(--text-faint);font-size:12.5px;}
+.tsdb-src-count{flex-shrink:0;font-family:"SF Mono",Consolas,"D2Coding",monospace;font-size:11.5px;color:var(--text-dim);font-weight:600;}
+.tsdb-src-count i{font-style:normal;color:var(--text-faint);font-weight:400;}
+.tsdb-src-count.is-zero{color:var(--text-faint);font-weight:400;}
+.folder-row.is-selected .tsdb-src-count{color:var(--text);}
+.tsdb-src-foot{flex-shrink:0;padding:8px 14px 10px;border-top:1px solid var(--border-soft);font-size:11.5px;color:var(--text-faint);}
+
+/* 가운데: 태그 */
+.tsdb-tags{min-width:0;display:flex;flex-direction:column;gap:10px;}
+.tsdb-tags-head{flex-shrink:0;background:var(--surface);border:1px solid var(--border);}
+.tsdb-tags-head .toolbar{background:transparent;border:none;padding:9px 14px;}
+.tsdb-tags-head .tsdb-filter{border-top:1px solid var(--border-soft);gap:8px 12px;}
+.tsdb-title-kind{font-size:12px;font-weight:600;color:var(--text-faint);}
+.tsdb-filter .search-box{flex:1 1 200px;min-width:170px;}
+.tsdb-inline{display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:600;color:var(--text-dim);white-space:nowrap;}
+.tsdb-filter-select{min-width:0;padding:7px 10px;font-size:13px;}
+.tsdb-filter-select:focus, .tsdb-page-size:focus{outline:2px solid var(--accent);outline-offset:-1px;}
+.tsdb-range{display:flex;align-items:center;gap:6px;}
+.tsdb-range-input{width:140px;padding-left:10px;font-family:"SF Mono",Consolas,"D2Coding",monospace;font-size:12.5px;}
+.tsdb-page-size{min-width:0;margin-left:10px;padding:4px 8px;font-size:12.5px;}
+
+.tsdb-tags .table-wrap{display:flex;flex-direction:column;}
+.tsdb-pager{flex-shrink:0;}
+.tsdb-scroll{min-height:0;}
+.tsdb-table th, .tsdb-table td{padding-left:10px;padding-right:10px;}
+.tsdb-table td{padding-top:8px;padding-bottom:8px;}
+.tsdb-table .tsdb-chk-col{width:38px;padding-left:14px;padding-right:4px;}
+.tsdb-table input[type=checkbox]{width:15px;height:15px;margin:0;vertical-align:middle;cursor:pointer;accent-color:var(--text);}
+.tsdb-table tbody tr{cursor:pointer;user-select:none;}
+.tsdb-table tbody tr:not(.is-picked) td{color:var(--text-faint);}
+.tsdb-table tbody tr:not(.is-picked) td .addr{color:var(--text-faint);}
+.tsdb-table tbody tr:not(.is-picked) .name-col{font-weight:400;}
+.tsdb-table .tsdb-name{max-width:340px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.tsdb-table td.mono{font-size:12.5px;}
+.tsdb-table .tsdb-col-plc{width:140px;}
+.tsdb-keys{flex-shrink:0;padding:0 2px;}
+kbd{
+  font-family:"SF Mono",Consolas,"D2Coding",monospace;font-size:11px;padding:0 4px;
+  border:1px solid var(--border);border-bottom-width:2px;color:var(--text-dim);
+}
+
+/* 우: 요약 + 설정 / SQL / 운영 — 카드는 2열, 넘치면 이 칸 안에서만 스크롤 */
+.tsdb-cfg{
+  display:flex;flex-direction:column;gap:12px;min-width:0;
+  scrollbar-width:thin;scrollbar-color:var(--border) transparent;
+}
+.tsdb-card{
+  background:var(--surface);border:1px solid var(--border);
+  padding:12px 14px;display:flex;flex-direction:column;gap:8px;min-width:0;
+}
+.tsdb-card-head{font-weight:700;font-size:13.5px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
+.tsdb-card-sub{font-weight:400;font-size:12px;color:var(--text-faint);}
+.tsdb-field{display:flex;flex-direction:column;gap:4px;min-width:0;}
+.tsdb-field>span{font-size:12px;font-weight:600;color:var(--text-dim);}
+/* 추천값과 다른 설정 — 라벨 옆에 짧게 */
+.tsdb-field.is-custom>span::after{content:" · 추천과 다름";font-weight:400;color:var(--warning);}
+.tsdb-field select, .tsdb-field input{
+  width:100%;font:inherit;font-size:13px;padding:6px 8px;border:1px solid var(--border);
+  background:var(--surface);color:var(--text);min-width:0;
+}
+.tsdb-field select:focus, .tsdb-field input:focus{outline:2px solid var(--accent);outline-offset:-1px;}
+.tsdb-field select:disabled, .tsdb-field input:disabled{background:var(--surface-alt);color:var(--text-faint);cursor:not-allowed;}
+.tsdb-field-row{display:grid;grid-template-columns:1fr 1fr;gap:8px;}
+.tsdb-hint{margin:0;font-size:12px;line-height:1.5;color:var(--text-faint);}
+
+.tsdb-sum{flex-shrink:0;}
+.tsdb-sum-total{font-size:13px;color:var(--text-dim);}
+.tsdb-sum-total b{color:var(--text);font-variant-numeric:tabular-nums;}
+.tsdb-sum-wrap{max-height:168px;overflow-y:auto;scrollbar-width:thin;}
+.tsdb-sum-table{width:100%;border-collapse:collapse;font-size:12.5px;}
+.tsdb-sum-table th{
+  position:sticky;top:0;background:var(--surface);
+  text-align:left;font-size:11.5px;font-weight:600;color:var(--text-faint);padding:4px 6px;border-bottom:1px solid var(--border);
+}
+.tsdb-sum-table th:not(:first-child){text-align:right;}
+.tsdb-sum-table td{padding:5px 6px;border-bottom:1px solid var(--border-soft);max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.tsdb-sum-table td.num{text-align:right;font-family:"SF Mono",Consolas,"D2Coding",monospace;font-size:12px;}
+.tsdb-sum-table tbody tr[data-kind]{cursor:pointer;}
+.tsdb-sum-table tbody tr[data-kind]:hover td{background:var(--surface-alt);}
+.tsdb-sum-table tr.is-current td, .tsdb-sum-table tr.is-current:hover td{background:var(--select);font-weight:600;}
+.tsdb-sum-kind{color:var(--text-faint);font-size:11px;margin-right:6px;font-weight:400;}
+.tsdb-sum-empty{color:var(--text-faint);text-align:center;padding:14px 6px !important;}
+
+/* 설정 / SQL / 운영 전환 */
+.tsdb-subnav{flex-shrink:0;}
+.tsdb-subnav .range-btn{flex:1;}
+.tsdb-subnav .range-btn:focus-visible{outline:2px solid var(--accent);outline-offset:-2px;}
+.tsdb-pane{display:none;}
+.tsdb-pane.is-active{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:start;flex-shrink:0;}
+.tsdb-pane[data-pane="sql"] .tsdb-card, .tsdb-pane[data-pane="ops"] .tsdb-card:last-child{grid-column:1 / -1;}
+
+.tsdb-tiers{list-style:none;margin:2px 0 0;padding:0;border:1px solid var(--border-soft);}
+.tsdb-tiers li{display:flex;gap:10px;align-items:baseline;padding:5px 8px;font-size:12px;border-top:1px solid var(--border-soft);}
+.tsdb-tiers li:first-child{border-top:none;}
+.tsdb-tiers b{flex:0 0 96px;font-weight:600;color:var(--text);font-variant-numeric:tabular-nums;}
+.tsdb-tiers span{color:var(--text-dim);min-width:0;}
+
+.tsdb-sql{margin:0;overflow-x:auto;font-size:11.5px;line-height:1.55;tab-size:2;}
+
+.tsdb-stat{display:grid;grid-template-columns:1fr 1fr;gap:8px 14px;margin:0;}
+.tsdb-stat div{display:flex;flex-direction:column;gap:1px;min-width:0;}
+.tsdb-stat dt{font-size:11.5px;color:var(--text-faint);}
+.tsdb-stat dd{margin:0;font-size:13px;font-weight:600;color:var(--text);font-variant-numeric:tabular-nums;}
+.tsdb-btn-row{display:flex;flex-wrap:wrap;gap:6px;}
+
+.tsdb-change-list{list-style:none;margin:0;padding:0;max-height:180px;overflow-y:auto;}
+.tsdb-change-list:empty{display:none;}
+.tsdb-change-list li{display:flex;justify-content:space-between;gap:10px;padding:5px 2px;font-size:12.5px;border-top:1px solid var(--border-soft);}
+.tsdb-change-list li span:first-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.tsdb-change-list .num{font-family:"SF Mono",Consolas,"D2Coding",monospace;font-size:12px;color:var(--text-dim);white-space:nowrap;}
+
+/* 아래 버튼 줄 — 카드가 길어져도 오른쪽 칸 바닥에 붙어 항상 보인다 */
+.tsdb-foot{
+  display:flex;align-items:center;gap:10px;flex-shrink:0;margin-top:auto;
+  position:sticky;bottom:0;z-index:2;background:var(--bg);padding:8px 0 0;border-top:1px solid var(--border);
+}
+.tsdb-foot-note{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+
+/* ── 한 화면 고정(넓은 화면) — 페이지 스크롤 없이 각 칸 안에서만 스크롤 ── */
+@media (min-width:1101px){
+  body:has(#tab-tsdb.is-active){height:100vh;overflow:hidden;display:flex;flex-direction:column;}
+  body:has(#tab-tsdb.is-active) .topbar{flex-shrink:0;}
+  body:has(#tab-tsdb.is-active) .app{flex:1;min-height:0;padding-top:14px;padding-bottom:14px;display:flex;flex-direction:column;}
+  #tab-tsdb.is-active{flex:1;min-height:0;align-items:stretch;}
+  .tsdb{min-height:0;}
+  .tsdb-body{flex:1;min-height:0;align-items:stretch;}
+  .tsdb-src, .tsdb-tags, .tsdb-cfg{min-height:0;}
+  /* 좌: 폴더 목록이 남는 높이를 다 쓰고, 설비 목록은 내용만큼(최대 35%) */
+  .tsdb-src-list{max-height:none;}
+  #tsdbFolderList{flex:1 1 0;min-height:80px;}
+  #tsdbEquipList{flex:0 1 auto;max-height:35%;}
+  /* 가운데: 표만 스크롤, 페이지 이동 줄은 위에 고정 */
+  .tsdb-tags .table-wrap{flex:1;min-height:0;overflow:hidden;}
+  .tsdb-scroll{flex:1;overflow:auto;}
+  /* 우 */
+  .tsdb-cfg{overflow-y:auto;padding-right:2px;}
+}
+
+/* 1366~1500: 좌 칸 좁게, 표에서 PLC 열은 숨김(행에 마우스를 올리면 이름 칸 툴팁 · 검색으로 확인) */
+@media (max-width:1500px){
+  .tsdb-body{grid-template-columns:200px minmax(0,1fr) clamp(520px,40vw,760px);}
+  .tsdb-table .tsdb-col-plc{display:none;}
+  .tsdb-head-note{display:none;}
+}
+/* 그보다 좁으면 상세 설정을 표 아래로(페이지 스크롤 허용) */
+@media (max-width:1100px){
+  .tsdb-body{grid-template-columns:200px minmax(0,1fr);}
+  .tsdb-cfg{grid-column:1 / -1;}
+  .tsdb-scroll{max-height:70vh;overflow:auto;}
+}
+@media (max-width:860px){
+  .tsdb-body{grid-template-columns:minmax(0,1fr);}
+  .tsdb-pane.is-active{grid-template-columns:minmax(0,1fr);}
+  .tsdb-range{width:100%;}
+  .tsdb-range-input{flex:1;width:auto;}
+}

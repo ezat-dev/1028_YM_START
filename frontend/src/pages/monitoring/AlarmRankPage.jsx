@@ -1,10 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 import * as XLSX from 'xlsx';
+import Modal from '../../components/ui/Modal';
 import Toast from '../../components/ui/Toast';
 import { useToast } from '../../hooks/useToast';
 import { getFolders, getHistoryRange } from '../../api/monitoring/alarmApi';
+import { useMonitorSlot } from '../../context/MonitorSlotContext';
+import { useAuth } from '../../context/AuthContext';
 import './AlarmRankPage.css';
+import BigScreenButton from '../../components/BigScreenButton';
 
 /*
  * 모니터링 > 경보랭킹 — "무엇이 자주 · 오래 문제인가"를 보는 분석 화면(이력 목록은 경보모니터링이 맡는다).
@@ -56,18 +61,25 @@ const byName = (x, y) => String(x).localeCompare(String(y), 'ko', { numeric: tru
 
 const PERIODS = [
   { key: 'today', label: '오늘' },
+  { key: 'd3', label: '3일', monOnly: true }, // 대형 모니터링 상세 설정에서 고른 경우에만 보인다
   { key: 'week', label: '7일' },
   { key: 'month', label: '1개월' },
   { key: 'quarter', label: '3개월' },
 ];
 
-/** 기간 → [시작, 끝) 과 바로 앞 같은 길이의 기간 */
-function rangeOf(key, customFrom, customTo) {
+/**
+ * 기간 → [시작, 끝) 과 바로 앞 같은 길이의 기간.
+ * fromHour: '오늘'을 몇 시부터 셀지(작업 시작 시각) — 아직 그 시각 전이면 어제 같은 시각부터
+ */
+function rangeOf(key, customFrom, customTo, fromHour = 0) {
   const now = new Date();
   const today = startOfDay(now);
   let from;
   let to = now;
-  if (key === 'today') from = today;
+  if (key === 'today') {
+    from = new Date(today.getTime() + fromHour * 3600000);
+    if (from > now) from = addDays(from, -1);
+  } else if (key === 'd3') from = addDays(today, -2);
   else if (key === 'week') from = addDays(today, -6);
   else if (key === 'month') from = monthsAgo(now, 1);
   else if (key === 'quarter') from = monthsAgo(now, 3);
@@ -84,11 +96,360 @@ function rangeOf(key, customFrom, customTo) {
 
 const REPEAT_MIN = 2; // 같은 설비에서 같은 알람이 하루 2번 이상 = 반복
 
+/** 막대 그래프 Y축 — 가장 큰 값을 1·2·5 단위 눈금으로 올려 잡고, 막대가 맨 위에 닿지 않게 한 칸 여유 */
+function niceScale(topValue) {
+  const top = Math.max(1, topValue);
+  const rough = top / 4;
+  const mag = 10 ** Math.floor(Math.log10(rough));
+  const n = rough / mag;
+  const step = Math.max(1, (n <= 1 ? 1 : n <= 2 ? 2 : n <= 5 ? 5 : 10) * mag);
+  let max = Math.ceil(top / step) * step;
+  if (top / max > 0.9) max += step;
+  const ticks = [];
+  for (let v = 0; v <= max; v += step) ticks.push(v);
+  return { max, ticks };
+}
+
+const pctOf = (cur, prev) => (prev > 0 ? Math.round(((cur - prev) / prev) * 100) : null);
+function pctText(cur, prev) {
+  const p = pctOf(cur, prev);
+  if (p == null) return cur > 0 ? '신규' : '-';
+  if (p === 0) return '0%';
+  return `${p > 0 ? '+' : '−'}${Math.abs(p)}%`;
+}
+
+const LONG_MIN = 30; // 조치가 이만큼(분) 넘게 걸리면 장시간 조치
+const isDay = (s) => { const h = Number(String(s ?? '').replace('T', ' ').slice(11, 13)); return h >= 8 && h < 20; }; // 주간 08~20시
+
+/** 경보 발생 현황 보고 — 화면에 걸린 조건(기간 · 설비)의 이번 · 지난 기간 이력으로 계산 */
+function buildReport({ rows, prows, range, folders, byHour }) {
+  const minsOf = (a) => (a.clearTime ? (toMs(a.clearTime) - toMs(a.occurTime)) : NaN);
+  const sumUp = (list) => {
+    const d = dursOf(list);
+    return {
+      total: list.length,
+      open: list.filter((a) => !a.clearTime).length,
+      avg: avgOf(d),
+      max: d.length ? Math.max(...d) : NaN,
+      long: d.filter((x) => x >= LONG_MIN * 60000).length,
+      kinds: new Set(list.map((a) => `${a.folderId}|${a.alarmMsg}`)).size,
+    };
+  };
+  const cur = sumUp(rows);
+  const prev = sumUp(prows);
+
+  // 설비별
+  const equips = folders.map((f) => {
+    const mine = rows.filter((a) => String(a.folderId) === String(f.folderId));
+    const s = sumUp(mine);
+    const cnt = new Map();
+    mine.forEach((a) => cnt.set(a.alarmMsg, (cnt.get(a.alarmMsg) || 0) + 1));
+    const top = [...cnt.entries()].sort((x, y) => y[1] - x[1] || byName(x[0], y[0]))[0];
+    return { id: f.folderId, name: f.folderName, ...s, prev: prows.filter((a) => String(a.folderId) === String(f.folderId)).length, topMsg: top ? top[0] : '', topCnt: top ? top[1] : 0 };
+  }).sort((a, b) => b.total - a.total || byName(a.name, b.name));
+
+  // 알람(설비 + 메시지)별 — 많은 순, 누적 비율
+  const prevCnt = new Map();
+  prows.forEach((a) => { const k = `${a.folderId}|${a.alarmMsg}`; prevCnt.set(k, (prevCnt.get(k) || 0) + 1); });
+  const gm = new Map();
+  rows.forEach((a) => {
+    const k = `${a.folderId}|${a.alarmMsg}`;
+    if (!gm.has(k)) gm.set(k, { key: k, folder: a.folderName, msg: a.alarmMsg, list: [] });
+    gm.get(k).list.push(a);
+  });
+  let cum = 0;
+  const alarms = [...gm.values()]
+    .map((g) => {
+      const d = dursOf(g.list);
+      const days = new Map();
+      g.list.forEach((a) => { const k = dayKey(a.occurTime); days.set(k, (days.get(k) || 0) + 1); });
+      return { ...g, count: g.list.length, prev: prevCnt.get(g.key) || 0, avg: avgOf(d), max: d.length ? Math.max(...d) : NaN, repeatDays: [...days.values()].filter((n) => n >= REPEAT_MIN).length };
+    })
+    .sort((a, b) => b.count - a.count || byName(a.msg, b.msg))
+    .map((g) => { cum += g.count; return { ...g, cum: cur.total ? cum / cur.total : 0 }; });
+
+  // 주간 · 야간
+  const shifts = [
+    { label: '주간 (08~20시)', list: rows.filter((a) => isDay(a.occurTime)) },
+    { label: '야간 (20~08시)', list: rows.filter((a) => !isDay(a.occurTime)) },
+  ].map((x) => ({ label: x.label, ...sumUp(x.list) }));
+
+  // 추이 — 오늘이면 시간대별, 아니면 날짜별
+  let trend;
+  if (byHour) {
+    const c = new Map();
+    rows.forEach((a) => { const h = Number(String(a.occurTime ?? '').replace('T', ' ').slice(11, 13)); c.set(h, (c.get(h) || 0) + 1); });
+    trend = Array.from({ length: 24 }, (_, h) => ({ key: h, label: `${h}시`, cnt: c.get(h) || 0 }));
+  } else {
+    const c = new Map();
+    rows.forEach((a) => { const k = dayKey(a.occurTime); c.set(k, (c.get(k) || 0) + 1); });
+    trend = [];
+    for (let i = 0; i < 400; i += 1) {
+      const d = addDays(range.from, i);
+      if (d >= range.to) break;
+      trend.push({ key: ymd(d), label: `${d.getMonth() + 1}/${d.getDate()}`, cnt: c.get(ymd(d)) || 0 });
+    }
+  }
+
+  const longList = rows
+    .map((a) => ({ ...a, ms: minsOf(a) }))
+    .filter((a) => Number.isFinite(a.ms) && a.ms >= LONG_MIN * 60000)
+    .sort((a, b) => b.ms - a.ms);
+  const openList = rows.filter((a) => !a.clearTime).sort((a, b) => String(a.occurTime).localeCompare(String(b.occurTime)));
+
+  return { cur, prev, equips, alarms, shifts, trend, longList, openList };
+}
+
+function durDelta(c, p) {
+  if (!Number.isFinite(c) || !Number.isFinite(p)) return '-';
+  if (Math.round(c / 60000) === Math.round(p / 60000)) return '±0';
+  return `${c > p ? '+' : '−'}${dur(Math.abs(c - p))}`;
+}
+
+/** 보고서 본문 — 팝업과 인쇄(PDF)가 같은 것을 쓴다. onNote가 있으면 특이사항을 입력 칸으로 */
+// 설비 선 색 — 먹색 · 남색 3단계(4~6번째는 같은 색 점선). 설비 순서로 고정
+
+function ReportSheet({ rep, scope, fromDay, toDay, days, prevFromDay, prevToDay, writer, madeAt, byHour, multi, note, onNote }) {
+  const scale = niceScale(Math.max(0, ...rep.trend.map((t) => t.cnt)));
+  const xStep = Math.max(1, Math.ceil(rep.trend.length / 15));
+  const { cur, prev } = rep;
+  let no = 0;
+  const sec = (title) => { no += 1; return <h2>{no}. {title}</h2>; };
+  const top = rep.alarms.slice(0, 10);
+
+  return (
+    <article className="arr-doc">
+      <header className="arr-doc-top">
+        <div className="arr-doc-title">
+          <h1>경보 발생 현황 보고</h1>
+          <p>{scope} · {fromDay} ~ {toDay}</p>
+        </div>
+        <table className="arr-sign" aria-label="결재">
+          <tbody>
+            <tr><th rowSpan={2} className="arr-sign-side">결<br />재</th><th>담당</th><th>검토</th><th>승인</th></tr>
+            <tr><td /><td /><td /></tr>
+          </tbody>
+        </table>
+      </header>
+
+      <table className="arr-t arr-info">
+        <colgroup><col style={{ width: '13%' }} /><col style={{ width: '37%' }} /><col style={{ width: '13%' }} /><col /></colgroup>
+        <tbody>
+          <tr><th>대상 설비</th><td>{scope}</td><th>조회 기간</th><td>{fromDay} ~ {toDay} ({days}일)</td></tr>
+          <tr><th>작성자</th><td>{writer || '-'}</td><th>비교 기간</th><td>{prevFromDay} ~ {prevToDay}</td></tr>
+          <tr><th>작성 일시</th><td>{madeAt}</td><th>기준</th><td>조치 시간 = 발생 ~ 해제 · 장시간 = {LONG_MIN}분 이상</td></tr>
+        </tbody>
+      </table>
+
+      <section className="arr-sec">
+        {sec('발생 현황')}
+        <table className="arr-t arr-num">
+          <thead><tr><th>구분</th><th>발생</th><th>알람 종류</th><th>평균 조치</th><th>최장 조치</th><th>장시간 조치</th><th>미해제</th></tr></thead>
+          <tbody>
+            <tr><th>이번 기간</th><td className="is-b">{fmtN(cur.total)}건</td><td>{cur.kinds}종</td><td>{dur(cur.avg)}</td><td>{dur(cur.max)}</td><td>{cur.long}건</td><td>{cur.open}건</td></tr>
+            <tr><th>지난 기간</th><td>{fmtN(prev.total)}건</td><td>{prev.kinds}종</td><td>{dur(prev.avg)}</td><td>{dur(prev.max)}</td><td>{prev.long}건</td><td>{prev.open}건</td></tr>
+            <tr className="is-diff"><th>증감</th><td>{delta(cur.total, prev.total)} ({pctText(cur.total, prev.total)})</td><td>{delta(cur.kinds, prev.kinds)}</td><td>{durDelta(cur.avg, prev.avg)}</td><td>{durDelta(cur.max, prev.max)}</td><td>{delta(cur.long, prev.long)}</td><td>{delta(cur.open, prev.open)}</td></tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section className="arr-sec">
+        {sec(byHour ? '시간대별 발생' : '일자별 발생')}
+        <div className="arr-chart">
+          <div className="arr-yaxis" style={{ width: `${String(scale.max).length + 1}ch` }}>
+            {scale.ticks.map((v) => <span key={v} style={{ bottom: `${(v / scale.max) * 100}%` }}>{v}</span>)}
+          </div>
+          <div className="arr-plot">
+            <div className="arr-bars" style={{ '--grid': `${100 / (scale.ticks.length - 1)}%` }}>
+              {rep.trend.map((t) => <i key={t.key} style={{ '--h': `${(t.cnt / scale.max) * 100}%` }} title={`${t.label} ${t.cnt}건`} />)}
+            </div>
+            <div className="arr-xaxis">
+              {rep.trend.map((t, i) => <span key={t.key}>{i % xStep === 0 || i === rep.trend.length - 1 ? t.label : ''}</span>)}
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {multi && (
+        <section className="arr-sec">
+          {sec('설비별 현황')}
+          <table className="arr-t arr-num">
+            <colgroup><col style={{ width: '9%' }} /><col style={{ width: '8%' }} /><col style={{ width: '8%' }} /><col style={{ width: '8%' }} /><col style={{ width: '10%' }} /><col style={{ width: '10%' }} /><col style={{ width: '8%' }} /><col style={{ width: '7%' }} /><col /></colgroup>
+            <thead><tr><th>설비</th><th>발생</th><th>지난 기간</th><th>증감</th><th>평균 조치</th><th>최장 조치</th><th>장시간</th><th>미해제</th><th>가장 많은 알람</th></tr></thead>
+            <tbody>
+              {rep.equips.map((e) => (
+                <tr key={e.id}>
+                  <th>{e.name}</th>
+                  <td className="is-b">{e.total}</td>
+                  <td>{e.prev}</td>
+                  <td>{delta(e.total, e.prev)}</td>
+                  <td>{dur(e.avg)}</td>
+                  <td>{dur(e.max)}</td>
+                  <td>{e.long || '-'}</td>
+                  <td>{e.open || '-'}</td>
+                  <td className="is-l">{e.topMsg ? `${e.topMsg} (${e.topCnt})` : '-'}</td>
+                </tr>
+              ))}
+              <tr className="is-sum">
+                <th>합계</th><td className="is-b">{cur.total}</td><td>{prev.total}</td><td>{delta(cur.total, prev.total)}</td><td>{dur(cur.avg)}</td><td>{dur(cur.max)}</td><td>{cur.long || '-'}</td><td>{cur.open || '-'}</td><td />
+              </tr>
+            </tbody>
+          </table>
+        </section>
+      )}
+
+      <section className="arr-sec">
+        {sec(`주요 알람 (발생 상위 ${top.length || 10})`)}
+        <table className="arr-t arr-num">
+          <colgroup><col style={{ width: '5%' }} />{multi && <col style={{ width: '8%' }} />}<col /><col style={{ width: '7%' }} /><col style={{ width: '8%' }} /><col style={{ width: '7%' }} /><col style={{ width: '7%' }} /><col style={{ width: '10%' }} /><col style={{ width: '10%' }} /><col style={{ width: '7%' }} /></colgroup>
+          <thead><tr><th>순위</th>{multi && <th>설비</th>}<th>알람</th><th>발생</th><th>누적 비율</th><th>지난</th><th>증감</th><th>평균 조치</th><th>최장 조치</th><th title={`하루 ${REPEAT_MIN}번 이상 난 날`}>반복일</th></tr></thead>
+          <tbody>
+            {top.map((g, i) => (
+              <tr key={g.key}>
+                <td>{i + 1}</td>
+                {multi && <td>{g.folder}</td>}
+                <td className="is-l">{g.msg}</td>
+                <td className="is-b">{g.count}</td>
+                <td>{Math.round(g.cum * 100)}%</td>
+                <td>{g.prev}</td>
+                <td>{delta(g.count, g.prev)}</td>
+                <td>{dur(g.avg)}</td>
+                <td>{dur(g.max)}</td>
+                <td>{g.repeatDays || '-'}</td>
+              </tr>
+            ))}
+            {!top.length && <tr><td colSpan={multi ? 10 : 9} className="arr-none">해당 기간에 발생한 알람이 없습니다.</td></tr>}
+          </tbody>
+        </table>
+      </section>
+
+      <section className="arr-sec">
+        {sec('근무 시간대별')}
+        <table className="arr-t arr-num">
+          <thead><tr><th>구분</th><th>발생</th><th>비율</th><th>평균 조치</th><th>최장 조치</th><th>장시간 조치</th><th>미해제</th></tr></thead>
+          <tbody>
+            {rep.shifts.map((s) => (
+              <tr key={s.label}>
+                <th>{s.label}</th>
+                <td className="is-b">{s.total}</td>
+                <td>{cur.total ? `${Math.round((s.total / cur.total) * 100)}%` : '-'}</td>
+                <td>{dur(s.avg)}</td>
+                <td>{dur(s.max)}</td>
+                <td>{s.long}</td>
+                <td>{s.open}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </section>
+
+      <section className="arr-sec">
+        {sec(`장시간 조치 내역 (${LONG_MIN}분 이상)`)}
+        <table className="arr-t arr-num">
+          <colgroup><col style={{ width: '17%' }} /><col style={{ width: '8%' }} /><col /><col style={{ width: '17%' }} /><col style={{ width: '11%' }} /><col style={{ width: '10%' }} /></colgroup>
+          <thead><tr><th>발생</th><th>설비</th><th>알람</th><th>해제</th><th>조치 시간</th><th>확인자</th></tr></thead>
+          <tbody>
+            {rep.longList.slice(0, 15).map((a, i) => (
+              <tr key={a.historyId ?? `${a.occurTime}-${i}`}>
+                <td>{hm16(a.occurTime)}</td>
+                <td>{a.folderName}</td>
+                <td className="is-l">{a.alarmMsg}</td>
+                <td>{hm16(a.clearTime)}</td>
+                <td className="is-b">{dur(a.ms)}</td>
+                <td>{a.ackUser || '-'}</td>
+              </tr>
+            ))}
+            {!rep.longList.length && <tr><td colSpan={6} className="arr-none">{LONG_MIN}분 이상 걸린 조치가 없습니다.</td></tr>}
+          </tbody>
+        </table>
+        {rep.longList.length > 15 && <p className="arr-more">외 {rep.longList.length - 15}건</p>}
+      </section>
+
+      <section className="arr-sec">
+        {sec('미해제 알람')}
+        <table className="arr-t arr-num">
+          <colgroup><col style={{ width: '17%' }} /><col style={{ width: '8%' }} /><col /><col style={{ width: '14%' }} /></colgroup>
+          <thead><tr><th>발생</th><th>설비</th><th>알람</th><th>경과</th></tr></thead>
+          <tbody>
+            {rep.openList.slice(0, 15).map((a, i) => (
+              <tr key={a.historyId ?? `${a.occurTime}-${i}`}>
+                <td>{hm16(a.occurTime)}</td>
+                <td>{a.folderName}</td>
+                <td className="is-l">{a.alarmMsg}</td>
+                <td className="is-b">{dur(Date.now() - toMs(a.occurTime))}</td>
+              </tr>
+            ))}
+            {!rep.openList.length && <tr><td colSpan={4} className="arr-none">미해제 알람이 없습니다.</td></tr>}
+          </tbody>
+        </table>
+        {rep.openList.length > 15 && <p className="arr-more">외 {rep.openList.length - 15}건</p>}
+      </section>
+
+      <section className="arr-sec">
+        {sec('특이사항 및 조치 계획')}
+        {onNote
+          ? <textarea className="arr-note" value={note} onChange={(e) => onNote(e.target.value)} rows={5} aria-label="특이사항 및 조치 계획" />
+          : <div className="arr-note is-print">{note}</div>}
+      </section>
+    </article>
+  );
+}
+
+/** 내용 요약 팝업 — PDF 출력은 브라우저 인쇄 창의 "PDF로 저장" */
+function ReportModal({ rows, prows, range, folders, scope, byHour, writer, onClose }) {
+  const rep = useMemo(() => buildReport({ rows, prows, range, folders, byHour }), [rows, prows, range, folders, byHour]);
+  const madeAt = useMemo(() => hm16(sqlDt(new Date())), []);
+  const [note, setNote] = useState('');
+  const fromDay = ymd(range.from);
+  const toDay = ymd(new Date(range.to.getTime() - 1));
+  const sheet = {
+    rep, scope, fromDay, toDay, byHour, writer, madeAt, note,
+    days: Math.max(1, Math.round((startOfDay(new Date(range.to.getTime() - 1)) - startOfDay(range.from)) / 86400000) + 1),
+    prevFromDay: ymd(range.prevFrom),
+    prevToDay: ymd(new Date(range.prevTo.getTime() - 1)),
+    multi: folders.length > 1,
+  };
+
+  // 인쇄 창의 기본 파일 이름이 보고서 이름이 되게 잠깐 문서 제목을 바꾼다
+  const printPdf = () => {
+    const old = document.title;
+    document.title = `경보발생현황_${scope}_${fromDay}_${toDay}`;
+    window.print();
+    document.title = old;
+  };
+
+  return (
+    <>
+      <Modal
+        title="내용 요약"
+        onClose={onClose}
+        xl
+        className="arr-modal"
+        footer={(
+          <>
+            <span className="arr-foot-note">특이사항 칸은 PDF에 함께 들어갑니다. 저장되지는 않습니다.</span>
+            <button type="button" className="mes-btn mes-btn-secondary" onClick={onClose}>닫기</button>
+            <button type="button" className="mes-btn mes-btn-primary" onClick={printPdf}>PDF 출력</button>
+          </>
+        )}
+      >
+        <ReportSheet {...sheet} onNote={setNote} />
+      </Modal>
+      {createPortal(<div className="arr-print-root"><ReportSheet {...sheet} /></div>, document.body)}
+    </>
+  );
+}
+
 export default function AlarmRankPage() {
   const navigate = useNavigate();
   const { toast, showToast } = useToast();
 
-  const [period, setPeriod] = useState('month');
+  // 대형 모니터링에서 돌 때 — 그쪽 상세 설정의 기간(오늘 몇 시부터 · 3일 · 7일 · 1개월)
+  const mon = useMonitorSlot();
+  const monPeriod = mon?.cfg?.period;
+  const hourRef = useRef(mon?.cfg?.fromHour ?? 0);
+  hourRef.current = mon?.cfg?.fromHour ?? 0;
+  const [period, setPeriod] = useState(() => monPeriod ?? 'month');
   const [customFrom, setCustomFrom] = useState(() => ymd(monthsAgo(new Date(), 1)));
   const [customTo, setCustomTo] = useState(() => ymd(new Date()));
   const [folderSel, setFolderSel] = useState(''); // folderId
@@ -98,11 +459,13 @@ export default function AlarmRankPage() {
   const [loading, setLoading] = useState(false);
   const [trendMode, setTrendMode] = useState('date'); // date | hour
   const [fixSort, setFixSort] = useState('count'); // count | long
-  const rangeRef = useRef(rangeOf('month'));
+  const [reportOpen, setReportOpen] = useState(false); // 내용 요약(보고서) 팝업
+  const { user } = useAuth();
+  const rangeRef = useRef(rangeOf(monPeriod ?? 'month', undefined, undefined, mon?.cfg?.fromHour ?? 0));
   const reqRef = useRef(0);
 
   const load = useCallback(async (key, cf, ct) => {
-    const r = rangeOf(key, cf, ct);
+    const r = rangeOf(key, cf, ct, hourRef.current);
     rangeRef.current = r;
     const req = ++reqRef.current;
     setLoading(true);
@@ -123,9 +486,17 @@ export default function AlarmRankPage() {
 
   useEffect(() => {
     getFolders().then((res) => setFolders((res.data ?? []).slice().sort((x, y) => byName(x.folderName, y.folderName)))).catch(() => {});
-    load('month');
+    load(monPeriod ?? 'month');
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  // 대형 모니터링 설정을 바꾸면 바로 다시 불러온다
+  const monHour = mon?.cfg?.fromHour;
+  const firstMon = useRef(true);
+  useEffect(() => {
+    if (firstMon.current) { firstMon.current = false; return; }
+    if (monPeriod) { setPeriod(monPeriod); load(monPeriod); }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [monPeriod, monHour]);
 
   const pickPeriod = (key) => { setPeriod(key); load(key); };
   const applyCustom = () => { setPeriod('custom'); load('custom', customFrom, customTo); };
@@ -194,7 +565,9 @@ export default function AlarmRankPage() {
     }
     return out;
   }, [rows, prows, byHour, r]);
-  const trendMax = Math.max(1, ...trend.map((t) => Math.max(t.cnt, t.prev)));
+  // Y축 자동 — 가장 큰 값(이번·지난 기간)을 1·2·5 단위 눈금으로
+  const trendScale = useMemo(() => niceScale(Math.max(0, ...trend.map((t) => Math.max(t.cnt, t.prev)))), [trend]);
+  const trendMax = trendScale.max;
   const peak = trend.reduce((mx, t) => (t.cnt > (mx?.cnt ?? 0) ? t : mx), null);
 
   // ── ② 설비별 ──
@@ -208,8 +581,37 @@ export default function AlarmRankPage() {
       avg: avgOf(dursOf(mine)),
       open: mine.filter((a) => !a.clearTime).length,
     };
-  }).sort((a, b) => b.count - a.count || byName(a.name, b.name)), [shownFolders, rows, prows]);
+  }).sort((a, b) => byName(a.name, b.name)), [shownFolders, rows, prows]); // MBF1~MBF6 순서
   const folderMax = Math.max(1, ...byFolder.map((f) => f.count));
+  // 표 아래 선 그래프 — 위 ① 추이와 같은 칸(날짜 · 시간대)으로 설비마다 한 줄. 표는 합계, 선은 언제 몰렸는지
+  const foldTrend = useMemo(() => {
+    const keyOf = byHour
+      ? (a) => Number(String(a.occurTime ?? '').replace('T', ' ').slice(11, 13))
+      : (a) => dayKey(a.occurTime);
+    return byFolder.map((f) => {
+      const m = new Map();
+      rows.forEach((a) => { if (String(a.folderId) === String(f.folderId)) { const k = keyOf(a); m.set(k, (m.get(k) || 0) + 1); } });
+      return { ...f, pts: trend.map((t) => m.get(t.key) || 0) };
+    });
+  }, [byFolder, rows, trend, byHour]);
+  // 그래프용 가공 — 날짜별일 때 발생이 없던 앞쪽 날을 잘라 몰린 구간이 보이게(최소 7일은 남김), 설비마다 최다 발생 칸
+  const foldView = useMemo(() => {
+    const n = trend.length;
+    let start = 0;
+    if (!byHour) {
+      const first = trend.findIndex((_, i) => foldTrend.some((f) => f.pts[i] > 0));
+      if (first > 0) start = Math.max(0, Math.min(first - 1, n - 7));
+    }
+    const labels = trend.slice(start).map((t) => t.label);
+    const rowsV = foldTrend.map((f) => {
+      const pts = f.pts.slice(start);
+      let pi = -1;
+      pts.forEach((v, i) => { if (v > 0 && (pi < 0 || v > pts[pi])) pi = i; });
+      return { ...f, pts, peak: pi >= 0 ? { label: labels[pi], v: pts[pi] } : null };
+    });
+    return { cut: start, labels, rows: rowsV };
+  }, [foldTrend, trend, byHour]);
+  const foldScale = useMemo(() => niceScale(Math.max(1, ...foldView.rows.flatMap((f) => f.pts))), [foldView]);
 
   // ── ③ 메시지 × 설비 ──
   const matrix = useMemo(() => {
@@ -276,8 +678,10 @@ export default function AlarmRankPage() {
       <header className="ar-top">
         <h2 className="mes-page-title">경보랭킹</h2>
         <div className="ar-seg" role="group" aria-label="기간">
-          {PERIODS.map((p) => (
-            <button key={p.key} type="button" className={period === p.key ? 'is-on' : ''} aria-pressed={period === p.key} onClick={() => pickPeriod(p.key)}>{p.label}</button>
+          {PERIODS.filter((p) => !p.monOnly || period === p.key).map((p) => (
+            <button key={p.key} type="button" className={period === p.key ? 'is-on' : ''} aria-pressed={period === p.key} onClick={() => pickPeriod(p.key)}>
+              {p.key === 'today' && hourRef.current ? `오늘 ${String(hourRef.current).padStart(2, '0')}시~` : p.label}
+            </button>
           ))}
         </div>
         <input type="date" className="mes-field-inline ar-date" value={period === 'custom' ? customFrom : fromDay} max={ymd(new Date())}
@@ -291,8 +695,10 @@ export default function AlarmRankPage() {
           {folders.map((f) => <option key={f.folderId} value={f.folderId}>{f.folderName}</option>)}
         </select>
         <span className="ar-top-gap" />
+        <button type="button" className="mes-btn mes-btn-secondary ar-btn" onClick={() => setReportOpen(true)} disabled={loading}>내용 요약</button>
         <button type="button" className="mes-btn mes-btn-secondary ar-btn" onClick={() => goHistory()}>이력 보기</button>
         <button type="button" className="mes-btn mes-btn-secondary ar-btn" onClick={exportExcel} disabled={!rows.length}>엑셀</button>
+        <BigScreenButton page="/monitoring/alarmRank" className="mes-btn mes-btn-secondary ar-btn" />
       </header>
 
       {/* ── 2×2 ── */}
@@ -310,9 +716,11 @@ export default function AlarmRankPage() {
             )}
           </header>
           <div className="ar-chart">
-            <div className="ar-yaxis" aria-hidden="true"><span>{trendMax}</span><span>{Math.round(trendMax / 2)}</span><span>0</span></div>
+            <div className="ar-yaxis" aria-hidden="true" style={{ width: `${String(trendMax).length + 1}ch` }}>
+              {trendScale.ticks.map((v) => <span key={v} style={{ bottom: `${(v / trendMax) * 100}%` }}>{v}</span>)}
+            </div>
             <div className="ar-plot">
-              <div className="ar-bars" role="img" aria-label={`${byHour ? '시간대별' : '날짜별'} 발생 건수`}>
+              <div className="ar-bars" style={{ '--grid': `${100 / (trendScale.ticks.length - 1)}%` }} role="img" aria-label={`${byHour ? '시간대별' : '날짜별'} 발생 건수`}>
                 {trend.map((t) => (
                   <button
                     key={t.key}
@@ -336,7 +744,7 @@ export default function AlarmRankPage() {
         </section>
 
         {/* ② 설비별 */}
-        <section className="ar-card" aria-label="설비별 발생">
+        <section className="ar-card ar-fold" aria-label="설비별 발생">
           <header className="ar-card-head">
             <h3>설비별 발생</h3>
             <span className="ar-card-meta">줄을 누르면 그 설비 이력</span>
@@ -360,6 +768,47 @@ export default function AlarmRankPage() {
               </tbody>
             </table>
           </div>
+          {byFolder.length > 0 && foldView.labels.length > 0 && (
+            <div className="ar-fold-chart" aria-label={`설비별 ${byHour ? '시간대별' : '날짜별'} 발생 추이`}>
+              <div className="ar-fold-inner">
+                <div className="ar-fold-legend">
+                  <span className="ar-fold-cap">
+                    {byHour ? '시간대별' : '날짜별'} 추이
+                    <small>
+                      {foldView.labels[0]} ~ {foldView.labels[foldView.labels.length - 1]}
+                      {foldView.cut > 0 && ` · 앞 ${foldView.cut}일 발생 없음`}
+                      {` · 같은 눈금(최대 ${foldScale.max}건)`}
+                    </small>
+                  </span>
+                </div>
+                {/* 설비마다 작은 그래프 한 칸 — 여섯 줄을 겹치지 않고 같은 눈금으로 나란히 */}
+                <div className="ar-sm">
+                  {foldView.rows.map((f) => {
+                    const n = f.pts.length;
+                    const xy = f.pts.map((v, i) => [n === 1 ? 50 : (i / (n - 1)) * 100, 40 - (v / foldScale.max) * 36]);
+                    const line = xy.map(([x, y]) => `${x},${y}`).join(' ');
+                    return (
+                      <button key={f.folderId} type="button" className="ar-sm-cell" onClick={() => goHistory({ folderId: f.folderId })} title={`${f.name} 이력 보기`}>
+                        <span className="ar-sm-head">
+                          <b>{f.name}</b>
+                          <span>{fmtN(f.count)}건{f.peak && <small> · 최다 {f.peak.label} {f.peak.v}건</small>}</span>
+                        </span>
+                        <span className="ar-sm-plot">
+                          <svg viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true">
+                            <polygon points={`0,40 ${line} 100,40`} />
+                            <polyline points={line} />
+                          </svg>
+                          <span className="ar-sm-hit">
+                            {f.pts.map((v, i) => <span key={foldView.labels[i]} title={`${f.name} · ${foldView.labels[i]} ${v}건`} />)}
+                          </span>
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          )}
         </section>
 
         {/* ③ 메시지 × 설비 */}
@@ -436,6 +885,18 @@ export default function AlarmRankPage() {
           </div>
         </section>
       </div>
+      {reportOpen && (
+        <ReportModal
+          rows={rows}
+          prows={prows}
+          range={r}
+          folders={shownFolders}
+          scope={folderSel ? (shownFolders[0]?.folderName ?? '') : '전체 설비'}
+          byHour={isHourly}
+          writer={user?.userName}
+          onClose={() => setReportOpen(false)}
+        />
+      )}
       {loading && <div className="ar-loading" aria-live="polite">불러오는 중…</div>}
       <Toast toast={toast} />
     </div>

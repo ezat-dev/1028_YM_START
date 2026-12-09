@@ -11,7 +11,7 @@ import { getList as getEquipmentList } from '../../api/base/equipmentApi';
 import { getHistoryList, getHistory, createHistory, updateHistory, deleteHistories } from '../../api/equipment/historyApi';
 import {
   daysAgo, nextDay, toLocalInput, fmtDt, inputDt, who, QUICK,
-  FormAudit, AttachEditor, AttachList, ClipCount, applyAttachChanges,
+  FormAudit, AttachEditor, AttachList, ATTACH_COLUMN, applyAttachChanges,
 } from './equipHistShared';
 import '../../styles/baseList.css';
 import '../../styles/formSheet.css';
@@ -145,21 +145,17 @@ export default function HistoryPage() {
 
   const columns = useMemo(() => [
     { key: 'no', title: 'No', width: 46, align: 'center', render: (r, idx) => idx + 1 },
-    { key: 'histNo', title: '이력번호', width: 124, fixed: true, align: 'center', sortValue: (r) => r.histNo, render: (r) => <span className="eqr-no">{r.histNo}</span> },
-    { key: 'workDt', title: '발생일시', width: 128, align: 'center', sortValue: (r) => r.workDt, render: (r) => <span className="eqr-num">{fmtDt(r.workDt)}</span> },
-    { key: 'equipName', title: '설비명', width: 150, fixed: true, align: 'center', sortValue: (r) => r.equipName, render: (r) => <span className="eqr-ell" title={r.equipName}>{r.equipName}</span> },
-    { key: 'histType', title: '이력유형', width: 120, fixed: true, align: 'center', sortValue: (r) => r.histType, render: (r) => <HistType value={r.histType} /> },
+    { key: 'histNo', title: '이력번호', width: 126, fixed: true, align: 'center', sortValue: (r) => r.histNo, render: (r) => <span className="eqr-no">{r.histNo}</span> },
+    { key: 'workDt', title: '발생일시', width: 132, fixed: true, align: 'center', sortValue: (r) => r.workDt, render: (r) => <span className="eqr-num">{fmtDt(r.workDt)}</span> },
+    { key: 'equipName', title: '설비명', width: 128, fixed: true, align: 'center', sortValue: (r) => r.equipName, render: (r) => <span className="eqr-ell" title={r.equipName}>{r.equipName}</span> },
+    { key: 'histType', title: '이력유형', width: 90, fixed: true, align: 'center', sortValue: (r) => r.histType, render: (r) => <HistType value={r.histType} /> },
     {
-      key: 'title', title: '이력제목', width: 200, sortValue: (r) => r.title,
-      render: (r) => (
-        <span className="eqr-title">
-          <span className="eqr-ell eqr-strong" title={r.title}>{r.title}</span>
-          <ClipCount n={r.attachCount} />
-        </span>
-      ),
+      key: 'title', title: '이력제목', width: 220, sortValue: (r) => r.title,
+      render: (r) => <span className="eqr-ell eqr-strong" title={r.title}>{r.title}</span>,
     },
-    { key: 'content', title: '작업내용', width: 300, render: (r) => (r.content ? <span className="eqr-ell eqr-sub" title={r.content}>{r.content.replace(/\n/g, ' · ')}</span> : <span className="eqr-faint">-</span>) },
-    { key: 'workerName', title: '작업자', width: 110, sortValue: (r) => r.workerName, render: (r) => r.workerName || <span className="eqr-faint">-</span> },
+    { key: 'content', title: '작업내용', width: 260, render: (r) => (r.content ? <span className="eqr-ell eqr-sub" title={r.content}>{r.content.replace(/\n/g, ' · ')}</span> : <span className="eqr-faint">-</span>) },
+    { key: 'workerName', title: '작업자', width: 100, sortValue: (r) => r.workerName, render: (r) => r.workerName || <span className="eqr-faint">-</span> },
+    ATTACH_COLUMN,
   ], []);
 
   return (

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Navigate, Outlet, useLocation } from 'react-router-dom';
 import { isMobileDevice, mobilePathFor, wantsDesktop } from '../utils/mobile';
 import { IconMenu2 } from '@tabler/icons-react';
+import logo from '../assets/logo.svg';
 import Sidebar from '../components/Sidebar';
 import PermissionGate from '../components/PermissionGate';
 import { vh } from '../utils/uiScale';
@@ -41,7 +42,7 @@ function LayoutShell() {
             >
               <IconMenu2 size={20} />
             </button>
-            <span className="mes-mobile-header-title">SMART MES</span>
+            <img className="mes-mobile-header-logo" src={logo} alt="YOUNG MOBILITY" />
           </div>}
 
           <div style={{ flex: 1, overflow: 'auto', background: '#f5f6f8' }}>
@@ -77,10 +78,10 @@ function LayoutShell() {
             padding: 4px;
             cursor: pointer;
           }
-          .mes-mobile-header-title {
-            font-size: 15px;
-            font-weight: 800;
-            letter-spacing: .2px;
+          .mes-mobile-header-logo {
+            display: block;
+            height: 26px;
+            width: auto;
           }
         }
       `}</style>

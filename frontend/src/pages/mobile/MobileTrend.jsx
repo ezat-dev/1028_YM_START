@@ -4,7 +4,7 @@ import HighchartsReact from 'highcharts-react-official';
 import { getTags, getSnapshotRange } from '../../api/monitoring/trendApi';
 import {
   getEquipFromTag, isCpTag, isFlowTag, isSpTag,
-  applyValueCorrection, buildTagColorMap, tagColor, getSnapshotValue, parseTs,
+  applyValueCorrection, buildTagColorMap, tagColor, CALM_COLORS, getSnapshotValue, parseTs,
 } from '../../utils/trendScale';
 import { DEMO_TAGS, DEMO_SP_TAGS, DEMO_RAMP_LEAD, makeDemoRows } from '../../mocks/trendMock';
 import { useFullscreen } from '../../utils/fullscreen';
@@ -39,6 +39,7 @@ const decOf = (t) => (isFlowTag(t) ? 2 : isCpTag(t) ? 3 : 1);
 const muteCache = new Map();
 function muteColor(hex) {
   if (!hex || hex[0] !== '#' || hex.length !== 7) return hex;
+  if (CALM_COLORS.has(hex)) return hex; // 기본 단정 색은 그대로
   if (muteCache.has(hex)) return muteCache.get(hex);
   const r = parseInt(hex.slice(1, 3), 16) / 255;
   const g = parseInt(hex.slice(3, 5), 16) / 255;

@@ -6,16 +6,22 @@ import { useToast } from '../../hooks/useToast';
 import {
   getFolders, createFolder, deleteFolder,
   getTags, createTag, updateTag, deleteTag,
-  getPlcs, getActive, getHistory, getHistoryRange,
+  getPlcs, getActive, getHistory, getHistoryRange, setAlarmState,
 } from '../../api/monitoring/alarmApi';
+import { useAuth } from '../../context/AuthContext';
+import { useSidebar } from '../../context/SidebarContext';
+import AlarmLampBoard from './AlarmLampBoard';
 import '../../styles/formSheet.css';
 import './AlarmPage.css';
+import BigScreenButton from '../../components/BigScreenButton';
 
 /*
  * 모니터링 > 경보모니터링 — 표 하나.
  *   설비 | 등급 | 내용 | 시작 | 종료 | 조치까지 걸린 시간
  * 발생 중 알람(2초 폴링)과 기간 이력(조회 조건)을 한 표에 합친다. 발생 중은 맨 위, 줄 바탕이 옅은 빨강으로 천천히 깜빡인다.
  * 글씨는 색 없이(먹색 · 회색과 굵기) — 알람 상태는 줄 바탕이 맡는다.
+ * 처음 열면 램프 판(AlarmLampBoard — 사용 중 알람 태그 전부를 호기별 램프로). [리스트]를 누르면 표, 표에서 [LAMP]를 누르면 다시 램프 판.
+ * 주소 ?view=list · ?view=lamp 로 바로 열 수 있고, 경보랭킹 · LOT 이력처럼 조건(?from · folder · msg)을 넘겨 오면 표로 연다.
  */
 const EMPTY_TAG = { tagName: '', address: '', plcId: '', alarmMsg: '', level: 1, enabled: 1 };
 const LEVEL_NAME = { 1: '경고', 2: '주의', 3: '위험' };
@@ -72,6 +78,27 @@ export default function AlarmPage() {
   const [folderId, setFolderId] = useState(() => params.get('folder') ?? '');
   const [msgFilter, setMsgFilter] = useState(() => params.get('msg') ?? '');
   const [status, setStatus] = useState('all'); // 'all' | 'active' | 'cleared'
+  // 기본은 램프 판 — 조건을 넘겨 온 경우(이력을 보러 온 것)만 표
+  const viewParam = params.get('view');
+  const lamp = viewParam ? viewParam === 'lamp' : !['from', 'to', 'folder', 'msg'].some((k) => params.get(k));
+  const toggleLamp = () => {
+    const p = new URLSearchParams(params);
+    p.set('view', lamp ? 'list' : 'lamp');
+    setParams(p, { replace: true });
+  };
+  // 조치중 — 누른 뒤 다음 폴링이 DB 값을 가져올 때까지 미리 보여 줄 것(historyId → { ackUser, ackTime })
+  const [pending, setPending] = useState(() => new Map());
+  const { user } = useAuth();
+  // LAMP로 바꾸면 왼쪽 메뉴를 접고, 표로 돌아가거나 화면을 나가면 바꾸기 전 상태로 되돌린다
+  const { collapsed: sidebarCollapsed, setCollapsed: setSidebarCollapsed } = useSidebar();
+  const sidebarBefore = useRef(sidebarCollapsed);
+  if (!lamp) sidebarBefore.current = sidebarCollapsed;
+  useEffect(() => {
+    if (!lamp) return undefined;
+    const before = sidebarBefore.current;
+    setSidebarCollapsed(true);
+    return () => setSidebarCollapsed(before);
+  }, [lamp, setSidebarCollapsed]);
   const [rangeRows, setRangeRows] = useState([]);
   const [loading, setLoading] = useState(false);
   const condRef = useRef({ from, to });
@@ -210,6 +237,35 @@ export default function AlarmPage() {
     setTo(t);
     condRef.current = { from: f, to: t };
     fetchRange();
+  };
+
+  // 폴링이 조치중(ACT)을 가져왔거나 해제된 알람은 미리 보기에서 뺀다
+  useEffect(() => {
+    if (!pending.size) return;
+    const byId = new Map(active.map((a) => [a.historyId, a]));
+    const keep = [...pending.keys()].filter((id) => byId.has(id) && byId.get(id).userState !== 'ACT');
+    if (keep.length !== pending.size) setPending((cur) => new Map([...cur].filter(([id]) => keep.includes(id))));
+  }, [active, pending]);
+
+  /** LAMP — 깜빡이는 램프를 누르면 팝업(알람 · 조치 메모) → [확인 완료]에서 조치중(DB에 작업자 · 시각 · 메모) */
+  const [actTarget, setActTarget] = useState(null);
+  const [actMemo, setActMemo] = useState('');
+  const openAct = (a) => { setActTarget(a); setActMemo(''); };
+  // 표 맨 오른쪽 조치 메모 — DB 값, 방금 눌러 아직 폴링 전이면 미리 보기 값
+  const memoOf = (a) => a.ackMemo || pending.get(a.historyId)?.ackMemo || '';
+  const actAlarm = async (a, memo = '') => {
+    const who = user?.userName || user?.loginId || '';
+    const note = memo.trim();
+    setPending((cur) => new Map(cur).set(a.historyId, { ackUser: who, ackTime: new Date().toISOString(), ackMemo: note }));
+    try {
+      const res = await setAlarmState(a.historyId, 'ACT', who, note);
+      if (!res?.data) { // 그 사이 해제됨 — 다음 폴링이 정상으로 돌려 놓는다
+        setPending((cur) => { const n = new Map(cur); n.delete(a.historyId); return n; });
+      }
+    } catch (e) {
+      setPending((cur) => { const n = new Map(cur); n.delete(a.historyId); return n; });
+      showToast('확인 완료로 바꾸지 못했습니다.', 'error');
+    }
   };
 
   // ── 요약 ──
@@ -372,13 +428,13 @@ export default function AlarmPage() {
   const sinceText = polledAt ? new Date(polledAt).toTimeString().slice(0, 8) : '-';
 
   return (
-    <div className="mes-page mes-page-fill alarm-page al-page">
+    <div className={`mes-page mes-page-fill alarm-page al-page${tab === 'dashboard' && lamp ? ' is-lamp' : ''}`}>
       {/* ── 위 한 줄: 제목 · 보기 전환 · 요약 · 수신 상태 ── */}
       <header className="al-top">
         <h2 className="mes-page-title">경보모니터링</h2>
         <nav className="al-tabs" role="tablist" aria-label="보기 전환">
           <button type="button" role="tab" aria-selected={tab === 'dashboard'} className={tab === 'dashboard' ? 'is-on' : ''} onClick={() => setTab('dashboard')}>모니터링</button>
-          <button type="button" role="tab" aria-selected={tab === 'settings'} className={tab === 'settings' ? 'is-on' : ''} onClick={() => setTab('settings')}>태그 설정</button>
+          <button type="button" role="tab" aria-selected={tab === 'settings'} className={tab === 'settings' ? 'is-on' : ''} onClick={() => setTab('settings')}>알람 설정</button>
         </nav>
         {tab === 'dashboard' && (
           <>
@@ -399,37 +455,50 @@ export default function AlarmPage() {
       {tab === 'dashboard' ? (
         <>
           {/* ── 조회 줄: 기간 · 설비 · 상태 ── */}
-          <div className="al-bar">
+          {/* LAMP 중에는 조회 조건이 쓰이지 않으므로 연한 회색으로 막는다 */}
+          <div className={`al-bar${lamp ? ' is-lamp' : ''}`}>
             <div className="al-seg" role="group" aria-label="기간 빠른 선택">
               {QUICK.map((q) => (
-                <button key={q.key} type="button" className={quick === q.key ? 'is-on' : ''} aria-pressed={quick === q.key} onClick={() => pickQuick(q)}>{q.label}</button>
+                <button key={q.key} type="button" className={quick === q.key ? 'is-on' : ''} aria-pressed={quick === q.key} onClick={() => pickQuick(q)} disabled={lamp}>{q.label}</button>
               ))}
             </div>
-            <input type="date" className="mes-field-inline al-date" value={from} max={to || undefined} onChange={(e) => { setFrom(e.target.value); setQuick('custom'); }} onKeyDown={(e) => { if (e.key === 'Enter') search(); }} aria-label="시작일" />
+            <input type="date" className="mes-field-inline al-date" disabled={lamp} value={from} max={to || undefined} onChange={(e) => { setFrom(e.target.value); setQuick('custom'); }} onKeyDown={(e) => { if (e.key === 'Enter') search(); }} aria-label="시작일" />
             <span className="al-tilde" aria-hidden="true">~</span>
-            <input type="date" className="mes-field-inline al-date" value={to} min={from || undefined} onChange={(e) => { setTo(e.target.value); setQuick('custom'); }} onKeyDown={(e) => { if (e.key === 'Enter') search(); }} aria-label="종료일" />
-            <select className="mes-field-inline al-sel" value={folderId} onChange={(e) => setFolderId(e.target.value)} aria-label="설비">
+            <input type="date" className="mes-field-inline al-date" disabled={lamp} value={to} min={from || undefined} onChange={(e) => { setTo(e.target.value); setQuick('custom'); }} onKeyDown={(e) => { if (e.key === 'Enter') search(); }} aria-label="종료일" />
+            <select className="mes-field-inline al-sel" disabled={lamp} value={folderId} onChange={(e) => setFolderId(e.target.value)} aria-label="설비">
               <option value="">전체 설비</option>
               {folders.map((f) => <option key={f.folderId} value={f.folderId}>{f.folderName}</option>)}
             </select>
-            <select className="mes-field-inline al-sel" value={status} onChange={(e) => setStatus(e.target.value)} aria-label="상태">
+            <select className="mes-field-inline al-sel" disabled={lamp} value={status} onChange={(e) => setStatus(e.target.value)} aria-label="상태">
               <option value="all">전체 상태</option>
               <option value="active">발생 중</option>
               <option value="cleared">해제</option>
             </select>
-            <button type="button" className="mes-btn mes-btn-secondary al-search" onClick={search} disabled={loading}>{loading ? '조회 중' : '조회'}</button>
-            {msgFilter && (
+            <button type="button" className="mes-btn mes-btn-secondary al-search" onClick={search} disabled={loading || lamp}>{loading ? '조회 중' : '조회'}</button>
+            <button type="button" className="mes-btn mes-btn-secondary al-lamp-btn" onClick={toggleLamp} title={lamp ? '알람 이력 표로 보기' : '알람 램프 판으로 보기'}>{lamp ? '리스트' : 'LAMP'}</button>
+            <BigScreenButton page="/monitoring/alarm" className="mes-btn mes-btn-secondary al-lamp-btn" />
+            {msgFilter && !lamp && (
               <span className="al-msg-filter" title={msgFilter}>
                 메시지 <b>{msgFilter}</b>
                 <button type="button" onClick={() => { setMsgFilter(''); if (params.get('msg')) { const p = new URLSearchParams(params); p.delete('msg'); setParams(p, { replace: true }); } }} aria-label="메시지 조건 지우기">지우기</button>
               </span>
             )}
-            <span className="al-count">
-              {rows.length > SHOW_MAX ? `최근 ${SHOW_MAX}건까지 표시 · 전체 ${rows.length}건` : `${rows.length}건`}
-            </span>
+            {!lamp && (
+              <span className="al-count">
+                {rows.length > SHOW_MAX ? `최근 ${SHOW_MAX}건까지 표시 · 전체 ${rows.length}건` : `${rows.length}건`}
+              </span>
+            )}
           </div>
 
-          {/* ── 표 하나: 설비 | 등급 | 내용 | 주소 | 시작 | 종료 | 조치까지 걸린 시간 ── */}
+          {lamp ? (
+            <AlarmLampBoard
+              folders={folders}
+              active={active}
+              pending={pending}
+              onAct={openAct}
+            />
+          ) : (
+          /* ── 표 하나: 설비 | 등급 | 내용 | 주소 | 시작 | 종료 | 조치까지 걸린 시간 ── */
           <div className="al-sheet">
             {/* 머리 줄도 스크롤 칸 안에(위에 붙박이) — 세로 스크롤 막대가 생겨도 머리와 칸 선이 어긋나지 않게 */}
             <div className="al-rows" role="rowgroup">
@@ -441,6 +510,7 @@ export default function AlarmPage() {
                 <span role="columnheader">시작</span>
                 <span role="columnheader">종료</span>
                 <span role="columnheader" className="is-r">조치까지 걸린 시간</span>
+                <span role="columnheader">조치 메모</span>
               </div>
               {shown.length === 0 && (
                 <div className="al-empty">
@@ -462,13 +532,15 @@ export default function AlarmPage() {
                     <span className="al-msg-text">{a.alarmMsg}</span>
                     <span className="al-addr" title={a.tagName}>{a.address || a.tagName || '-'}</span>
                     <span className="al-time">{ymdhm(a.occurTime)}</span>
-                    <span className={`al-time${a.isActive ? ' is-open' : ''}`}>{a.isActive ? '발생 중' : a.clearTime ? ymdhm(a.clearTime) : '-'}</span>
+                    <span className={`al-time${a.isActive ? ' is-open' : ''}`}>{a.isActive ? (a.userState === 'ACT' || pending.has(a.historyId) ? '확인 완료' : '발생 중') : a.clearTime ? ymdhm(a.clearTime) : '-'}</span>
                     <span className={`al-took${a.isActive ? ' is-open' : ''}`}>{took}</span>
+                    <span className="al-memo" title={memoOf(a)}>{memoOf(a)}</span>
                   </div>
                 );
               })}
             </div>
           </div>
+          )}
         </>
       ) : (
         <div className="al-settings">
@@ -625,6 +697,35 @@ export default function AlarmPage() {
             <div className="mes-modal-footer">
               <button type="button" className="mes-btn mes-btn-secondary" onClick={() => setModalOpen(false)}>취소</button>
               <button type="submit" className="mes-btn mes-btn-primary" disabled={saving}>{saving ? '저장 중...' : '저장'}</button>
+            </div>
+          </form>
+        </Modal>
+      )}
+
+      {actTarget && (
+        <Modal title="알람 확인" onClose={() => setActTarget(null)} className="al-act-modal">
+          <form
+            className="fs-form"
+            onSubmit={(e) => { e.preventDefault(); actAlarm(actTarget, actMemo); setActTarget(null); }}
+          >
+            <p className="al-act-what">
+              <b>{actTarget.folderName} · {actTarget.alarmMsg || actTarget.tagName}</b>
+              <span>발생 {fmtDt(actTarget.occurTime)} · {actTarget.address || actTarget.tagName}</span>
+            </p>
+            <label className="al-act-label" htmlFor="al-act-memo">조치 메모 <small>(비워 두고 확인 완료해도 됩니다)</small></label>
+            <textarea
+              id="al-act-memo"
+              className="al-act-memo"
+              rows={3}
+              maxLength={200}
+              autoFocus
+              value={actMemo}
+              onChange={(e) => setActMemo(e.target.value)}
+              placeholder="예) 센서 커넥터 점검 중"
+            />
+            <div className="mes-modal-footer">
+              <button type="button" className="mes-btn mes-btn-secondary" onClick={() => setActTarget(null)}>취소</button>
+              <button type="submit" className="mes-btn mes-btn-primary">확인 완료</button>
             </div>
           </form>
         </Modal>

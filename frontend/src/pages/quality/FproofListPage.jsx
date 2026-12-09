@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as XLSX from 'xlsx';
-import { IconListSearch, IconSearch, IconFileSpreadsheet } from '@tabler/icons-react';
 import Toast from '../../components/ui/Toast';
 import { useToast } from '../../hooks/useToast';
 import { getEquips, getSessions, getDetail, getExport } from '../../api/quality/fproofApi';
@@ -29,6 +28,8 @@ function safeSheetName(name, used) {
 }
 
 const sessionKey = (s) => `${s.folderId}|${s.startId}`;
+const hms = (t) => String(t ?? '').slice(11, 19);
+const mdhms = (t) => String(t ?? '').slice(5, 19); // 연도 빼고 MM-DD HH:mm:ss
 
 export default function FproofListPage() {
   const [from, setFrom] = useState(todayStr);
@@ -44,6 +45,7 @@ export default function FproofListPage() {
   const [detailError, setDetailError] = useState(false);
 
   const [equips, setEquips] = useState([]);   // 엑셀에서 세션이 없는 설비도 시트를 만들기 위해
+  const [equipFilter, setEquipFilter] = useState(null); // 왼쪽 설비 목록에서 고른 설비(null = 전체)
   const [exporting, setExporting] = useState(false);
 
   const { toast, showToast } = useToast();
@@ -107,19 +109,26 @@ export default function FproofListPage() {
     }
   };
 
-  // 날짜가 바뀔 때마다 카드 배경을 번갈아 칠한다.
-  const coloredSessions = useMemo(() => {
-    let idx = 0;
-    let lastDay = '';
-    return sessions.map((s) => {
-      const day = String(s.startTime).slice(0, 10);
-      if (day !== lastDay) {
-        if (lastDay !== '') idx = (idx + 1) % 2;
-        lastDay = day;
-      }
-      return { s, idx };
-    });
+  const shownSessions = useMemo(
+    () => (equipFilter == null ? sessions : sessions.filter((s) => s.folderId === equipFilter)),
+    [sessions, equipFilter],
+  );
+  const countByEquip = useMemo(() => {
+    const m = new Map();
+    sessions.forEach((s) => m.set(s.folderId, (m.get(s.folderId) ?? 0) + 1));
+    return m;
   }, [sessions]);
+
+  // 날짜별로 묶어 날짜 머리 아래에 세션 줄을 늘어놓는다.
+  const sessionGroups = useMemo(() => {
+    const groups = [];
+    shownSessions.forEach((s) => {
+      const day = String(s.startTime).slice(0, 10);
+      if (groups.length === 0 || groups[groups.length - 1].day !== day) groups.push({ day, list: [] });
+      groups[groups.length - 1].list.push(s);
+    });
+    return groups;
+  }, [shownSessions]);
 
   const handleExport = async () => {
     const problem = rangeError(from, to);
@@ -185,36 +194,52 @@ export default function FproofListPage() {
     }
   };
 
+  // 설비를 바꾸면 다른 설비의 세션 상세는 닫는다
+  const selectEquip = (id) => {
+    setEquipFilter(id);
+    if (id != null && active && active.folderId !== id) {
+      detailReqRef.current += 1;
+      setActive(null);
+      setDetail([]);
+      setDetailError(false);
+      setLoadingDetail(false);
+    }
+  };
+
   const renderSessions = () => {
     if (loadingSessions) return <div className="fp-empty">불러오는 중…</div>;
     if (sessionsError) return <div className="fp-empty">로드 실패</div>;
     if (!queried) return <div className="fp-empty">날짜를 선택하고 조회하세요</div>;
-    if (sessions.length === 0) return <div className="fp-empty">조회된 세션이 없습니다</div>;
-    return coloredSessions.map(({ s, idx }) => {
-      const cnt = s.alarmCount ?? 0;
-      const isActive = active && sessionKey(active) === sessionKey(s);
-      return (
-        <div
-          key={sessionKey(s)}
-          className={`fp-session date-c${idx}${isActive ? ' is-active' : ''}`}
-          onClick={() => openSession(s)}
-        >
-          <div className="fp-session-row1">
-            <span className="fp-equip-badge">{s.folderName}</span>
-            <span className={`fp-alarm-cnt${cnt > 0 ? '' : ' is-zero'}`}>알람 {cnt}건</span>
-          </div>
-          <div className="fp-session-row2">
-            <span className="fp-time-label">시작</span>
-            <span className="fp-time-val">{s.startTime}</span>
-            <span className="fp-time-arrow">→</span>
-            <span className="fp-time-label">종료</span>
-            {s.endTime
-              ? <span className="fp-time-val">{s.endTime}</span>
-              : <span className="fp-time-open">미종료</span>}
-          </div>
-        </div>
-      );
-    });
+    if (shownSessions.length === 0) return <div className="fp-empty">조회된 세션이 없습니다</div>;
+    return sessionGroups.map((g) => (
+      <section key={g.day} className="fp-day">
+        <h3 className="fp-day-hd">{g.day}</h3>
+        {g.list.map((s) => {
+          const cnt = s.alarmCount ?? 0;
+          const isActive = active && sessionKey(active) === sessionKey(s);
+          const endDay = s.endTime ? String(s.endTime).slice(0, 10) : '';
+          return (
+            <button
+              key={sessionKey(s)}
+              type="button"
+              className={`fp-session${isActive ? ' is-active' : ''}`}
+              aria-pressed={!!isActive}
+              onClick={() => openSession(s)}
+            >
+              <span className="fp-session-equip">{s.folderName}</span>
+              <span className="fp-session-time">
+                {hms(s.startTime)}
+                <span className="fp-time-sep">~</span>
+                {s.endTime
+                  ? (endDay === g.day ? hms(s.endTime) : mdhms(s.endTime))
+                  : <span className="fp-time-open">미종료</span>}
+              </span>
+              <span className={`fp-alarm-cnt${cnt > 0 ? '' : ' is-zero'}`}>알람 {cnt}건</span>
+            </button>
+          );
+        })}
+      </section>
+    ));
   };
 
   const renderDetail = () => {
@@ -237,10 +262,10 @@ export default function FproofListPage() {
             <tr key={a.historyId}>
               <td><span className="fp-tag-name">{a.tagName}</span></td>
               <td><span className="fp-alarm-msg">{a.alarmMsg}</span></td>
-              <td><span className="fp-time-cell">{a.occurTime}</span></td>
+              <td><span className="fp-time-cell" title={a.occurTime}>{mdhms(a.occurTime)}</span></td>
               <td>
                 {a.clearTime
-                  ? <span className="fp-time-cell">{a.clearTime}</span>
+                  ? <span className="fp-time-cell" title={a.clearTime}>{mdhms(a.clearTime)}</span>
                   : <span className="fp-no-clear">미해제</span>}
               </td>
             </tr>
@@ -255,12 +280,8 @@ export default function FproofListPage() {
       <div className="fp-header-card">
         <div className="fp-header-top">
           <div className="mes-page-heading">
-            <div className="mes-page-icon">
-              <IconListSearch size={20} />
-            </div>
             <div>
-              <h2 className="mes-page-title">F/PROOF LIST</h2>
-              <p className="mes-page-desc">Fool Proof 세션별 F/PROOF 알람 이력을 조회합니다.</p>
+              <h2 className="mes-page-title" title="Fool Proof 세션별 F/PROOF 알람 이력을 조회합니다.">F/PROOF LIST</h2>
             </div>
           </div>
           <div className="fp-header-controls">
@@ -268,27 +289,46 @@ export default function FproofListPage() {
             <span className="fp-range-sep">~</span>
             <input type="date" className="mes-field-inline" value={to} onChange={(e) => setTo(e.target.value)} />
             <button type="button" className="mes-btn mes-btn-secondary" disabled={loadingSessions} onClick={() => loadSessions(from, to)}>
-              <IconSearch size={15} /> 조회
+              조회
             </button>
             <button type="button" className="mes-btn mes-btn-secondary" disabled={exporting} onClick={handleExport}>
-              <IconFileSpreadsheet size={15} /> {exporting ? '생성 중...' : '엑셀 출력'}
+              {exporting ? '생성 중...' : '엑셀 출력'}
             </button>
           </div>
         </div>
       </div>
 
       <div className="fp-panels">
-        <div className="fp-panel">
+        <nav className="fp-equip-panel" aria-label="설비 선택">
           <div className="fp-panel-hd">
-            <span className="fp-panel-title">Fool Proof 세션</span>
-            <span className="fp-badge">{sessions.length}건</span>
+            <span className="fp-panel-title">설비</span>
+          </div>
+          <div className="fp-equip-list">
+            {[{ folderId: null, folderName: '전체' }, ...equips].map((e) => {
+              const on = e.folderId === equipFilter;
+              const cnt = e.folderId == null ? sessions.length : (countByEquip.get(e.folderId) ?? 0);
+              return (
+                <button
+                  key={e.folderId ?? 'all'}
+                  type="button"
+                  className={`fp-equip-item${on ? ' is-active' : ''}`}
+                  aria-pressed={on}
+                  onClick={() => selectEquip(e.folderId)}
+                >
+                  <span className="fp-equip-name">{e.folderName}</span>
+                  <span className="fp-equip-cnt">{cnt}</span>
+                </button>
+              );
+            })}
+          </div>
+        </nav>
+
+        <div className="fp-panel fp-panel-sessions">
+          <div className="fp-panel-hd">
+            <span className="fp-panel-title">{equipFilter == null ? 'Fool Proof 세션' : `${equips.find((e) => e.folderId === equipFilter)?.folderName ?? ''} Fool Proof 세션`}</span>
+            <span className="fp-badge">{shownSessions.length}건</span>
           </div>
           <div className="fp-list">{renderSessions()}</div>
-        </div>
-
-        <div className="fp-mid" aria-hidden="true">
-          <span>›</span>
-          <span>›</span>
         </div>
 
         <div className="fp-panel">

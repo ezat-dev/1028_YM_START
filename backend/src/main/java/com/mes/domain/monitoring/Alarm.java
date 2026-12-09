@@ -20,6 +20,10 @@ public class Alarm {
     private LocalDateTime clearTime;
     private LocalDateTime ackTime;
     private String ackUser;
+    /** 작업자 상태 — ACT(조치중) · null(미조치) */
+    private String userState;
+    /** 조치 메모 — LAMP에서 조치중으로 바꿀 때 팝업에 적은 것(없으면 null) */
+    private String ackMemo;
     private String valueAtOccur;
 
     public Long getHistoryId() {
@@ -124,6 +128,22 @@ public class Alarm {
 
     public void setAckUser(String ackUser) {
         this.ackUser = ackUser;
+    }
+
+    public String getUserState() {
+        return userState;
+    }
+
+    public void setUserState(String userState) {
+        this.userState = userState;
+    }
+
+    public String getAckMemo() {
+        return ackMemo;
+    }
+
+    public void setAckMemo(String ackMemo) {
+        this.ackMemo = ackMemo;
     }
 
     public String getValueAtOccur() {

@@ -13,6 +13,7 @@ import com.mes.domain.monitoring.PlcDevice;
 import com.mes.domain.monitoring.Trend;
 import com.mes.domain.monitoring.TempTag;
 import com.mes.domain.monitoring.TempMemo;
+import com.mes.domain.monitoring.TrendCfg;
 import com.mes.domain.monitoring.LotStatus;
 import com.mes.domain.monitoring.LotTracking;
 
@@ -59,6 +60,7 @@ public interface MonitoringDao {
     List<Alarm> selectActiveAlarms(int limit);
     List<Alarm> selectAlarmHistory(int limit);
     List<Alarm> selectAlarmHistoryRange(Map<String, Object> params);
+    int updateAlarmUserState(Map<String, Object> params);
 
     List<AlarmRank> selectAlarmRankByTag(Map<String, Object> params);
     List<AlarmRank> selectAlarmRankByPlc(Map<String, Object> params);
@@ -95,5 +97,8 @@ public interface MonitoringDao {
     List<TempMemo> selectMemoList(Map<String, Object> params);
     void insertMemo(TempMemo memo);
     void deleteMemo(int tcCnt);
+
+    List<TrendCfg> selectTrendCfgList();
+    void upsertTrendCfg(TrendCfg cfg);
 
 }

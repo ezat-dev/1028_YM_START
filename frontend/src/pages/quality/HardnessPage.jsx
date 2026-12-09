@@ -1,9 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import {
-  IconDiamond, IconPlus, IconTrash, IconEdit, IconBroadcast, IconBroadcastOff, IconKeyboard, IconCheck,
-  IconArrowBackUp, IconX, IconCircleCheckFilled, IconAlertTriangleFilled, IconArrowRight, IconSearch, IconMinus,
-} from '@tabler/icons-react';
+import { IconX } from '@tabler/icons-react';
 import Modal from '../../components/ui/Modal';
 import Toast from '../../components/ui/Toast';
 import { useToast } from '../../hooks/useToast';
@@ -266,16 +263,10 @@ export default function HardnessPage() {
       <div className="dtm-header-card">
         <div className="dtm-header-top">
           <div className="mes-page-heading">
-            <div className="mes-page-icon"><IconDiamond size={20} /></div>
-            <div>
-              <h2 className="mes-page-title">경도측정</h2>
-              <p className="mes-page-desc">LOT마다 초물·중물·종물 세트에 경도를 기록합니다. 경도계 값은 '자동 수신'으로 바로 들어오고, '수동 입력'으로 직접 넣을 수도 있습니다. 완료하면 CPK·PPK가 바로 다시 계산됩니다.</p>
-            </div>
+            <h2 className="mes-page-title" title="LOT마다 초물·중물·종물 세트에 경도를 기록합니다. 경도계 값은 '자동 수신'으로 바로 들어오고, '수동 입력'으로 직접 넣을 수도 있습니다. 완료하면 CPK·PPK가 바로 다시 계산됩니다.">경도측정</h2>
           </div>
           <div className="dtm-header-right">
-            <button type="button" className="mes-btn mes-btn-primary" disabled={!permission.canCreate} onClick={() => setModal('new')}>
-              <IconPlus size={15} /> 새 측정
-            </button>
+            <button type="button" className="mes-btn mes-btn-primary" disabled={!permission.canCreate} onClick={() => setModal('new')}>새 측정</button>
           </div>
         </div>
       </div>
@@ -293,7 +284,6 @@ export default function HardnessPage() {
               ))}
             </div>
             <div className="hd-search">
-              <IconSearch size={14} />
               <input
                 placeholder="측정번호·품번·LOT·측정자"
                 value={keyword}
@@ -351,11 +341,11 @@ export default function HardnessPage() {
                   <span>{meas.measNo} · {fmtDt(meas.measDt)}</span>
                 </div>
                 <div className="hd-wh-actions">
-                  {!meas.checkRowId && permission.canUpdate && <button type="button" className="mes-btn mes-btn-secondary" onClick={() => setModal('info')}><IconEdit size={15} /> 정보 수정</button>}
-                  {!meas.checkRowId && permission.canDelete && <button type="button" className="mes-btn mes-btn-secondary hd-btn-danger" onClick={handleDelete}><IconTrash size={15} /> 삭제</button>}
+                  {!meas.checkRowId && permission.canUpdate && <button type="button" className="mes-btn mes-btn-secondary" onClick={() => setModal('info')}>정보 수정</button>}
+                  {!meas.checkRowId && permission.canDelete && <button type="button" className="mes-btn mes-btn-secondary hd-btn-danger" onClick={handleDelete}>삭제</button>}
                   {meas.checkRowId ? null : measuring
-                    ? <button type="button" className="mes-btn mes-btn-primary" disabled={busy || !permission.canUpdate} onClick={handleComplete}><IconCheck size={15} /> 측정 완료</button>
-                    : <button type="button" className="mes-btn mes-btn-secondary" disabled={busy || !permission.canUpdate} onClick={handleReopen}><IconArrowBackUp size={15} /> 다시 측정</button>}
+                    ? <button type="button" className="mes-btn mes-btn-primary" disabled={busy || !permission.canUpdate} onClick={handleComplete}>측정 완료</button>
+                    : <button type="button" className="mes-btn mes-btn-secondary" disabled={busy || !permission.canUpdate} onClick={handleReopen}>다시 측정</button>}
                 </div>
               </div>
 
@@ -376,7 +366,7 @@ export default function HardnessPage() {
                       <span>
                         {meas.receiving === 'Y'
                           ? (next ? <>비커스 경도계에서 측정하면 <em>{next.title} · 경도{next.idx}</em>에 들어갑니다.</> : '모든 칸이 찼습니다. 측정을 완료하세요.')
-                          : '자동 수신을 켜면 경도계 값이 다음 빈 칸에 차례로 들어갑니다. (경도계 C# 연동 후 사용)'}
+                          : '켜면 경도계 값이 다음 빈 칸에 차례로 들어갑니다.'}
                       </span>
                     </div>
                   </div>
@@ -389,10 +379,10 @@ export default function HardnessPage() {
                   )}
                   <div className="hd-device-actions">
                     <button type="button" className={`mes-btn ${meas.receiving === 'Y' ? 'mes-btn-secondary' : 'mes-btn-primary'}`} disabled={busy || !permission.canUpdate} onClick={toggleReceive}>
-                      {meas.receiving === 'Y' ? <><IconBroadcastOff size={15} /> 자동 수신 끄기</> : <><IconBroadcast size={15} /> 자동 수신 켜기</>}
+                      {meas.receiving === 'Y' ? '자동 수신 끄기' : '자동 수신 켜기'}
                     </button>
                     <button type="button" className={`mes-btn ${manual ? 'mes-btn-primary' : 'mes-btn-secondary'}`} aria-pressed={manual} disabled={!canEdit} onClick={() => setManual((v) => !v)}>
-                      <IconKeyboard size={15} /> {manual ? '수동 입력 끝내기' : '수동 입력'}
+                      {manual ? '수동 입력 끝내기' : '수동 입력'}
                     </button>
                   </div>
                 </div>
@@ -400,7 +390,6 @@ export default function HardnessPage() {
 
               {!measuring && (
                 <div className={`mes-card hd-result is-${meas.judgement === '합격' ? 'ok' : 'ng'}`}>
-                  {meas.judgement === '합격' ? <IconCircleCheckFilled size={22} /> : <IconAlertTriangleFilled size={22} />}
                   <div>
                     <b>{meas.judgement || '판정 없음'}</b>
                     <span>{fmtDt(meas.completedDt)} 완료 · {filled}개 측정 · 규격 밖 {ngCount}개</span>
@@ -487,12 +476,12 @@ export default function HardnessPage() {
                       <span>세트 추가</span>
                       {['초물', '중물', '종물'].map((t) => (
                         <button key={t} type="button" className={`hd-add-btn is-${setTone(t)}`} disabled={busy} onClick={() => run(() => addSet(meas.measId, t), `${t} 세트를 추가했습니다.`)}>
-                          <IconPlus size={12} /> {t}
+                          {t}
                         </button>
                       ))}
                       {rows.length > 1 && (
                         <button type="button" className="hd-add-btn is-remove" disabled={busy} onClick={() => removeSet(rows[rows.length - 1])}>
-                          <IconMinus size={12} /> 마지막 세트 빼기
+                          마지막 세트 빼기
                         </button>
                       )}
                     </div>
@@ -514,8 +503,8 @@ export default function HardnessPage() {
                 <div className="hd-cap-head">
                   <h4>공정능력 <small>{meas.partNo} · {meas.itemName} · 최근 {CAP_DAYS}일 완료 측정{cap ? ` · 부분군 ${cap.subgroupCount}개` : ''}</small></h4>
                   <div className="hd-cap-links">
-                    <Link to={`/quality/cpk?specId=${meas.specId}`}>CPK 분석 <IconArrowRight size={13} /></Link>
-                    <Link to={`/quality/ppk?specId=${meas.specId}`}>PPK 분석 <IconArrowRight size={13} /></Link>
+                    <Link to={`/quality/cpk?specId=${meas.specId}`}>CPK 분석</Link>
+                    <Link to={`/quality/ppk?specId=${meas.specId}`}>PPK 분석</Link>
                   </div>
                 </div>
                 {cap && cap.subgroupCount > 0 ? (() => {
@@ -549,7 +538,7 @@ export default function HardnessPage() {
                       <ChartCard
                         plain
                         title="최근 LOT 평균 추이"
-                        sub="점 = LOT 평균 · 막대 = 최소~최대 · 점선 = 전체 평균 · 초록 = 이번 측정"
+                        sub="점 = LOT 평균 · 막대 = 최소~최대 · 점선 = 전체 평균 · 큰 점 = 이번 측정"
                         fill
                         render={(h, isBig) => <LotTrendChart cap={cap} current={current} height={h} last={isBig ? 40 : 20} />}
                       />

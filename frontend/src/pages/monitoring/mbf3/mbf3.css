@@ -31,27 +31,27 @@
 .m3-lamp:hover .m3-lamp-tile { border-color: var(--mes-accent); }
 .m3-lamp { position: relative; }
 
-/* 램프 툴팁 — 이름 · 구간 · 현재 상태(신호) · PLC 주소 */
-.m3-tip { position: absolute; left: calc(50% + 16px); top: 50%; transform: translateY(-50%); z-index: 5; display: flex; flex-direction: column; gap: 2px; min-width: 190px; padding: 9px 11px; border-radius: 8px; background: #1f2633; box-shadow: 0 8px 22px rgba(15, 23, 42, .25); font-size: calc(12px * var(--itg-k, 1)); color: #dfe5ee; white-space: nowrap; text-align: left; pointer-events: none; }
-.m3-tip b { font-size: calc(13px * var(--itg-k, 1)); color: #fff; }
-.m3-tip > span { font-size: calc(11px * var(--itg-k, 1)); color: #94a3b8; }
-.m3-tip dl { display: grid; grid-template-columns: auto 1fr; gap: 3px 10px; margin: 6px 0 0; padding-top: 6px; border-top: 1px solid rgba(255, 255, 255, .12); }
-.m3-tip dt { font-size: calc(11px * var(--itg-k, 1)); color: #94a3b8; }
-.m3-tip dd { margin: 0; font-size: calc(12px * var(--itg-k, 1)); }
-.m3-tip em { font-style: normal; font-weight: 800; }
-.m3-tip em.is-run { color: #4ade80; }
-.m3-tip em.is-stop { color: #cbd5e1; }
-.m3-tip em.is-alarm { color: #f87171; }
-.m3-tip dd small { margin-left: 4px; font-size: calc(10.5px * var(--itg-k, 1)); color: #94a3b8; }
-.m3-tip code { font-family: ui-monospace, Consolas, monospace; font-size: calc(11.5px * var(--itg-k, 1)); color: #fde68a; }
-.m3-tip .is-none { color: #fbbf24; }
-/* 화면 맨 위에 띄운 툴팁 — 램프 옆 고정 위치(그림 칸 · 다른 표시보다 항상 위) */
+/* 램프 · 존 정보 창 — 흰 바탕 · 먹색 글씨, 이상(알람)만 빨강 */
+.m3-tip { position: absolute; left: calc(50% + 16px); top: 50%; transform: translateY(-50%); z-index: 5; display: flex; flex-direction: column; gap: 2px; min-width: 200px; padding: 10px 12px; border: 1px solid #c7cdd4; border-radius: 2px; background: #fff; box-shadow: 0 4px 14px rgba(20, 28, 38, .12); font-size: calc(12px * var(--itg-k, 1)); color: #1d2530; white-space: nowrap; text-align: left; pointer-events: none; }
+.m3-tip b { font-size: calc(13px * var(--itg-k, 1)); font-weight: 600; color: #1d2530; }
+.m3-tip > span { font-size: calc(11.5px * var(--itg-k, 1)); color: #7d8793; }
+.m3-tip dl { display: grid; grid-template-columns: auto 1fr; gap: 5px 14px; margin: 8px 0 0; padding-top: 8px; border-top: 1px solid #e8ebef; }
+.m3-tip dt { font-size: calc(11.5px * var(--itg-k, 1)); color: #7d8793; }
+.m3-tip dd { margin: 0; font-size: calc(12px * var(--itg-k, 1)); line-height: 1.45; color: #1d2530; }
+.m3-tip em { font-style: normal; font-weight: 600; color: #1d2530; }
+.m3-tip em.is-run { color: #1d2530; }
+.m3-tip em.is-stop { font-weight: 400; color: #7d8793; }
+.m3-tip em.is-alarm { color: #b8320f; }
+.m3-tip dd small { margin-left: 4px; font-size: calc(11px * var(--itg-k, 1)); color: #7d8793; }
+.m3-tip code { font-family: ui-monospace, Consolas, monospace; font-size: calc(11.5px * var(--itg-k, 1)); color: #4d5966; }
+.m3-tip .is-none { color: #7d8793; }
 .m3-tip.is-float { position: fixed; z-index: 10000; transform: translateY(-50%); }
 
 /* 로 앞면 존 온도 — 오래된 조절기 함(3D 면에 붙음) */
 .m3-ctl { display: flex; align-items: baseline; gap: 5px; padding: 3px 9px; border: 2px solid #8a929b; border-radius: 3px; background: #120c08; white-space: nowrap; pointer-events: none; }
 .m3-ctl span { font-size: calc(11px * var(--itg-k, 1)); font-weight: 700; color: #8f8676; }
-.m3-ctl b { font-size: calc(19px * var(--itg-k, 1)); font-weight: 800; color: #ff5a36; font-variant-numeric: tabular-nums; letter-spacing: .04em; }
+.m3-ctl b { font-size: calc(19px * var(--itg-k, 1)); font-weight: 800; color: #ece6dc; font-variant-numeric: tabular-nums; letter-spacing: .04em; }
+.m3-ctl.is-over b { color: #ff5a36; } /* 설정값 초과만 빨강 */
 .m3-ctl small { font-size: calc(10px * var(--itg-k, 1)); font-weight: 600; color: #b0574a; }
 
 /* 계량기 — 무게(kg) + 상태 */

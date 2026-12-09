@@ -179,6 +179,7 @@ export function makeDemoMemos(from, to, anchor) {
       tcCnt: `demo-${m.ts}`,
       tcName: m.name,
       tcDesc: m.desc,
+      tcUserName: '시스템', // 예시 메모는 자동 기록
       tcRegtime: fmt(new Date(Math.round(m.ts / MIN) * MIN)),
       tone: m.tone, // 'alert'면 연빨강으로 표시
     }));

@@ -648,7 +648,8 @@ function Stack({ x, h, base = 3.5, z = 0, smoke }) {
  * 점검창 안: 내화 벽(운전 중 열기 빛) · 복사관(버너 운전 중 달아오름) · 메시 벨트 · RC FAN 날개.
  * 지붕: RC FAN 모터, 열전대, 앞쪽 난간 · 굴뚝(stacks). 입구 쪽 장입 벨트 + 전실, 앞 바닥에 버너 블로워(빨강)
  */
-const ZAL_Y = 2.78; // 존 알람 줄 높이 — 존 온도판(3.16) 바로 아래
+const ZPLATE_Y = 2.98; // 존 온도판 높이 — 로 앞면 윗부분(지붕 끝에 붙지 않게 조금 내려서)
+const ZAL_Y = 2.6; // 존 알람 줄 높이 — 존 온도판 바로 아래
 
 /** 존 온도판 툴팁 — 온도 태그 + 알람 칸(SCR · 온도 …)마다 신호(이름 · 상태 · 주소). info.temp 가 없으면(로 전체 알람) 알람만 */
 function ZoneTip({ title, temp, info, rect }) {
@@ -684,17 +685,20 @@ function ZoneTip({ title, temp, info, rect }) {
   );
 }
 
-/** 존 온도판(로 앞면 위 띠) — 「n존 온도℃」. 존 알람이 있으면 판 테두리 빨강, 신호가 있으면 마우스를 올려 신호 정보 */
-function ZonePlate({ kind, i, temp, info }) {
+/** 존 온도판(로 앞면 위 띠) — 「n존 온도℃」. 온도 글씨는 기본 검정, 설정값(sp)을 넘으면 빨강. 존 알람이 있으면 판 테두리 빨강, 신호가 있으면 마우스를 올려 신호 정보 */
+function ZonePlate({ kind, i, temp, sp, info }) {
   const [rect, setRect] = useState(null);
   const alarm = info?.alarms.some((a) => a.on);
+  const over = temp != null && sp != null && Math.round(temp) > sp; // 판에 보이는 값(반올림) 기준
   return (
     <div
-      className={`m3-ctl${info ? ' has-sig' : ''}${alarm ? ' is-alarm' : ''}`}
+      data-kind={kind}
+      className={`m3-ctl${info ? ' has-sig' : ''}${alarm ? ' is-alarm' : ''}${over ? ' is-over' : ''}`}
       onMouseEnter={info ? (e) => setRect(e.currentTarget.getBoundingClientRect()) : undefined}
       onMouseLeave={info ? () => setRect(null) : undefined}
     >
-      <span>{i + 1}존</span><b>{temp != null ? Math.round(temp) : '---'}</b><small>℃</small>
+      {/* 존 이름 없이 온도만 — 몇 존인지는 마우스를 올리면 나오는 설명에 */}
+      <b>{temp != null ? Math.round(temp) : '---'}</b><small>℃</small>
       {rect && <ZoneTip title={`${kind === 'quench' ? '소입로' : '소려로'} ${i + 1}존`} temp={temp} info={info} rect={rect} />}
     </div>
   );
@@ -708,6 +712,7 @@ function ZoneAlarms({ kind, i, temp, info, title, compact }) {
   const [rect, setRect] = useState(null);
   return (
     <div
+      data-kind={kind}
       className={`m3-zal${info.alarms.some((a) => a.on) ? ' is-alarm' : ''}${compact ? ' is-compact' : ''}`}
       onMouseEnter={(e) => setRect(e.currentTarget.getBoundingClientRect())}
       onMouseLeave={() => setRect(null)}
@@ -718,7 +723,7 @@ function ZoneAlarms({ kind, i, temp, info, title, compact }) {
   );
 }
 
-export function Furnace({ kind, charge, x0, x1, zones, hot, burnerOn, beltOn, fans, stacks, temps, blowerX, exitVestibule, zoneInfo, furnaceAlarms }) {
+export function Furnace({ kind, charge, x0, x1, zones, hot, burnerOn, beltOn, fans, stacks, temps, sps, blowerX, exitVestibule, zoneInfo, furnaceAlarms }) {
   const L = x1 - x0;
   const cx = (x0 + x1) / 2;
   const zoneW = L / zones;
@@ -809,8 +814,8 @@ export function Furnace({ kind, charge, x0, x1, zones, hot, burnerOn, beltOn, fa
       {fans.map((f) => <InFan key={f.x} x={f.x} on={f.on} />)}
       {/* 위 띠 — 존 온도 표시(오래된 조절기 함) */}
       {Array.from({ length: zones }, (_, i) => (
-        <Html key={i} transform position={[zx(i), 3.16, 1.22]} distanceFactor={5.6} zIndexRange={[20, 0]}>
-          <ZonePlate kind={kind} i={i} temp={temps?.[i]} info={zoneInfo?.[i]} />
+        <Html key={i} transform position={[zx(i), ZPLATE_Y, 1.22]} distanceFactor={5.6} zIndexRange={[20, 0]}>
+          <ZonePlate kind={kind} i={i} temp={temps?.[i]} sp={sps?.[i]} info={zoneInfo?.[i]} />
         </Html>
       ))}
       {/* 존 알람 줄 — 존 온도판 바로 아래(점검창 위쪽), 신호가 있는 존만 */}
@@ -897,6 +902,30 @@ function Shark({ tailRef }) {
       ))}
     </group>
   );
+}
+
+/**
+ * 혼자 헤엄치는 상어 — 다른 유조 그림(통합모니터링 공통 그림의 3호기)에 넣을 때 쓴다.
+ * cx: 탱크 가운데 X, oilY: 기름 면 높이, rx · rz: 도는 타원 반지름
+ */
+export function SwimmingShark({ cx, oilY, rx = SHARK.rx, rz = SHARK.rz }) {
+  const shark = useRef();
+  const tail = useRef();
+  const reduce = useMemo(reduceMotion, []);
+  useFrame(({ clock }) => {
+    const sh = shark.current;
+    if (!sh) return;
+    const t = clock.elapsedTime;
+    const a = SHARK.phase + (reduce ? 0 : t * SHARK.speed);
+    const x = cx + Math.cos(a) * rx;
+    const z = Math.sin(a) * rz;
+    const dx = x - sh.position.x;
+    const dz = z - sh.position.z;
+    if (Math.hypot(dx, dz) > 1e-4) sh.rotation.y = Math.atan2(-dz, dx);
+    sh.position.set(x, oilY - SHARK_DEPTH + (reduce ? 0 : Math.sin(t * 0.9) * 0.01), z);
+    if (tail.current) tail.current.rotation.y = reduce ? 0 : Math.sin(t * 4.5) * 0.35;
+  });
+  return <group ref={shark}><Shark tailRef={tail} /></group>;
 }
 
 /** 유조 — 바닥 구덩이에 묻힌 위가 열린 초록 판넬 탱크(격자 리브) · 가득 찬 기름 · 기름 속에서 올라오는 컨베이어(위 빨강 구동 모터) · 열린 소입 슈트 · 열교환기(바닥 위) */

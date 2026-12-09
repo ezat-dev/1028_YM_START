@@ -1,0 +1,102 @@
+/* LOT 트래킹 > 최근 배출 LOT 이력 팝업 — 먹색 · 회색, 벗어난 값만 빨강 */
+
+.mes-modal.lhy-modal { width: 92vw; max-width: 1440px; padding: 24px 32px; }
+.lhy-modal .mes-modal-footer { margin-top: 20px; }
+.lhy {
+  --ink: #1d2733;
+  --sub: #4d5966;
+  --faint: #7d8793;
+  --rule: #c7cdd4;
+  --hair: #e8ebef;
+  --red: #b8320f;
+  display: flex; flex-direction: column; gap: 22px;
+  padding-top: 6px;
+  color: var(--ink); font-variant-numeric: tabular-nums;
+}
+
+/* 요약 — 8칸 한 줄(좁으면 4칸 × 2줄) */
+.lhy-sum { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); margin: 0; border: 1px solid var(--rule); border-radius: 2px; }
+.lhy-sum > div { min-width: 0; padding: 10px 14px; border-left: 1px solid var(--hair); }
+.lhy-sum > div:first-child { border-left: 0; }
+.lhy-sum dt { font-size: 12px; color: var(--faint); }
+.lhy-sum dd { margin: 3px 0 0; overflow: hidden; font-size: 14px; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+.lhy-sum dd span { display: block; margin-top: 1px; overflow: hidden; font-size: 12px; font-weight: 400; color: var(--sub); text-overflow: ellipsis; }
+.lhy-sum dd.is-check { font-weight: 700; }
+
+.lhy-flag { display: flex; gap: 10px; margin: -8px 0 0; padding: 9px 14px; border-left: 2px solid var(--ink); background: #f5f6f8; font-size: 13px; color: var(--sub); }
+.lhy-flag b { flex-shrink: 0; font-weight: 600; color: var(--ink); }
+
+.lhy-sec { min-width: 0; }
+.lhy-sec h4 { display: flex; align-items: baseline; gap: 10px; margin: 0 0 8px; font-size: 14px; font-weight: 600; }
+.lhy-sec h4 small { font-size: 12px; font-weight: 400; color: var(--faint); }
+
+/* 온도 추이 — 두 판 나란히 */
+.lhy-trends { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+.lhy-trend { min-width: 0; padding: 10px 12px 8px; border: 1px solid var(--hair); border-radius: 2px; }
+.lhy-trend-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 4px; font-size: 12.5px; font-weight: 600; }
+.lhy-keys { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 2px 12px; font-size: 11.5px; font-weight: 400; color: var(--sub); }
+.lhy-keys > span { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.lhy-keys i { width: 14px; border-top: 2px solid var(--c); }
+.lhy-keys i.is-dash { border-top-style: dashed; }
+.lhy-trend-chart { height: 200px; }
+.lhy-tip { padding: 7px 10px; border: 1px solid #dfe3e8; border-radius: 2px; background: #fff; font-size: 12px; }
+.lhy-tip-title { margin-bottom: 3px; font-weight: 600; }
+.lhy-tip div:not(.lhy-tip-title) { display: flex; justify-content: space-between; gap: 16px; color: var(--sub); }
+.lhy-tip b { font-weight: 500; color: var(--ink); }
+
+/* 표 공통 */
+.lhy-table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 13px; }
+.lhy-table th { height: 30px; padding: 0 10px; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); background: #f5f6f8; font-weight: 500; color: var(--sub); text-align: left; white-space: nowrap; }
+.lhy-table td { height: 30px; padding: 0 10px; border-bottom: 1px solid var(--hair); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lhy-table .is-r { text-align: right; }
+.lhy-table small { font-size: 11px; color: var(--faint); }
+.lhy-table tr.is-none td { color: var(--faint); }
+.lhy-table tr.is-out td:first-child { box-shadow: inset 2px 0 0 var(--red); font-weight: 600; }
+.lhy-table td.lhy-none { height: 40px; color: var(--faint); }
+.lhy-alarm-msg { font-weight: 500; }
+.lhy .is-bad { font-weight: 600; color: var(--red); }
+
+/* 아래 — 구간 표 | 조건 · 경도 · 묶음 */
+.lhy-grid { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 28px; align-items: start; }
+.lhy-side { display: flex; flex-direction: column; gap: 22px; min-width: 0; }
+
+.lhy-empty { margin: 0; padding: 10px 0; border-top: 1px solid var(--rule); font-size: 13px; color: var(--faint); }
+.lhy-empty.is-strong { font-weight: 600; color: var(--ink); }
+
+/* 경도 */
+.lhy-hard { padding: 10px 0 2px; border-top: 1px solid var(--rule); }
+.lhy-hard-top { display: flex; align-items: baseline; gap: 6px; }
+.lhy-hard-top span { font-size: 12px; color: var(--faint); }
+.lhy-hard-top b { font-size: 18px; font-weight: 600; }
+.lhy-hard-top small { font-size: 12px; color: var(--faint); }
+.lhy-hard-top em { margin-left: auto; font-size: 13px; font-style: normal; font-weight: 600; }
+.lhy-hard-vals { display: grid; grid-template-columns: repeat(5, 1fr); margin-top: 8px; border: 1px solid var(--hair); }
+.lhy-hard-vals span { padding: 5px 0; font-size: 13px; text-align: center; }
+.lhy-hard-vals span + span { border-left: 1px solid var(--hair); }
+
+/* 같은 묶음 */
+/* 같은 묶음 — 6줄 높이까지만, 넘치면 칸 안에서 스크롤(팝업이 끝없이 길어지지 않게) */
+.lhy-batch { position: relative; max-height: 222px; margin: 0; padding: 0; overflow-y: auto; overscroll-behavior: contain; list-style: none; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--hair); }
+.lhy-batch li:last-child { border-bottom: 0; }
+.lhy-batch li { border-bottom: 1px solid var(--hair); }
+.lhy-batch li > * { display: grid; grid-template-columns: minmax(0, 1fr) auto 62px; align-items: center; gap: 10px; width: 100%; padding: 7px 10px; border: 0; background: none; font: inherit; font-size: 13px; color: var(--ink); text-align: left; }
+.lhy-batch button { cursor: pointer; }
+.lhy-batch button:hover { background: #f5f6f8; }
+.lhy-batch li.is-me > * { background: #eff1f4; box-shadow: inset 2px 0 0 #1d2530; }
+.lhy-batch b { font-weight: 500; }
+.lhy-batch span { color: var(--sub); }
+.lhy-batch small { font-size: 12px; font-weight: 600; text-align: right; }
+
+@media (max-width: 1280px) {
+  .lhy-sum { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .lhy-sum > div:nth-child(5) { border-left: 0; }
+  .lhy-sum > div:nth-child(n + 5) { border-top: 1px solid var(--hair); }
+  .lhy-grid { grid-template-columns: minmax(0, 1fr) 320px; }
+}
+@media (max-width: 960px) {
+  .mes-modal.lhy-modal { padding: 18px 18px; }
+  .lhy-trends, .lhy-grid { grid-template-columns: minmax(0, 1fr); }
+  .lhy-sum { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .lhy-sum > div:nth-child(odd) { border-left: 0; }
+  .lhy-sum > div:nth-child(n + 3) { border-top: 1px solid var(--hair); }
+}

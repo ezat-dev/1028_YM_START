@@ -26,24 +26,17 @@
   flex-shrink: 0;
 }
 
+/* 회사 로고(assets/logo.svg, 111×47) — 접힌 사이드바(64px)에서는 칸 안에 들어가게 줄인다 */
 .sb-logo {
   flex-shrink: 0;
-  width: 30px;
+  display: block;
   height: 30px;
-  display: grid;
-  place-items: center;
-  border-radius: 2px;
-  background: #343b45; /* 버튼과 같은 짙은 회색(2026-12-01) */
-  color: #fff;
+  width: auto;
 }
-
-.sb-brand-name {
-  flex: 1;
-  font-size: 15px;
-  font-weight: 700;
-  color: var(--mes-text);
-  white-space: nowrap;
-}
+/* 로고는 사이드바 가운데. 폰에서 붙는 닫기 단추는 오른쪽 끝에 따로 띄운다 */
+.sb-brand { position: relative; justify-content: center; }
+.sb-brand .sb-icon-btn { position: absolute; top: 50%; right: 12px; transform: translateY(-50%); }
+.sb--collapsed .sb-logo { height: auto; width: 46px; }
 
 .sb-icon-btn {
   flex-shrink: 0;
@@ -223,20 +216,7 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 6px 4px 6px 8px;
-}
-
-.sb-avatar {
-  flex-shrink: 0;
-  width: 32px;
-  height: 32px;
-  display: grid;
-  place-items: center;
-  border-radius: 50%;
-  background: var(--sb-tile-bg);
-  color: var(--mes-accent-dark);
-  font-size: 13px;
-  font-weight: 700;
+  padding: 6px 4px 6px 12px;
 }
 
 .sb-user-text { display: flex; flex-direction: column; min-width: 0; flex: 1; }

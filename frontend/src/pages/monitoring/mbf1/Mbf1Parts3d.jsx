@@ -3,6 +3,7 @@ import { useFrame } from '@react-three/fiber';
 import { MAT, Box, Cyl, Beam, Motor, Belt, Chute, useSpin } from '../mbf3/parts';
 import { EQ, PIT, CHUTES, BELT_Y } from '../mbf3/layout3d';
 import { OIL_DROP_X, oilDrops } from '../mbf3/flow';
+import { SwimmingShark } from '../mbf3/equipment';
 
 /*
  * MBF1호기 3D 전용 설비 — 나머지(재료 투입 · 세정기 · 소입/소려로 · 유절 컨베이어 · 방청조)는 MBF3 3D 부품을 그대로 쓴다.
@@ -22,7 +23,7 @@ const RING_S = 1.6; // 물결 고리가 보이는 시간(초)
  * 유조 — 바닥 구덩이에 묻힌 위가 열린 초록 탱크 · 기름 면(제품이 빠지면 출렁, 교반기 운전 중엔 잔물결) · 기름 속에서 올라오는 컨베이어 · 열교환기.
  * at: 자리를 직접 줄 때 { x0, x1, conv, top, sink(묻힌 깊이), dropX(제품이 빠지는 X), chute(소입 슈트, null이면 안 그림), ripple(false면 낙하 물결 없음) } — 없으면 3호기 자리 기준
  */
-export function OilTank1({ on, dropsAt = oilDrops, at }) {
+export function OilTank1({ on, dropsAt = oilDrops, at, shark = false }) {
   const { x0, x1, conv, top } = at ?? EQ.oil;
   const sink = at?.sink ?? PIT;
   const dropX = at?.dropX ?? OIL_DROP_X;
@@ -100,6 +101,8 @@ export function OilTank1({ on, dropsAt = oilDrops, at }) {
         <mesh position={[cx, OIL_LV, 0]} rotation={[-Math.PI / 2, 0, 0]} material={MAT.oilBath}>
           <planeGeometry ref={surf} args={[L - 0.1, D - 0.1, 56, 24]} />
         </mesh>
+        {/* 3호기 유조의 상어 — 등지느러미 끝만 기름 위로 */}
+        {shark && <SwimmingShark cx={cx} oilY={OIL_LV} rx={Math.min(1.6, L / 2 - 0.65)} />}
         <group ref={rings}>
           {Array.from({ length: RINGS }, (_, k) => (
             <mesh key={k} visible={false} rotation={[-Math.PI / 2, 0, 0]}>

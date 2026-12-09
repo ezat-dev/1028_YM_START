@@ -23,6 +23,7 @@
         <result property="updDt" column="upd_dt" />
         <result property="currentStock" column="current_stock" />
         <result property="stockStatus" column="stock_status" />
+        <result property="attachCount" column="attach_count" />
     </resultMap>
 
     <resultMap id="sparePartHistoryMap" type="com.mes.domain.equipment.SparePartHistory">
@@ -48,7 +49,8 @@
                 WHEN <include refid="stockSubquery" /> &lt;= 0 THEN '재고없음'
                 WHEN <include refid="stockSubquery" /> &lt; p.safe_stock THEN '부족'
                 ELSE '정상'
-            END AS stock_status
+            END AS stock_status,
+            (SELECT COUNT(*) FROM equipment_attach a WHERE a.ref_type = 'SPARE' AND a.ref_id = p.id) AS attach_count
         FROM equipment_spare_part p
         WHERE p.use_yn = 'Y'
         <if test="equipName != null and equipName != ''">
@@ -71,7 +73,8 @@
                 WHEN <include refid="stockSubquery" /> &lt;= 0 THEN '재고없음'
                 WHEN <include refid="stockSubquery" /> &lt; p.safe_stock THEN '부족'
                 ELSE '정상'
-            END AS stock_status
+            END AS stock_status,
+            (SELECT COUNT(*) FROM equipment_attach a WHERE a.ref_type = 'SPARE' AND a.ref_id = p.id) AS attach_count
         FROM equipment_spare_part p
         WHERE p.id = #{id}
     </select>

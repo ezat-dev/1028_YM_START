@@ -1892,3 +1892,171 @@
   .cap-page.is-fit .cap-main .cap-dg .cap-dg-body { overflow: visible; }
   .cap-page.is-fit .dtm-header-top { flex-wrap: wrap; }
 }
+
+/* ══ 경도측정(hd-meas-page) — 2026-12-04, CPK · 부적합품관리와 같은 모양 ══
+   모서리 2px · 글자 뒤 색 바탕(알약 · 칩 · 태그) 없음 · 글자는 먹색/회색, 상태는 색 대신 굵기.
+   규격 밖 값 = 굵게(700), 판정 NG = 굵게, 선택 · 다음 칸 = 먹색 테두리. */
+.hd-meas-page .dtm-header-card,
+.hd-meas-page .mes-card,
+.hd-meas-page .hd-index,
+.hd-meas-page .hd-cap-facts,
+.hd-meas-page .hd-search,
+.hd-meas-page .hd-list-item { border-radius: 2px; }
+.hd-meas-page .dtm-quick { border-radius: 2px; background: #fff; }
+.hd-meas-page .dtm-quick button { border-radius: 0; }
+.hd-meas-page .dtm-quick button.is-on { background: #343b45; color: #fff; box-shadow: none; }
+
+/* 목록 — 상태 고르기는 기간 버튼과 같은 모양 */
+.hd-meas-page .hd-status-chips { gap: 0; border: 1px solid #c7cdd4; border-radius: 2px; overflow: hidden; }
+.hd-meas-page .hd-status-chips button { height: 28px; border: 0; border-radius: 0; background: #fff; font-weight: 400; color: #4d5966; }
+.hd-meas-page .hd-status-chips button + button { border-left: 1px solid #d9dee3; }
+.hd-meas-page .hd-status-chips button.is-on { background: #343b45; color: #fff; }
+.hd-meas-page .hd-search { border-color: #c7cdd4; }
+.hd-meas-page .hd-search:focus-within { border-color: #343b45; box-shadow: none; }
+.hd-meas-page .hd-list-item.is-on { border-color: #343b45; background: #f3f4f6; }
+.hd-meas-page .hd-li-top b { font-weight: 600; }
+.hd-meas-page .hd-li-bar,
+.hd-meas-page .hd-progress { border-radius: 0; background: #e3e7eb; }
+.hd-meas-page .hd-li-bar i,
+.hd-meas-page .hd-progress i { border-radius: 0; background: #5f6a76; }
+.hd-meas-page .hd-li-progress em { font-weight: 400; color: #4d5966; }
+.hd-meas-page .hd-li-ng { font-weight: 600; color: #1d2530; }
+
+/* 상태 — 알약 · 점 없이 글자만(측정중 보통 · 합격 보통 · 불합격 굵게) */
+.hd-meas-page .hd-status,
+.hd-meas-page .hd-status.is-run,
+.hd-meas-page .hd-status.is-ok,
+.hd-meas-page .hd-status.is-ng { height: auto; padding: 0; border-radius: 0; background: none; font-size: 12px; font-weight: 400; color: #4d5966; }
+.hd-meas-page .hd-status i { display: none; }
+.hd-meas-page .hd-status.is-ng { font-weight: 700; color: #1d2530; }
+.hd-meas-page .hd-status.is-big { font-size: 13px; }
+
+/* 작업 영역 머리 */
+.hd-meas-page .hd-wh-part { font-size: 17px; font-weight: 600; }
+.hd-meas-page .hd-wh-part small { font-weight: 400; }
+.hd-meas-page .hd-wh-item { padding: 0; border-radius: 0; background: none; font-weight: 500; color: #4d5966; }
+.hd-meas-page .hd-wh-chips { color: #66707c; }
+.hd-meas-page .hd-wh-chips b { font-weight: 500; color: #1d2530; }
+.hd-meas-page .hd-btn-danger:hover { border-color: #343b45; color: #1d2530; }
+.hd-meas-page .hd-sheet-banner { border-color: #c7cdd4; border-radius: 2px; background: #fff; color: #1d2530; }
+.hd-meas-page .hd-sheet-banner a { font-weight: 600; color: #1d2530; }
+
+/* 경도계 패널 · 판정 — 색 바탕 · 왼쪽 색 줄 없이 */
+.hd-meas-page .hd-device,
+.hd-meas-page .hd-device.is-live,
+.hd-meas-page .hd-result,
+.hd-meas-page .hd-result.is-ok,
+.hd-meas-page .hd-result.is-ng { border-left: 1px solid var(--mes-border); background: var(--mes-surface); color: #1d2530; }
+.hd-meas-page .hd-device-state b { font-weight: 600; }
+.hd-meas-page .hd-device-state em { font-weight: 600; color: #1d2530; }
+.hd-meas-page .hd-device-dot { width: 8px; height: 8px; border: 1px solid #66707c; background: none; }
+.hd-meas-page .hd-device.is-live .hd-device-dot { border-color: #343b45; background: #343b45; animation: none; }
+.hd-meas-page .hd-device-last b { font-weight: 600; }
+.hd-meas-page .hd-result b { font-size: 15px; font-weight: 500; }
+.hd-meas-page .hd-result.is-ng b { font-weight: 700; }
+
+/* 세트 × 경도 표 */
+.hd-meas-page .hd-grid thead th { background: #e9edf1; font-weight: 500; color: #1d2530; border-bottom-color: #b3bcc6; }
+.hd-meas-page .hd-cell-v { font-weight: 500; }
+.hd-meas-page .hd-cell.is-ng { background: none; }
+.hd-meas-page .hd-cell.is-ng .hd-cell-v { font-weight: 700; color: #1d2530; text-decoration: underline; text-underline-offset: 3px; }
+.hd-meas-page .hd-cell-empty { color: #b3bac2; }
+.hd-meas-page .hd-cell.is-next { background: none; box-shadow: inset 0 0 0 2px #343b45; animation: none; }
+.hd-meas-page .hd-cell.is-next .hd-cell-empty { font-weight: 600; color: #1d2530; }
+.hd-meas-page .hd-cell.is-flash { animation: hd-flash-ink 1.6s ease-out; }
+@keyframes hd-flash-ink { 0% { background: #dfe3e8; } 100% { background: transparent; } }
+.hd-meas-page .hd-src.is-auto { background: #343b45; }
+.hd-meas-page .hd-src.is-manual { background: none; box-shadow: inset 0 0 0 1px #7d8793; }
+.hd-meas-page .hd-cell-input { background: #fafbfc; }
+.hd-meas-page .hd-cell-input:focus { box-shadow: inset 0 0 0 2px #343b45; }
+.hd-meas-page .hd-cell-stat { background: #f6f7f9; font-weight: 400; color: #1d2530; }
+.hd-meas-page .hd-judge,
+.hd-meas-page .hd-judge.is-ok,
+.hd-meas-page .hd-judge.is-ng { padding: 0; border-radius: 0; background: none; font-weight: 400; color: #1d2530; }
+.hd-meas-page .hd-judge.is-ng { font-weight: 700; }
+.hd-meas-page .hd-set-tag,
+.hd-meas-page .hd-set-tag.is-first,
+.hd-meas-page .hd-set-tag.is-mid,
+.hd-meas-page .hd-set-tag.is-last { height: auto; padding: 0; border-radius: 0; background: none; font-weight: 500; color: #1d2530; }
+.hd-meas-page .hd-add-btn,
+.hd-meas-page .hd-add-btn.is-first,
+.hd-meas-page .hd-add-btn.is-mid,
+.hd-meas-page .hd-add-btn.is-last,
+.hd-meas-page .hd-add-btn.is-remove { --c: #4d5966; border: 1px solid #c7cdd4; border-radius: 2px; font-weight: 400; color: #1d2530; }
+.hd-meas-page .hd-add-btn:hover { border-color: #343b45; background: #fff; }
+.hd-meas-page .hd-add-set { font-weight: 400; color: #66707c; }
+.hd-meas-page .hd-grid-summary { color: #66707c; }
+.hd-meas-page .hd-grid-summary b { font-weight: 500; }
+.hd-meas-page .hd-grid-summary .is-ng b { font-weight: 700; color: #1d2530; }
+
+/* 공정능력 카드 */
+.hd-meas-page .hd-cap-head h4 { font-weight: 600; }
+.hd-meas-page .hd-cap-links a { font-weight: 400; color: #1d2530; text-decoration: underline; text-underline-offset: 3px; }
+.hd-meas-page .hd-index-pill,
+.hd-meas-page .hd-idx-chip { padding: 0; border-radius: 0; background: none !important; font-weight: 400; color: #1d2530; }
+.hd-meas-page .hd-index.is-warn .hd-index-pill, .hd-meas-page .hd-idx-chip.is-warn { font-weight: 600; }
+.hd-meas-page .hd-index.is-bad .hd-index-pill, .hd-meas-page .hd-idx-chip.is-bad { font-weight: 700; }
+.hd-meas-page .hd-idx-chip.is-none { color: #66707c; }
+.hd-meas-page .hd-index-value { font-weight: 600; }
+.hd-meas-page .hd-cap-facts dd { font-weight: 500; }
+.hd-meas-page .hd-cap-facts dd.is-ng { font-weight: 700; color: #1d2530; }
+.hd-meas-page .hd-cap-note { color: #4d5966; }
+.hd-meas-page .hd-cap-fill h5 { font-weight: 600; }
+.hd-meas-page .hd-cap-sets th { background: #e9edf1; color: #1d2530; font-weight: 500; }
+.hd-meas-page .hd-cap-sets b { font-weight: 500; }
+.hd-meas-page .hd-dev i.is-up,
+.hd-meas-page .hd-dev i.is-down { border-radius: 0; background: #5f6a76; }
+
+/* 새 측정 팝업 — 세트 · 호기 고르기도 색 없이 */
+.hd-modal .hd-stepper { --c: #1d2530; border-radius: 2px; }
+.hd-modal .hd-stepper span { font-weight: 500; }
+.hd-modal .hd-stepper button { border-radius: 2px; }
+.hd-modal .hd-stepper button:hover { background: #e9edf1; color: #1d2530; }
+.hd-modal .hd-eq-pick button { border-radius: 2px; font-weight: 400; }
+.hd-modal .hd-eq-pick button.is-on { border-color: #343b45; background: #343b45; color: #fff; box-shadow: none; }
+/* CPK · PPK 막대 — 빨강 · 노랑 · 초록 대신 회색 3단(진할수록 좋음), 모서리 각지게 */
+.hd-meas-page .hd-gauge-track,
+.hd-meas-page .hd-gauge-track span { border-radius: 0; }
+.hd-meas-page .hd-gauge-track .z-bad { background: #e3e7eb; }
+.hd-meas-page .hd-gauge-track .z-warn { background: #ccd3db; }
+.hd-meas-page .hd-gauge-track .z-good { background: #aeb8c3; }
+.hd-meas-page .hd-gauge-track i { border-radius: 0; background: #1d2530; }
+.hd-meas-page .hd-gauge-ticks .t-target { font-weight: 500; }
+
+/* 경도 값 글씨 크기 통일(2026-12-04) — 측정 칸 · 평균/범위 · 최근 수신값 · CPK/PPK 숫자를 한 단계로 맞춘다.
+   넓은 화면(@container 1300px+)에서 17px로 커지던 것도 같은 크기로 묶는다 */
+.hd-meas-page .hd-cell-v,
+.hd-meas-page .hd-cell-input,
+.hd-meas-page .hd-cell-stat { font-size: 14px; }
+.hd-meas-page .hd-cell-v,
+.hd-meas-page .hd-cell-input { font-weight: 500; }
+.hd-meas-page .hd-device-last b { font-size: 16px; }
+.hd-meas-page .hd-index-value,
+.hd-meas-page .hd-index.is-compact .hd-index-value { font-size: 22px; letter-spacing: 0; }
+.hd-meas-page .hd-wh-part { font-size: 15px; }
+
+/* 측정 칸 · 공정능력 압축(2026-12-04) — 칸 높이 54~62 → 38px, 세트 열 132 → 96px,
+   공정능력은 여백을 줄이고 왼쪽(지수 · 요약 · 초중종 표) 폭을 34% → 26%(글씨가 잘리지 않는 폭) */
+.hd-meas-page .hd-grid thead th { height: 30px; font-size: 12px; }
+.hd-meas-page .hd-grid .hd-col-set { width: 96px; padding: 0 12px; font-size: 13px; }
+.hd-meas-page .hd-cell,
+.hd-meas-page .hd-cell-input { height: 38px; }
+.hd-meas-page .hd-cell { min-width: 60px; }
+.hd-meas-page .hd-cell-stat { min-width: 64px; }
+.hd-meas-page .hd-cell-judge { min-width: 56px; font-size: 13px; }
+.hd-meas-page .hd-cell-empty { font-size: 12px; }
+
+.hd-meas-page .hd-cap-card { padding: 12px 16px; }
+.hd-meas-page .hd-cap-head { margin-bottom: 8px; }
+.hd-meas-page .hd-cap-body { grid-template-columns: minmax(300px, 26%) minmax(0, 1fr); gap: 14px; }
+.hd-meas-page .hd-cap-left { gap: 8px; }
+.hd-meas-page .hd-cap-idx { gap: 8px; }
+.hd-meas-page .hd-index.is-compact { padding: 9px 12px 8px; }
+.hd-meas-page .hd-cap-facts > div { padding: 6px 10px; }
+.hd-meas-page .hd-cap-facts dt { font-size: 12px; }
+.hd-meas-page .hd-cap-facts dd { font-size: 13.5px; }
+.hd-meas-page .hd-cap-fill { margin-top: -8px; }
+.hd-meas-page .hd-cap-fill > :first-child { margin-top: 8px; }
+.hd-meas-page .hd-cap-sets th,
+.hd-meas-page .hd-cap-sets td { height: 24px; padding: 0 6px; }
+.hd-meas-page .hd-cap-sets td:nth-child(3) { width: 32%; }

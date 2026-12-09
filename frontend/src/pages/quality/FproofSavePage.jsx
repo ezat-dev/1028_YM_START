@@ -29,7 +29,7 @@ function TagItem({ tag, side, isNew, trigger, readOnly, busy, anim, onClick }) {
   return (
     <div className={cls} onClick={readOnly ? undefined : onClick} title={readOnly ? undefined : (side === 'avail' ? '클릭하면 F/PROOF 대상으로 지정' : '클릭하면 지정 해제')}>
       {side === 'sel' && !readOnly && arrow}
-      <div className="fp-seq">{tag.tagId}</div>
+      <div className="fp-seq">{`AL-${String(tag.tagId).padStart(3, '0')}`}</div>
       <div className="fp-item-info">
         <div className="fp-item-row">
           <span className="fp-item-name">{tag.tagName}</span>
@@ -327,15 +327,6 @@ export default function FproofSavePage() {
             </div>
           </div>
           <div className="fp-header-controls">
-            <span className="fp-control-label">설비 선택</span>
-            <select
-              className="mes-field-inline fp-equip-select"
-              value={folderId ?? ''}
-              disabled={equips.length === 0}
-              onChange={(e) => setFolderId(Number(e.target.value))}
-            >
-              {equips.map((e) => <option key={e.folderId} value={e.folderId}>{e.folderName}</option>)}
-            </select>
             <button
               type="button"
               className="mes-btn mes-btn-secondary fp-icon-btn"
@@ -354,6 +345,27 @@ export default function FproofSavePage() {
       </div>
 
       <div className="fp-panels">
+        <nav className="fp-equip-panel" aria-label="설비 선택">
+          <div className="fp-panel-hd">
+            <span className="fp-panel-title">설비</span>
+          </div>
+          <div className="fp-equip-list">
+            {loadingEquips && <div className="fp-empty">불러오는 중…</div>}
+            {equips.map((e) => (
+              <button
+                key={e.folderId}
+                type="button"
+                className={`fp-equip-item${e.folderId === folderId ? ' is-active' : ''}`}
+                aria-pressed={e.folderId === folderId}
+                onClick={() => setFolderId(e.folderId)}
+              >
+                <span className="fp-equip-name">{e.folderName}</span>
+                <span className="fp-equip-cnt">{e.tags?.length ?? 0}</span>
+              </button>
+            ))}
+          </div>
+        </nav>
+
         <div className="fp-panel">
           <div className="fp-panel-hd">
             <span className="fp-panel-title">{equip ? `${equip.folderName} 등록 가능 알람 태그` : '등록 가능 알람 태그'}</span>

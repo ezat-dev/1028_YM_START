@@ -17,18 +17,36 @@ export const EQUT_MAP = {
   MBF10: '2420M009', MBF11: '2420M010', MBF12: '2421M002',
 };
 
+// 기본 선 색 — 단정한 색(남색 · 갈색 · 청록 · 올리브 · 자주 · 회청). 사용자는 펜 설정에서 바꿀 수 있다
 export const COLORS = [
-  '#60A5FA', '#F87171', '#4ADE80', '#FBBF24',
-  '#A78BFA', '#22D3EE', '#F472B6', '#FDE047',
-  '#93C5FD', '#86EFAC', '#C084FC', '#2DD4BF',
+  '#2f5b9a', '#9a6440', '#2c6b66', '#6b7a3a',
+  '#7a5a86', '#5c6b7a', '#4f7cb8', '#bf8f6b',
+  '#56806f', '#8b6f94', '#7a8591', '#1f3a5f',
 ];
 
+/*
+ * 종류별 기본 색 — 설비(호기)가 달라도 같은 종류 · 같은 존은 같은 색이라 호기를 바꿔 봐도 눈에 익은 색 그대로.
+ *  소입(가열 · 침탄) 존 = 남색 계열(1존 진하게 → 뒤 존 연하게), 소려 존 = 갈색 계열, 유조 = 올리브, CP = 청록,
+ *  유량 = RX 올리브 · C3H8 자주 · 그 밖 회청. SP는 같은 존 PV와 같은 색(점선으로 구분).
+ */
+const KIND = {
+  quench: ['#1f3a5f', '#2f5b9a', '#4f7cb8', '#7a9cc9', '#9fb6d6', '#5b6f86'],
+  temper: ['#6e4426', '#9a6440', '#bf8f6b', '#d2ae92'],
+  oil: '#5b6b3a',
+  cool: '#7a8591',
+  cp: '#2c6b66',
+  rx: '#6b7a3a',
+  c3h8: '#7a5a86',
+  flow: '#5c6b7a',
+};
+/** 이 색들은 이미 단정하게 맞춘 값이라 화면에서 다시 흐리게(mute) 바꾸지 않는다 */
+export const CALM_COLORS = new Set([...COLORS, ...KIND.quench, ...KIND.temper, KIND.oil, KIND.cool, KIND.cp, KIND.rx, KIND.c3h8, KIND.flow]);
 const TYPE_PALETTES = {
-  ct_pv: ['#FF1744'],
-  uj_pv: ['#4ADE80', '#22C55E', '#86EFAC', '#16A34A', '#BBF7D0'],
-  ct_c3h8: ['#A855F7', '#9333EA', '#C084FC', '#7C3AED'],
-  c3h8: ['#F472B6', '#EC4899', '#FBCFE8', '#DB2777'],
-  cp_pv: ['#22D3EE', '#06B6D4', '#67E8F9', '#0891B2'],
+  ct_pv: KIND.quench,
+  uj_pv: [KIND.oil],
+  ct_c3h8: [KIND.c3h8],
+  c3h8: [KIND.c3h8],
+  cp_pv: [KIND.cp],
 };
 
 function nameOf(t) {
@@ -126,7 +144,27 @@ export function buildTagColorMap(tags) {
   return map;
 }
 
+/** 이름으로 종류를 알아내 종류 색을 돌려준다(모르면 null) */
+function kindColor(t) {
+  const n = nameOf(t);
+  const zm = n.match(/(\d+)\s*(?:존|실|zone)/) || n.match(/(?:zone|room)\s*_?(\d+)/);
+  const z = zm ? Math.max(1, Number(zm[1])) - 1 : 0;
+  if (isFlowTag(t) || /c3h8/.test(n)) {
+    if (/c3h8|프로판/.test(n)) return KIND.c3h8;
+    if (/rx/.test(n)) return KIND.rx;
+    return KIND.flow;
+  }
+  if (isCpTag(t)) return KIND.cp;
+  if (/소려|temper|템퍼/.test(n)) return KIND.temper[z % KIND.temper.length];
+  if (/유조|oil/.test(n)) return KIND.oil;
+  if (/냉각|cool/.test(n)) return KIND.cool;
+  if (/소입|quench|침탄|가열|room|\d\s*실/.test(n)) return KIND.quench[z % KIND.quench.length];
+  return null;
+}
+
 export function tagColor(t, tagColorMap, allTags) {
+  const kind = t ? kindColor(t) : null;
+  if (kind) return kind;
   const equip = getEquipFromTag(t);
   const idxOf = () => {
     const i = allTags.indexOf(t);

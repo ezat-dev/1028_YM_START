@@ -8,6 +8,8 @@ import { FURNACES, STATUS_LABEL } from '../../mocks/furnaceMock';
 import { createPowerMock } from '../../mocks/powerMock';
 import { LINE_BLUE } from '../../constants/equipColors';
 import { getPowerSeries, getMeterLatest } from '../../api/equipment/powerUsageApi';
+import { useAuth } from '../../context/AuthContext';
+import PowerPrint from './PowerPrint';
 import '../../styles/baseList.css';
 import './PowerUsagePage.css';
 
@@ -106,6 +108,8 @@ export default function PowerUsagePage() {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(false);
+  const [printing, setPrinting] = useState(false); // PDF 출력 — 인쇄용 보고서를 붙였다가 인쇄 창이 닫히면 뗀다
+  const { user } = useAuth();
 
   const load = useCallback(() => {
     const now = Date.now();
@@ -186,6 +190,7 @@ export default function PowerUsagePage() {
           <span aria-hidden="true">~</span>
           <input type="date" className="mes-field-inline" value={toIn} min={fromIn || undefined} max={todayStr} onChange={(e) => setToIn(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') applyCustom(); }} aria-label="종료일" />
           <button type="button" className={`mes-btn mes-btn-secondary${rangeKey === 'custom' ? ' is-on' : ''}`} onClick={applyCustom} disabled={!fromIn || !toIn}>조회</button>
+          <button type="button" className="mes-btn mes-btn-secondary" onClick={() => setPrinting(true)} disabled={!view || printing}>PDF 출력</button>
         </div>
         <span className="pw-bar-note">
           KDX300 전력량계 · 설비 {FURNACES.length}대{view ? ` · ${view.window.prevLabel} 대비` : ''}{USE_MOCK && <> · <em title="DB 연동 전 예시 데이터입니다">예시 데이터</em></>}
@@ -199,8 +204,22 @@ export default function PowerUsagePage() {
           <MainChart view={view} metric={metric} setMetric={setMetric} />
           <EquipTable view={view} metric={metric} hidden={hidden} toggleEquip={toggleEquip} />
           <PfChart view={view} />
-          <MeterTable meters={data.meters} now={data.at} />
+          <MeterTable meters={data.meters} now={data.at} view={view} />
         </div>
+      )}
+      {printing && view && (
+        <PowerPrint
+          view={view}
+          meters={data.meters}
+          at={data.at}
+          colors={BAR_COLORS}
+          fmtEnergy={fmtEnergy}
+          pfTarget={PF_TARGET}
+          pfWarn={PF_WARN}
+          mock={USE_MOCK}
+          writer={user?.userName}
+          onDone={() => setPrinting(false)}
+        />
       )}
     </div>
   );
@@ -546,6 +565,31 @@ function EquipTable({ view, metric, hidden, toggleEquip }) {
   const key = metric === 'wh' ? 'kwh' : 'kvarh';
   const unitText = metric === 'wh' ? 'kWh' : 'kvarh';
   const total = view.equips.filter((e) => !hidden.has(e.code)).reduce((a, e) => a + e[key], 0);
+  // 표 아래 남는 칸 — 설비별 역률 추이(왼쪽 역률 카드는 합계 한 줄뿐). 여러 날이면 하루 단위, 하루면 시간 단위
+  const pfRows = useMemo(() => {
+    const groups = new Map();
+    view.buckets.forEach((b) => {
+      const d = new Date(b.ts);
+      const k = view.multiDay ? `${pad(d.getMonth() + 1)}/${pad(d.getDate())}` : b.label;
+      const g = groups.get(k) ?? { label: k, sum: {} };
+      FURNACES.forEach((f) => {
+        const s = g.sum[f.code] ?? { wh: 0, varh: 0 };
+        s.wh += b[`wh_${f.code}`] || 0;
+        s.varh += b[`varh_${f.code}`] || 0;
+        g.sum[f.code] = s;
+      });
+      groups.set(k, g);
+    });
+    return [...groups.values()].map((g) => {
+      const row = { label: g.label };
+      FURNACES.forEach((f) => { const pf = pfOf(g.sum[f.code].wh, g.sum[f.code].varh); row[f.code] = pf == null ? null : Math.round(pf * 1000) / 10; });
+      return row;
+    });
+  }, [view.buckets, view.multiDay]);
+  const shown = FURNACES.filter((f) => !hidden.has(f.code));
+  const pfVals = pfRows.flatMap((r) => shown.map((f) => r[f.code])).filter((v) => v != null);
+  const pfLo = Math.max(50, Math.floor(Math.min(PF_WARN * 100, ...pfVals) - 2));
+  const pfHi = Math.min(100, Math.ceil(Math.max(PF_TARGET * 100, ...pfVals) + 1));
   return (
     <section className="pw-sheet pw-equips">
       <header className="pw-head">
@@ -594,6 +638,30 @@ function EquipTable({ view, metric, hidden, toggleEquip }) {
           })}
         </tbody>
       </table>
+      <div className="pw-cum" aria-label="설비별 역률 추이 선 그래프">
+        <div className="pw-cum-inner">
+          <div className="pw-cum-head">
+            <span>설비별 역률 추이 <small>{view.multiDay ? '일별' : '시간별'} · 목표 {PF_TARGET * 100}%</small></span>
+            <span className="pw-cum-keys">
+              {shown.map((f) => <span key={f.code}><i style={{ background: BAR_COLORS[f.code] }} />{f.code}</span>)}
+            </span>
+          </div>
+          <div className="pw-cum-chart">
+            <ResponsiveContainer width="100%" height="100%">
+              <LineChart data={pfRows} margin={{ top: 6, right: 12, bottom: 0, left: 0 }}>
+                <CartesianGrid vertical={false} stroke="#e8ebef" />
+                <XAxis dataKey="label" tickLine={false} axisLine={{ stroke: '#c7cdd4' }} tick={{ fontSize: 11, fill: '#7d8793' }} interval="preserveStartEnd" minTickGap={14} />
+                <YAxis domain={[pfLo, pfHi]} allowDecimals={false} tickLine={false} axisLine={false} tick={{ fontSize: 11, fill: '#7d8793' }} width={40} tickFormatter={(v) => `${v}%`} />
+                <RTooltip content={<CumTooltip unit="%" />} cursor={{ stroke: '#c7cdd4', strokeDasharray: '3 3' }} />
+                <ReferenceLine y={PF_TARGET * 100} stroke="#9aa4af" strokeDasharray="4 4" />
+                {shown.map((f) => (
+                  <Line key={f.code} type="linear" dataKey={f.code} stroke={BAR_COLORS[f.code]} strokeWidth={1.6} dot={false} isAnimationActive={false} connectNulls activeDot={{ r: 3, strokeWidth: 1.5, stroke: '#fff' }} />
+                ))}
+              </LineChart>
+            </ResponsiveContainer>
+          </div>
+        </div>
+      </div>
     </section>
   );
 }
@@ -611,7 +679,9 @@ function PfTooltip({ active, payload, label }) {
 
 function PfChart({ view }) {
   const vals = view.buckets.map((b) => b.pf).filter((v) => v != null);
-  const lo = Math.max(60, Math.floor(Math.min(PF_WARN * 100, ...vals) - 3));
+  // 세로축은 값 · 목표 · 주의 선이 다 들어가는 만큼만(100%까지 비워 두면 선이 아래로 몰려 목표 · 주의와 멀어 보인다)
+  const lo = Math.max(60, Math.floor(Math.min(PF_WARN * 100, ...vals) - 2));
+  const hi = Math.min(100, Math.ceil(Math.max(PF_TARGET * 100, ...vals) + 2));
   const tone = pfTone(view.pf);
   return (
     <section className="pw-sheet pw-pfcard">
@@ -627,7 +697,7 @@ function PfChart({ view }) {
           <LineChart data={view.buckets} margin={{ top: 8, right: 12, bottom: 0, left: 0 }}>
             <CartesianGrid vertical={false} stroke="#e8ebef" />
             <XAxis dataKey="label" tickLine={false} axisLine={{ stroke: '#c7cdd4' }} tick={{ fontSize: 11, fill: '#7d8793' }} interval="preserveStartEnd" minTickGap={10} />
-            <YAxis domain={[lo, 100]} tickLine={false} axisLine={false} tick={{ fontSize: 11, fill: '#7d8793' }} width={40} tickFormatter={(v) => `${v}%`} />
+            <YAxis domain={[lo, hi]} allowDecimals={false} tickLine={false} axisLine={false} tick={{ fontSize: 11, fill: '#7d8793' }} width={40} tickFormatter={(v) => `${v}%`} />
             <RTooltip content={<PfTooltip />} cursor={{ stroke: '#c7cdd4', strokeDasharray: '3 3' }} />
             <ReferenceLine y={PF_TARGET * 100} stroke="#9aa4af" strokeDasharray="4 4" label={{ value: `목표 ${PF_TARGET * 100}%`, position: 'insideTopRight', fontSize: 11, fill: '#4d5966' }} />
             <ReferenceLine y={PF_WARN * 100} stroke="#4d5966" strokeDasharray="2 4" label={{ value: `주의 ${PF_WARN * 100}%`, position: 'insideBottomRight', fontSize: 11, fill: '#4d5966' }} />
@@ -639,7 +709,32 @@ function PfChart({ view }) {
   );
 }
 
-function MeterTable({ meters, now }) {
+/** 누적 사용량 추이 툴팁 — 큰 값부터 */
+function CumTooltip({ active, payload, label, unit = 'kWh' }) {
+  if (!active || !payload?.length) return null;
+  return (
+    <div className="pw-tip">
+      <div className="pw-tip-title">{label}</div>
+      {[...payload].filter((p) => p.value != null).sort((a, b) => b.value - a.value).map((p) => (
+        <div key={p.dataKey} className="pw-tip-row"><span><i className="pw-tip-key" style={{ background: p.color }} />{p.dataKey}</span><b>{unit === '%' ? `${p.value.toFixed(1)}%` : `${fmtEnergy(p.value)} kWh`}</b></div>
+      ))}
+    </div>
+  );
+}
+
+function MeterTable({ meters, now, view }) {
+  // 표 아래 남는 칸 — 조회 기간 처음부터 쌓인 유효 전력량(계량기 누적값이 기간 동안 오른 만큼). 기울기가 가파를수록 많이 쓰는 설비
+  const cum = useMemo(() => {
+    const acc = {};
+    return view.buckets.map((b) => {
+      const row = { label: b.label };
+      FURNACES.forEach((f) => {
+        acc[f.code] = (acc[f.code] || 0) + (b[`wh_${f.code}`] || 0);
+        row[f.code] = Math.round(acc[f.code] * 10) / 10;
+      });
+      return row;
+    });
+  }, [view.buckets]);
   return (
     <section className="pw-sheet pw-meters">
       <header className="pw-head">
@@ -674,6 +769,29 @@ function MeterTable({ meters, now }) {
           })}
         </tbody>
       </table>
+      <div className="pw-cum" aria-label="기간 누적 유효 전력량 설비별 선 그래프">
+        <div className="pw-cum-inner">
+          <div className="pw-cum-head">
+            <span>기간 누적 사용량 <small>kWh</small></span>
+            <span className="pw-cum-keys">
+              {FURNACES.map((f) => <span key={f.code}><i style={{ background: BAR_COLORS[f.code] }} />{f.code}</span>)}
+            </span>
+          </div>
+          <div className="pw-cum-chart">
+            <ResponsiveContainer width="100%" height="100%">
+              <LineChart data={cum} margin={{ top: 6, right: 12, bottom: 0, left: 0 }}>
+                <CartesianGrid vertical={false} stroke="#e8ebef" />
+                <XAxis dataKey="label" tickLine={false} axisLine={{ stroke: '#c7cdd4' }} tick={{ fontSize: 11, fill: '#7d8793' }} interval="preserveStartEnd" minTickGap={14} />
+                <YAxis tickLine={false} axisLine={false} tick={{ fontSize: 11, fill: '#7d8793' }} width={46} tickFormatter={(v) => fmtEnergy(v)} />
+                <RTooltip content={<CumTooltip />} cursor={{ stroke: '#c7cdd4', strokeDasharray: '3 3' }} />
+                {FURNACES.map((f) => (
+                  <Line key={f.code} type="linear" dataKey={f.code} stroke={BAR_COLORS[f.code]} strokeWidth={1.6} dot={false} isAnimationActive={false} activeDot={{ r: 3, strokeWidth: 1.5, stroke: '#fff' }} />
+                ))}
+              </LineChart>
+            </ResponsiveContainer>
+          </div>
+        </div>
+      </div>
     </section>
   );
 }

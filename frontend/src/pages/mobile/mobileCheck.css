@@ -1,0 +1,80 @@
+/* 모바일 > 설비점검표 — 장갑 낀 손으로도 누르기 쉽게: 단추 높이 48px, 단추에는 결과 글자만(기호 도형 없음). 먹색 · 회색, 고른 단추만 진하게 */
+
+.mck { display: flex; flex-direction: column; gap: 10px; padding-bottom: 76px; }
+.mo-main > .mck + * { margin-top: 0; }
+
+/* 위 — 점검표 · 날짜 · 진행 */
+.mck-head { padding: 10px 12px 12px; }
+.mck-head-row { display: flex; align-items: center; gap: 8px; }
+.mck-back { flex-shrink: 0; display: inline-flex; align-items: center; height: 40px; padding: 0 12px; border: 1px solid var(--mo-frame); border-radius: 2px; font-size: var(--mo-fs-label); color: var(--mo-sub); text-decoration: none; }
+.mck-back::before { content: '‹'; margin-right: 6px; font-size: 18px; line-height: 1; }
+.mck-sheet { flex: 1; min-width: 0; }
+
+.mck-date { display: grid; grid-template-columns: 52px minmax(0, 1fr) 52px; align-items: center; margin-top: 10px; border: 1px solid var(--mo-line); border-radius: 2px; }
+.mck-date button { height: 48px; border: 0; background: none; font-size: 26px; line-height: 1; color: var(--mo-ink); }
+.mck-date button:disabled { color: #c3c9d0; }
+.mck-date > div { display: flex; flex-direction: column; align-items: center; gap: 1px; border-left: 1px solid var(--mo-line); border-right: 1px solid var(--mo-line); padding: 6px 0; }
+.mck-date b { font-size: 16px; font-weight: 600; }
+.mck-date b span { font-weight: 400; color: var(--mo-sub); }
+.mck-date small { font-size: var(--mo-fs-cap); color: var(--mo-faint); }
+
+.mck-progress { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
+.mck-progress > span { flex: 1; height: 6px; background: #e6e9ed; }
+.mck-progress i { display: block; height: 100%; background: #343b45; }
+.mck-progress small { font-size: var(--mo-fs-label); color: var(--mo-sub); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.mck-progress small b { font-size: var(--mo-fs-title); font-weight: 600; color: var(--mo-ink); }
+
+.mck-note { margin: 0; padding: 10px 12px; border-left: 2px solid var(--mo-ink); background: #fff; font-size: var(--mo-fs-label); color: var(--mo-ink); }
+.mck-empty { margin: 0; padding: 24px 12px; text-align: center; font-size: var(--mo-fs-body); color: var(--mo-faint); }
+.mck-empty button { margin-left: 6px; padding: 0; border: 0; background: none; font: inherit; color: var(--mo-ink); text-decoration: underline; text-underline-offset: 3px; }
+
+/* 항목 */
+.mck-list { display: flex; flex-direction: column; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.mck-item { padding: 12px 12px 12px; }
+.mck-item.is-done { border-left: 3px solid #343b45; padding-left: 10px; }
+.mck-item-top { display: flex; align-items: flex-start; gap: 10px; }
+.mck-no { flex-shrink: 0; width: 22px; padding-top: 1px; font-size: var(--mo-fs-label); color: var(--mo-faint); font-variant-numeric: tabular-nums; }
+.mck-item-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.mck-loc { font-size: var(--mo-fs-cap); color: var(--mo-faint); }
+.mck-item-text b { font-size: var(--mo-fs-body); font-weight: 600; line-height: 1.4; word-break: keep-all; }
+.mck-item-text b span { margin-left: 4px; font-size: var(--mo-fs-cap); font-weight: 400; color: var(--mo-sub); }
+.mck-meta { font-size: var(--mo-fs-cap); color: var(--mo-sub); }
+.mck-hint { font-size: var(--mo-fs-cap); color: var(--mo-ink); }
+.mck-thumb { flex-shrink: 0; width: 112px; height: 84px; padding: 0; border: 1px solid var(--mo-line); border-radius: 2px; background: #f3f4f6; overflow: hidden; }
+.mck-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+.mck-btns { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: 6px; margin-top: 10px; }
+.mck-btns button { overflow: hidden; height: 48px; padding: 0 2px; border: 1px solid var(--mo-frame); border-radius: 2px; background: #fff; font: inherit; font-size: var(--mo-fs-label); color: var(--mo-ink); text-overflow: ellipsis; white-space: nowrap; touch-action: manipulation; }
+.mck-btns button.is-num { color: var(--mo-sub); }
+.mck-btns button.is-num b { font-size: var(--mo-fs-body); font-weight: 600; font-variant-numeric: tabular-nums; }
+.mck-btns button.is-on { border-color: #343b45; background: #343b45; color: #fff; }
+.mck-btns button.is-num.is-on.is-out { border-color: var(--mo-alarm); background: #fff; color: var(--mo-alarm); }
+.mck-btns button:disabled:not(.is-on) { color: #b3bac2; background: #fafbfc; }
+
+/* 수치 입력 */
+.mck-num { display: grid; grid-template-columns: 96px minmax(0, 1fr) 72px; align-items: center; gap: 8px; margin-top: 8px; }
+.mck-num input { height: 48px; padding: 0 10px; border: 1px solid var(--mo-frame); border-radius: 2px; font: inherit; font-size: 20px; font-weight: 600; text-align: center; color: var(--mo-ink); font-variant-numeric: tabular-nums; }
+.mck-num input:focus { outline: 2px solid #343b45; outline-offset: -2px; }
+.mck-num span { font-size: var(--mo-fs-cap); color: var(--mo-sub); }
+.mck-num.is-out span { font-weight: 600; color: var(--mo-alarm); }
+.mck-num button { height: 48px; border: 0; border-radius: 2px; background: #343b45; font: inherit; font-size: var(--mo-fs-body); font-weight: 600; color: #fff; }
+.mck-num button:disabled { background: #c3c9d0; }
+
+/* 아래 고정 — 아래 탭 바로 위 */
+.mck-bar { position: fixed; left: 0; right: 0; bottom: calc(58px + env(safe-area-inset-bottom)); z-index: 20; padding: 8px 12px; background: rgba(243, 244, 246, .96); border-top: 1px solid var(--mo-line); }
+.mck-fill { width: 100%; height: 48px; border: 0; border-radius: 2px; background: #343b45; font: inherit; font-size: var(--mo-fs-body); font-weight: 600; color: #fff; }
+.mck-fill:disabled { background: #c3c9d0; }
+
+.mck-toast { position: fixed; left: 12px; right: 12px; bottom: calc(58px + 76px + env(safe-area-inset-bottom)); z-index: 30; padding: 12px 14px; border-radius: 2px; background: #1d2530; font-size: var(--mo-fs-body); color: #fff; text-align: center; }
+
+/* 사진 크게 */
+.mck-photo { position: fixed; inset: 0; z-index: 100; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 16px; background: rgba(15, 20, 26, .92); }
+.mck-photo img { max-width: 100%; max-height: 70vh; object-fit: contain; }
+.mck-photo span { font-size: var(--mo-fs-body); color: #fff; text-align: center; }
+.mck-photo button { height: 44px; padding: 0 28px; border: 1px solid #fff; border-radius: 2px; background: none; font: inherit; color: #fff; }
+
+/* 설비 화면 — 그림 위 줄 왼쪽 끝 '점검표' 단추 */
+.mo-equip-view .mo-check-link { order: -1; flex: 0 0 auto; display: inline-flex; align-items: center; height: var(--mo-ctl-h-sm); margin-left: 0; padding: 0 10px; border: 1px solid var(--mo-frame); border-radius: 2px; background: #fff; font-size: var(--mo-fs-cap); font-weight: 600; color: var(--mo-ink); text-decoration: none; white-space: nowrap; }
+.mo-equip-view .mo-check-link + .mo-scene-sel { margin-left: auto; } /* 점검표는 왼쪽 끝, 호기 선택 · 전체 보기는 오른쪽 */
+/* 운전 · 정지 · 알람 개수 표시는 모바일에서 뺀다(폭이 좁아 단추가 밀린다) */
+.mo-equip-view .mb-legend .m3-legend-item { display: none; }

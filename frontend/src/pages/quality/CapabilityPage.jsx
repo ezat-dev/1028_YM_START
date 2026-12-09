@@ -8,6 +8,8 @@ import {
 import { expectedPpm } from './capabilityInsights';
 import SubgroupDetail from './SubgroupDetail';
 import CpkDiagnosis from './CpkDiagnosis';
+import CapabilityPrint from './CapabilityPrint';
+import { useAuth } from '../../context/AuthContext';
 import '../../styles/downtime.css';
 import '../../styles/hardness.css';
 
@@ -57,6 +59,8 @@ export default function CapabilityPage({ kind }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [pickG, setPickG] = useState(null); // CPK 부분군 줄을 누르면 요약 팝업
+  const [printing, setPrinting] = useState(false); // PDF 출력 — 인쇄용 보고서를 붙였다가 인쇄 창이 닫히면 뗀다
+  const { user } = useAuth();
   // 관리도 높이 = 오른쪽 지표 표 높이(카드 머리 · 여백 57px 뺀 값) — 표가 화면에 맞춰 줄면 관리도도 같이
   const [chartH, setChartH] = useState(300);
   const onIdxHeight = useCallback((h) => setChartH(Math.max(170, Math.round(h - 57))), []);
@@ -120,6 +124,7 @@ export default function CapabilityPage({ kind }) {
             <Link className="mes-btn mes-btn-secondary" to={`/quality/${isCpk ? 'ppk' : 'cpk'}${specId ? `?specId=${specId}` : ''}`}>
               {isCpk ? 'PPK 분석' : 'CPK 분석'} 보기
             </Link>
+            <button type="button" className="mes-btn mes-btn-secondary" onClick={() => setPrinting(true)} disabled={!ready || printing}>PDF 출력</button>
             <button type="button" className="mes-btn mes-btn-primary" onClick={openMonitor} title="전체 화면 · 최근 측정순 자동 전환">
               <IconDeviceDesktopAnalytics size={15} /> 대형 모니터링
             </button>
@@ -210,6 +215,16 @@ export default function CapabilityPage({ kind }) {
         </>
       )}
       {pickG && cap && <SubgroupDetail g={pickG} cap={cap} onClose={() => setPickG(null)} />}
+      {printing && ready && (
+        <CapabilityPrint
+          kind={kind}
+          cap={cap}
+          rows={idxRows(kind, cap, d, unit, why)}
+          period={quick === 'all' ? '전체 기간' : `${from} ~ ${to}`}
+          writer={user?.userName}
+          onDone={() => setPrinting(false)}
+        />
+      )}
     </div>
   );
 }
@@ -228,6 +243,33 @@ function IdxTable({ kind, cap, d, unit, why, onHeight }) {
     ro.observe(el);
     return () => ro.disconnect();
   }, [onHeight]);
+  const isCpk = kind === 'cpk';
+  const v = verdict(isCpk ? cap.cpk : cap.ppk, kind);
+  const rows = idxRows(kind, cap, d, unit, why);
+  return (
+    <section className="mes-card cap-idx" aria-label={`${kind.toUpperCase()} 지표`}>
+      <table className="cap-idx-table" ref={tableRef}>
+        <colgroup><col className="cap-idx-c-name" /><col /><col className="cap-idx-c-val" /></colgroup>
+        <thead><tr><th>명칭</th><th>공식</th><th>결과값</th></tr></thead>
+        <tbody>
+          {rows.map((r) => (
+            <tr key={r.name} className={r.main ? `is-main is-${v.tone}` : undefined}>
+              <th scope="row" title={r.why ? `${r.hint}\n${r.why}` : r.hint}>{r.name}</th>
+              <td className="cap-idx-f">{r.formula}</td>
+              <td className="cap-idx-v" title={r.why ?? undefined}>
+                <b>{r.value}</b>
+                {r.note && <small>{r.note}</small>}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </section>
+  );
+}
+
+/** CPK · PPK 지표 행 — 명칭 · 공식 · 결과값 · 설명. 화면 표와 PDF 출력이 같이 쓴다 */
+function idxRows(kind, cap, d, unit, why) {
   const isCpk = kind === 'cpk';
   const v = verdict(isCpk ? cap.cpk : cap.ppk, kind);
   const u = unit ? ` ${unit}` : '';
@@ -285,25 +327,5 @@ function IdxTable({ kind, cap, d, unit, why, onHeight }) {
     { name: 'PPK (참고)', formula: 'min(PPU, PPL)', value: fmt(cap.ppk),
       hint: '전체 측정값의 σ로 계산한 장기 능력입니다. CPK보다 많이 낮으면 LOT · 날짜 사이 차이가 크다는 뜻입니다.' },
   ];
-  const rows = isCpk ? cpkRows : ppkRows;
-  return (
-    <section className="mes-card cap-idx" aria-label={`${kind.toUpperCase()} 지표`}>
-      <table className="cap-idx-table" ref={tableRef}>
-        <colgroup><col className="cap-idx-c-name" /><col /><col className="cap-idx-c-val" /></colgroup>
-        <thead><tr><th>명칭</th><th>공식</th><th>결과값</th></tr></thead>
-        <tbody>
-          {rows.map((r) => (
-            <tr key={r.name} className={r.main ? `is-main is-${v.tone}` : undefined}>
-              <th scope="row" title={r.why ? `${r.hint}\n${r.why}` : r.hint}>{r.name}</th>
-              <td className="cap-idx-f">{r.formula}</td>
-              <td className="cap-idx-v" title={r.why ?? undefined}>
-                <b>{r.value}</b>
-                {r.note && <small>{r.note}</small>}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </section>
-  );
+  return isCpk ? cpkRows : ppkRows;
 }

@@ -209,9 +209,9 @@ public class EquipmentController {
         return ApiResponse.success();
     }
 
-    // ===================== 첨부파일 (설비이력·수리이력 공통) =====================
+    // ===================== 첨부파일 (설비이력·수리이력·SPARE 부품 공통) =====================
 
-    /** 첨부 여러 개 업로드. refType: HISTORY | REPAIR, refId: 이력/수리 ID. */
+    /** 첨부 여러 개 업로드. refType: HISTORY | REPAIR | SPARE, refId: 이력/수리/부품 ID. */
     @PostMapping(value = "/attach", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ApiResponse<List<EquipAttach>> uploadAttachments(
             @RequestParam String refType,

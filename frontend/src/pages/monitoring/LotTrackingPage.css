@@ -80,14 +80,11 @@
 .lt-temp { font-size: 15px; font-weight: 500; letter-spacing: -0.01em; color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .lt-temp small { margin-left: 1px; font-size: 11px; font-weight: 400; color: var(--faint); }
 
-/* ② 알람 — 있을 때만 글씨. 바탕은 칠하지 않고, 같은 칸의 온도 숫자도 같은 색으로 */
+/* ② 알람 — 있을 때만 글씨. 바탕은 칠하지 않는다. 온도 숫자는 알람이 나도 다른 칸과 같은 색 */
 .lt-alarm { max-width: 100%; overflow: hidden; font-size: 12.5px; font-weight: 600; color: var(--ink); text-overflow: ellipsis; white-space: nowrap; }
 .lt-alarm small { font-size: 11px; font-weight: 400; }
-/* 지금 난 공정 알람 — 그 칸의 알람 글씨와 온도만 빨강 */
-.lt-cell.is-alarm .lt-temp,
-.lt-cell.is-alarm .lt-temp small,
+/* 지금 난 공정 알람 — 그 칸의 알람 글씨만 빨강 */
 .lt-cell.is-alarm .lt-alarm { color: var(--red); }
-.lt-cell.is-alarm .lt-temp { font-weight: 600; }
 /* 통신이상 — 색 없이: 알람 글씨는 굵은 먹색, 온도 자리 '---'는 옅게 */
 .lt-cell.is-comm .lt-temp { color: var(--faint); }
 .lt-cell.is-comm .lt-alarm { color: var(--ink); }
@@ -208,7 +205,10 @@
 .lt-done-cols .is-r { justify-content: flex-end; }
 .lt-done-list { flex: 1; min-height: 0; margin: 0; padding: 0; overflow-y: auto; list-style: none; }
 .lt-done-row { min-height: 44px; padding-top: 5px; padding-bottom: 5px; border-bottom: 1px solid var(--hair); font-variant-numeric: tabular-nums; }
-.lt-done-row.is-on { background: #f1f3f5; }
+.lt-done-row { cursor: pointer; }
+.lt-done-row:hover { background: #f5f6f8; }
+.lt-done-row:focus-visible { outline: 2px solid #343b45; outline-offset: -2px; }
+.lt-done-row.is-on { background: #eff1f4; box-shadow: inset 2px 0 0 #1d2530; }
 .lt-done-time { font-size: 13px; color: var(--sub); }
 .lt-done-two { display: flex; flex-direction: column; min-width: 0; gap: 1px; }
 .lt-done-two b { overflow: hidden; font-size: 13.5px; font-weight: 500; color: var(--ink); text-overflow: ellipsis; white-space: nowrap; }
@@ -219,3 +219,7 @@
 .lt-done-empty { padding: 20px 14px; font-size: 12.5px; color: var(--faint); }
 @media (max-width: 1480px) { .lt-page { --done-w: 280px; } }
 @media (max-width: 1100px) { .lt-board { grid-template-columns: minmax(0, 1fr); } .lt-done { max-height: 320px; } }
+
+/* 줄무늬 — 2 · 4 · 6번째 설비 줄에 연한 회색 바탕(가독성, 2026-12-04). 머리 줄은 div라 section만 센다 */
+.lt-table > section.lt-row:nth-of-type(even),
+.lt-table > section.lt-row:nth-of-type(even) .lt-name { background: #eff1f4; }

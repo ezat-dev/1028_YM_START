@@ -272,7 +272,9 @@ export function useBoxHeight(enabled = true) {
     roRef.current?.disconnect();
     roRef.current = null;
     if (!el || !enabled) return;
-    const measure = () => setH(Math.floor(el.getBoundingClientRect().height));
+    // clientHeight(요소 자체 CSS px)로 잰다 — getBoundingClientRect는 화면 배율(html zoom, 2560 폭에서 1.1)이
+    // 곱해진 값이라 그대로 차트 높이로 주면 배율이 한 번 더 곱해져 차트 아래(가로축)가 잘린다
+    const measure = () => setH(Math.floor(el.clientHeight));
     measure();
     const ro = new ResizeObserver(measure);
     ro.observe(el);
@@ -389,13 +391,17 @@ const DARK_AXIS = (a) => a && ({
 });
 
 function useViewOptions(opts) {
-  const { scale, dark } = useContext(ChartViewContext);
+  const { scale, dark, still, width } = useContext(ChartViewContext);
   let o = opts;
+  if (dark || still) {
+    // 대형 모니터링 · 인쇄: 그리는 애니메이션 없이 바로(표시 장치에 따라 멈춰 보이거나 덜 그려진 채 인쇄되는 일 방지)
+    o = { ...o, plotOptions: { ...o.plotOptions, series: { ...o.plotOptions?.series, animation: false } } };
+  }
+  // 인쇄본: 폭을 고정하고 다시 맞추기(reflow)를 끈다 — 인쇄 창이 열릴 때 폭이 바뀌어 오른쪽 UCL 글자가 잘리는 일 방지
+  if (width) o = { ...o, chart: { ...o.chart, width, reflow: false } };
   if (dark) {
     o = {
       ...o,
-      // 대형 모니터링: 화면이 바뀔 때마다 그리는 애니메이션 없이 바로(표시 장치에 따라 멈춰 보이는 일 방지)
-      plotOptions: { ...o.plotOptions, series: { ...o.plotOptions?.series, animation: false } },
       xAxis: Array.isArray(o.xAxis) ? o.xAxis.map(DARK_AXIS) : DARK_AXIS(o.xAxis),
       yAxis: Array.isArray(o.yAxis) ? o.yAxis.map(DARK_AXIS) : DARK_AXIS(o.yAxis),
     };
@@ -403,10 +409,20 @@ function useViewOptions(opts) {
   return scale !== 1 ? scaleOptions(o, scale) : o;
 }
 
-const SPEC_LINE = '#e57373';
-const CL_LINE = '#35ad9c';
-const LIMIT_LINE = '#e6a35a';
-const BLUE = '#5f80c6';
+/*
+ * 차트 색 — 공정능력 분석 프로그램(Minitab 등)에서 흔히 쓰는 배색만 따른다.
+ *   관리한계(UCL · LCL) · 규격(USL · LSL) = 빨강 실선, 중심선 · 정규분포 곡선 = 검정 점선,
+ *   데이터 = 먹색 선 · 흰 점, 한계 · 규격을 벗어난 점(막대) = 빨강. 대형 모니터링(dark)은 밝은 톤으로.
+ */
+const LIGHT_COLORS = {
+  limit: '#d0342c', center: '#1d2530', ink: '#343b45', inkSoft: 'rgba(52,59,69,.35)', inkFaint: 'rgba(52,59,69,.2)',
+  sub: '#66707c', fill: '#fff', bar: '#c5ced8', barOut: '#e8a29d', barBorder: '#fff',
+};
+const DARK_COLORS = {
+  limit: '#ff6b5e', center: '#ffffff', ink: '#c9d3df', inkSoft: 'rgba(201,211,223,.4)', inkFaint: 'rgba(201,211,223,.22)',
+  sub: '#9fb0c8', fill: '#1b2330', bar: 'rgba(201,211,223,.45)', barOut: 'rgba(255,107,94,.6)', barBorder: 'transparent',
+};
+const useChartColors = () => (useContext(ChartViewContext).dark ? DARK_COLORS : LIGHT_COLORS);
 
 const plotLine = (value, color, text, dash = 'Dash', align = 'right') => (value == null ? null : {
   value, color, width: 1.5, dashStyle: dash, zIndex: 4,
@@ -421,6 +437,20 @@ const vLine = (value, color, text, dash = 'Dash', side = 'right', row = 0) => (v
   },
 });
 
+/*
+ * 세로축 범위 — 관리한계(규격)선과 실제 값이 모두 안쪽에 들어오고, 위아래로 여유(전체 폭의 12%)를 둔다.
+ * 선이 축 끝에 붙거나 선 글자(UCL 714.9 등)가 잘리지 않게. 눈금에 맞춰 늘리지 않아(start/endOnTick false)
+ * 값이 몰려 있어도 한계선 사이가 납작해지지 않는다. floor: 그 아래로는 내려가지 않음(R 관리도 0).
+ */
+const fitAxis = (values, lines, floor) => {
+  const xs = [...values, ...lines].filter((v) => v != null && Number.isFinite(v));
+  if (!xs.length) return {};
+  const lo = Math.min(...xs);
+  const hi = Math.max(...xs);
+  const pad = (hi - lo || Math.abs(hi) || 1) * 0.2; // 한계선 위아래로 넉넉히 — 선과 라벨이 테두리에 붙지 않게
+  return { min: floor != null ? Math.max(floor, lo - pad) : lo - pad, max: hi + pad, startOnTick: false, endOnTick: false };
+};
+
 const subgroupTip = (cap) => function tip() {
   const d = cap.spec?.decimals ?? 1;
   const g = cap.subgroups[this.point.index];
@@ -431,6 +461,7 @@ const TIP_STYLE = { useHTML: true, backgroundColor: '#fff', borderColor: '#dfe3e
 
 /** X̄ 관리도 — 부분군 평균 */
 export function XbarChart({ cap, height = 260 }) {
+  const C = useChartColors();
   const d = cap.spec?.decimals ?? 1;
   const out = (g) => g.mean > cap.uclX || g.mean < cap.lclX;
   const opts = {
@@ -440,17 +471,17 @@ export function XbarChart({ cap, height = 260 }) {
     yAxis: {
       ...AXIS, title: { text: null }, gridLineColor: '#eef0f3',
       plotLines: [
-        plotLine(cap.uclX, LIMIT_LINE, `UCL ${fmt(cap.uclX, d + 1)}`),
-        plotLine(cap.mean, CL_LINE, `X̄̄ ${fmt(cap.mean, d + 1)}`, 'Solid'),
-        plotLine(cap.lclX, LIMIT_LINE, `LCL ${fmt(cap.lclX, d + 1)}`),
+        plotLine(cap.uclX, C.limit, `UCL ${fmt(cap.uclX, d + 1)}`, 'Solid'),
+        plotLine(cap.mean, C.center, `X̄̄ ${fmt(cap.mean, d + 1)}`, 'Dash'),
+        plotLine(cap.lclX, C.limit, `LCL ${fmt(cap.lclX, d + 1)}`, 'Solid'),
       ].filter(Boolean),
-      softMin: cap.lclX, softMax: cap.uclX,
+      ...fitAxis(cap.subgroups.map((g) => g.mean), [cap.uclX, cap.lclX, cap.mean]),
     },
     tooltip: { ...TIP_STYLE, formatter: subgroupTip(cap) },
     series: [{
       type: 'line', name: '평균',
-      data: cap.subgroups.map((g) => ({ y: g.mean, color: out(g) ? SPEC_LINE : BLUE, marker: { fillColor: out(g) ? SPEC_LINE : '#fff', lineColor: out(g) ? SPEC_LINE : BLUE } })),
-      color: BLUE, lineWidth: 2, marker: { enabled: true, radius: 3.5, lineWidth: 2, symbol: 'circle' },
+      data: cap.subgroups.map((g) => ({ y: g.mean, marker: { fillColor: out(g) ? C.limit : C.ink } })),
+      color: C.ink, lineWidth: 1, marker: { enabled: true, radius: 1.5, lineWidth: 0, symbol: 'circle' },
     }],
   };
   return <HighchartsReact highcharts={Highcharts} options={useViewOptions(opts)} />;
@@ -458,23 +489,30 @@ export function XbarChart({ cap, height = 260 }) {
 
 /** R 관리도 — 부분군 범위 */
 export function RChart({ cap, height = 260 }) {
+  const C = useChartColors();
   const d = cap.spec?.decimals ?? 1;
+  const out = (g) => g.range > cap.uclR;
   const opts = {
     ...BASE_CHART,
     chart: { ...BASE_CHART.chart, height },
     xAxis: { ...AXIS, categories: cap.subgroups.map((g, i) => `${i + 1}`), title: { text: '부분군', style: { fontSize: '11px', color: '#9aa1ab' } } },
     yAxis: {
-      ...AXIS, title: { text: null }, gridLineColor: '#eef0f3', min: 0,
+      ...AXIS, title: { text: null }, gridLineColor: '#eef0f3',
       plotLines: [
-        plotLine(cap.uclR, LIMIT_LINE, `UCL ${fmt(cap.uclR, d + 1)}`),
-        plotLine(cap.rangeBar, CL_LINE, `R̄ ${fmt(cap.rangeBar, d + 1)}`, 'Solid'),
+        plotLine(cap.uclR, C.limit, `UCL ${fmt(cap.uclR, d + 1)}`, 'Solid'),
+        plotLine(cap.rangeBar, C.center, `R̄ ${fmt(cap.rangeBar, d + 1)}`, 'Dash'),
+        // 부분군 크기 6 이하는 LCL이 0 — 그래도 선과 값은 늘 보이게
+        plotLine(cap.lclR ?? 0, C.limit, `LCL ${fmt(cap.lclR ?? 0, d + 1)}`, 'Solid'),
       ].filter(Boolean),
-      softMax: cap.uclR,
+      // 범위는 음수가 없지만 LCL(보통 0) 선이 아래 테두리에 붙지 않게 0 아래도 조금 비우고, 음수 눈금 글자만 숨긴다
+      ...fitAxis(cap.subgroups.map((g) => g.range), [cap.lclR ?? 0, cap.uclR, cap.rangeBar]),
+      labels: { ...AXIS.labels, formatter() { return this.value < 0 ? '' : this.axis.defaultLabelFormatter.call(this); } },
     },
     tooltip: { ...TIP_STYLE, formatter: subgroupTip(cap) },
     series: [{
-      type: 'line', name: '범위', data: cap.subgroups.map((g) => ({ y: g.range, color: g.range > cap.uclR ? SPEC_LINE : '#9a85db' })),
-      color: '#9a85db', lineWidth: 2, marker: { enabled: true, radius: 3.5, lineWidth: 2, fillColor: '#fff', lineColor: '#9a85db' },
+      type: 'line', name: '범위',
+      data: cap.subgroups.map((g) => ({ y: g.range, marker: { fillColor: out(g) ? C.limit : C.ink } })),
+      color: C.ink, lineWidth: 1, marker: { enabled: true, radius: 1.5, lineWidth: 0, symbol: 'circle' },
     }],
   };
   return <HighchartsReact highcharts={Highcharts} options={useViewOptions(opts)} />;
@@ -485,6 +523,7 @@ export function RChart({ cap, height = 260 }) {
  * current: 지금 보고 있는 측정의 값들(아직 분석에 안 들어간 측정이면 '현재'로 끝에 붙인다)
  */
 export function LotTrendChart({ cap, current, height = 220, last = 15 }) {
+  const C = useChartColors();
   const d = cap.spec?.decimals ?? 1;
   const lsl = cap.spec?.lsl;
   const usl = cap.spec?.usl;
@@ -509,9 +548,9 @@ export function LotTrendChart({ cap, current, height = 220, last = 15 }) {
       ...AXIS, title: { text: null }, gridLineColor: '#eef0f3',
       softMin: lsl ?? undefined, softMax: usl ?? undefined,
       plotLines: [
-        plotLine(usl, SPEC_LINE, `USL ${usl != null ? Number(usl).toFixed(d) : ''}`, 'Solid'),
-        plotLine(cap.mean, CL_LINE, '', 'Dash'),
-        plotLine(lsl, SPEC_LINE, `LSL ${lsl != null ? Number(lsl).toFixed(d) : ''}`, 'Solid'),
+        plotLine(usl, C.limit, `USL ${usl != null ? Number(usl).toFixed(d) : ''}`, 'Solid'),
+        plotLine(cap.mean, C.center, '', 'Dash'),
+        plotLine(lsl, C.limit, `LSL ${lsl != null ? Number(lsl).toFixed(d) : ''}`, 'Solid'),
       ].filter(Boolean),
     },
     tooltip: {
@@ -525,17 +564,17 @@ export function LotTrendChart({ cap, current, height = 220, last = 15 }) {
     plotOptions: { series: { animation: false } },
     series: [
       {
-        type: 'line', name: '범위', enableMouseTracking: false, color: 'rgba(95,128,198,.35)', lineWidth: 3, marker: { enabled: false },
+        type: 'line', name: '범위', enableMouseTracking: false, color: C.inkFaint, lineWidth: 3, marker: { enabled: false },
         data: stat.flatMap((l, i) => [{ x: i, y: l.min }, { x: i, y: l.max }, null]),
       },
       {
-        type: 'line', name: '평균', color: 'rgba(95,128,198,.5)', lineWidth: 1.5,
+        type: 'line', name: '평균', color: C.inkSoft, lineWidth: 1.5,
         data: stat.map((l, i) => ({
           x: i, y: l.mean,
           marker: {
-            radius: l.isCurrent ? 6 : 4.5, lineWidth: 2,
-            fillColor: out(l.mean) ? SPEC_LINE : l.isCurrent ? '#35ad9c' : '#fff',
-            lineColor: out(l.mean) ? SPEC_LINE : l.isCurrent ? '#2b8f81' : BLUE,
+            radius: l.isCurrent ? 3 : 1.8, lineWidth: 0,
+            fillColor: out(l.mean) ? C.limit : C.ink,
+            lineColor: out(l.mean) ? C.limit : C.ink,
           },
         })),
         marker: { enabled: true, symbol: 'circle' },
@@ -557,6 +596,7 @@ export function XbarRCharts({ cap, height = 260 }) {
 
 /** 히스토그램 + 정규분포 곡선 + 규격선 */
 export function HistogramChart({ cap, sigma, height = 300 }) {
+  const C = useChartColors();
   const all = cap.subgroups.flatMap((g) => g.values);
   const d = cap.spec?.decimals ?? 1;
   const lsl = cap.spec?.lsl;
@@ -567,7 +607,7 @@ export function HistogramChart({ cap, sigma, height = 300 }) {
   const w = (hi - lo) / bins || 1;
   const counts = new Array(bins).fill(0);
   all.forEach((v) => { counts[Math.min(bins - 1, Math.max(0, Math.floor((v - lo) / w)))] += 1; });
-  const bars = counts.map((c, i) => ({ x: lo + w * (i + 0.5), y: c, color: (lsl != null && lo + w * (i + 1) <= lsl) || (usl != null && lo + w * i >= usl) ? SPEC_LINE : '#9fb4e3' }));
+  const bars = counts.map((c, i) => ({ x: lo + w * (i + 0.5), y: c, color: (lsl != null && lo + w * (i + 1) <= lsl) || (usl != null && lo + w * i >= usl) ? C.barOut : C.bar }));
   const curve = [];
   for (let i = 0; i <= 80; i += 1) {
     const x = lo + ((hi - lo) * i) / 80;
@@ -581,13 +621,18 @@ export function HistogramChart({ cap, sigma, height = 300 }) {
       ...AXIS, min: lo, max: hi, tickLength: 4,
       labels: { ...AXIS.labels, formatter() { return Number(this.value).toFixed(d); } },
       plotLines: [
-        vLine(lsl, SPEC_LINE, `LSL ${lsl != null ? Number(lsl).toFixed(d) : ''}`, 'Solid', 'right'),
-        vLine(usl, SPEC_LINE, `USL ${usl != null ? Number(usl).toFixed(d) : ''}`, 'Solid', 'left'),
-        vLine(cap.mean, CL_LINE, `평균 ${fmt(cap.mean, d + 1)}`, 'Dash', 'right'),
-        vLine(cap.spec?.target, '#7d858f', `목표 ${cap.spec?.target != null ? Number(cap.spec.target).toFixed(d) : ''}`, 'ShortDot', 'left', 1),
+        vLine(lsl, C.limit, `LSL ${lsl != null ? Number(lsl).toFixed(d) : ''}`, 'Solid', 'right'),
+        vLine(usl, C.limit, `USL ${usl != null ? Number(usl).toFixed(d) : ''}`, 'Solid', 'left'),
+        vLine(cap.mean, C.sub, `평균 ${fmt(cap.mean, d + 1)}`, 'Solid', 'right'),
+        vLine(cap.spec?.target, C.sub, `목표 ${cap.spec?.target != null ? Number(cap.spec.target).toFixed(d) : ''}`, 'ShortDot', 'left', 1),
       ].filter(Boolean),
     },
-    yAxis: { ...AXIS, title: { text: '개수', style: { fontSize: '11px', color: '#9aa1ab' } }, gridLineColor: '#eef0f3', allowDecimals: false },
+    // 세로축: 0부터 가장 높은 막대(또는 곡선 꼭대기) + 위쪽 여유(LSL·USL·평균·목표 글자가 막대에 덮이지 않게).
+    // 눈금은 듬성하게 — 큰 화면에서 가는 가로줄이 촘촘해지지 않게
+    yAxis: {
+      ...AXIS, title: { text: null }, gridLineColor: '#eef0f3', allowDecimals: false,
+      min: 0, max: Math.max(1, ...counts, ...curve.map((p) => p[1])) * 1.25, startOnTick: false, endOnTick: false, tickPixelInterval: 90,
+    },
     tooltip: {
       backgroundColor: '#fff', borderColor: '#dfe3e8', borderRadius: 8, style: { fontSize: '12px' },
       formatter() {
@@ -595,10 +640,10 @@ export function HistogramChart({ cap, sigma, height = 300 }) {
         return `${(this.x - w / 2).toFixed(d)} ~ ${(this.x + w / 2).toFixed(d)}<br/><b>${this.y}개</b>`;
       },
     },
-    plotOptions: { column: { pointPadding: 0, groupPadding: 0, borderWidth: 1, borderColor: '#fff', pointRange: w, borderRadius: 2 } },
+    plotOptions: { column: { pointPadding: 0, groupPadding: 0, borderWidth: 1, borderColor: C.barBorder, pointRange: w, borderRadius: 2 } },
     series: [
       { type: 'column', name: '개수', data: bars },
-      { type: 'spline', name: '정규분포', data: curve, color: '#4a68ad', lineWidth: 2, marker: { enabled: false }, enableMouseTracking: false },
+      { type: 'spline', name: '정규분포', data: curve, color: C.center, lineWidth: 1.5, dashStyle: 'Dash', marker: { enabled: false }, enableMouseTracking: false },
     ],
   };
   return <HighchartsReact highcharts={Highcharts} options={useViewOptions(opts)} />;
@@ -606,6 +651,7 @@ export function HistogramChart({ cap, sigma, height = 300 }) {
 
 /** 측정값 추이(측정 순서대로 모든 값) + 규격선 */
 export function RunChart({ cap, height = 240 }) {
+  const C = useChartColors();
   const d = cap.spec?.decimals ?? 1;
   const lsl = cap.spec?.lsl;
   const usl = cap.spec?.usl;
@@ -618,11 +664,13 @@ export function RunChart({ cap, height = 240 }) {
     xAxis: { ...AXIS, title: { text: '측정 순서', style: { fontSize: '11px', color: '#9aa1ab' } }, allowDecimals: false },
     yAxis: {
       ...AXIS, title: { text: null }, gridLineColor: '#eef0f3',
-      softMin: lsl ?? undefined, softMax: usl ?? undefined,
+      ...fitAxis(pts.map((p) => p.y), [lsl, usl, cap.mean]),
+      // 낮은 차트(인쇄본 140px)는 눈금 칸이 모자라 범위가 600~800으로 넓어진다 — 눈금 간격을 좁혀 화면과 같은 규격 주변 범위로
+      ...(height < 200 ? { tickPixelInterval: 30 } : {}), // undefined를 넘기면 기본 간격(72)까지 지워져 눈금이 사라진다
       plotLines: [
-        plotLine(usl, SPEC_LINE, `USL ${usl != null ? Number(usl).toFixed(d) : ''}`, 'Solid'),
-        plotLine(cap.mean, CL_LINE, '', 'Dash'),
-        plotLine(lsl, SPEC_LINE, `LSL ${lsl != null ? Number(lsl).toFixed(d) : ''}`, 'Solid'),
+        plotLine(usl, C.limit, `USL ${usl != null ? Number(usl).toFixed(d) : ''}`, 'Solid'),
+        plotLine(cap.mean, C.center, '', 'Dash'),
+        plotLine(lsl, C.limit, `LSL ${lsl != null ? Number(lsl).toFixed(d) : ''}`, 'Solid'),
       ].filter(Boolean),
     },
     tooltip: {
@@ -633,8 +681,8 @@ export function RunChart({ cap, height = 240 }) {
       },
     },
     series: [{
-      type: 'line', data: pts.map((p) => ({ y: p.y, color: out(p.y) ? SPEC_LINE : BLUE })),
-      color: 'rgba(95,128,198,.35)', lineWidth: 1, marker: { enabled: true, radius: 2.6, symbol: 'circle' },
+      type: 'line', data: pts.map((p) => ({ y: p.y, color: out(p.y) ? C.limit : C.ink })),
+      color: C.inkSoft, lineWidth: 1, marker: { enabled: true, radius: 1.5, symbol: 'circle' },
     }],
   };
   return <HighchartsReact highcharts={Highcharts} options={useViewOptions(opts)} />;

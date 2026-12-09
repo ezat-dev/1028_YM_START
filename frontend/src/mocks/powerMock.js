@@ -61,7 +61,10 @@ function hourUsage(def, hourStart, now) {
   // 주간(08~20시) 높고 새벽 낮은 굴곡 + 그날 생산 수준 + 잡음
   const shape = 1 + 0.12 * Math.sin(((h - 8) / 24) * Math.PI * 2);
   const kw = idle ? IDLE_KW * (0.9 + rnd() * 0.2) : p.kw * shape * dayLevel(def.code, day0) * (0.9 + rnd() * 0.2);
-  const pf = Math.min(0.99, Math.max(0.78, (idle ? p.pf - 0.06 : p.pf) + (rnd() - 0.5) * 0.03));
+  // 역률 — 부하가 큰 낮엔 조금 높고 새벽엔 낮게(±1%), 날마다 조금씩 다르게(±0.8%). 합계가 목표(90%) 언저리를 오르내리게
+  const dayRnd = seededRandom(`${def.code}-pf-${day0}`);
+  const pfBase = (idle ? p.pf - 0.04 : p.pf) - 0.008 + 0.01 * Math.sin(((h - 8) / 24) * Math.PI * 2) + (dayRnd() - 0.5) * 0.016;
+  const pf = Math.min(0.99, Math.max(0.8, pfBase + (rnd() - 0.5) * 0.02));
   const kvar = kw * Math.tan(Math.acos(pf));
   const frac = Math.min(1, Math.max(0, (now - hourStart) / HOUR)); // 진행 중인 시간은 지금까지 비율만
   return { wh: kw * 1000 * frac, varh: kvar * 1000 * frac };

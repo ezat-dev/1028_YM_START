@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import logo from '../assets/logo.svg';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { login as loginApi } from '../api/authClient';
@@ -7,7 +8,7 @@ import './LoginPage.css';
 
 /*
  * 로그인 — 한 칸 가운데(2026-12-03 시안 2안).
- *   [위 줄: SMART MES] [가운데: 옅은 회색 바탕 위 테두리 상자 하나 = 로그인 폼] [아래 줄: 요청 · 문의 단추 · 버전 'V x.y.z  Build yyMMdd']
+ *   [위 줄: 회사 로고(assets/logo.svg)] [가운데: 옅은 회색 바탕 위 테두리 상자 하나 = 로그인 폼] [아래 줄: 요청 · 문의 단추 · 버전 'V x.y.z  Build yyMMdd']
  *   요청 · 문의는 팝업(InquiryDialog)으로 받아 base_inquiry에 저장. 버전은 package.json version + 빌드 날짜(vite define).
  *   폰: 상자 테두리 없이 폼만, 위 · 아래 줄은 그대로.
  * 애니메이션 · transition · 그림자 · 안내 문구 없이 정적으로.
@@ -40,7 +41,8 @@ export default function LoginPage() {
     try {
       const res = await loginApi(loginId.trim(), password);
       login(res.data, remember);
-      const dest = location.state?.from?.pathname || '/';
+      // 로그인 뒤 첫 화면 = 설비(통합모니터링). 폰이면 MainLayout이 모바일 설비(/m/equip)로 넘긴다
+      const dest = location.state?.from?.pathname || '/monitoring/integrated';
       navigate(dest, { replace: true });
     } catch (err) {
       setError(err.response?.data?.message ?? '로그인에 실패했습니다.');
@@ -51,15 +53,12 @@ export default function LoginPage() {
 
   return (
     <div className="lg-screen">
-      <header className="lg-top">
-        <span className="lg-brand">
-          <span className="lg-mark" aria-hidden="true" />
-          <span className="lg-name">SMART MES</span>
-        </span>
-      </header>
-
       <main className="lg-center">
         <div className="lg-box">
+          <header className="lg-top">
+            <img className="lg-logo" src={logo} alt="YOUNG MOBILITY" />
+          </header>
+
           <form className="lg-form" onSubmit={handleSubmit} noValidate>
             <h1 className="lg-title">로그인</h1>
 
@@ -113,13 +112,13 @@ export default function LoginPage() {
               {submitting ? '로그인 중…' : '로그인'}
             </button>
           </form>
+
+          <footer className="lg-bottom">
+            <button type="button" className="lg-inquiry" onClick={() => setInquiryOpen(true)}>요청 · 문의</button>
+            <span className="lg-ver">V {__APP_VERSION__}<span>Build {__BUILD_DATE__}</span></span>
+          </footer>
         </div>
       </main>
-
-      <footer className="lg-bottom">
-        <button type="button" className="lg-inquiry" onClick={() => setInquiryOpen(true)}>요청 · 문의</button>
-        <span className="lg-ver">V {__APP_VERSION__}<span>Build {__BUILD_DATE__}</span></span>
-      </footer>
 
       {inquiryOpen && <InquiryDialog loginId={loginId} onClose={() => setInquiryOpen(false)} />}
     </div>

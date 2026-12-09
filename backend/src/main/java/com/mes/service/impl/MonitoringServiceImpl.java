@@ -26,6 +26,7 @@ import com.mes.domain.monitoring.PlcDevice;
 import com.mes.domain.monitoring.Trend;
 import com.mes.domain.monitoring.TempTag;
 import com.mes.domain.monitoring.TempMemo;
+import com.mes.domain.monitoring.TrendCfg;
 import com.mes.domain.monitoring.LotStatus;
 import com.mes.domain.monitoring.LotTracking;
 import com.mes.service.MonitoringService;
@@ -180,6 +181,22 @@ public class MonitoringServiceImpl implements MonitoringService {
         p.put("from", f);
         p.put("to", t);
         return monitoringDao.selectAlarmHistoryRange(p);
+    }
+
+    @Override
+    @Transactional
+    public int setAlarmUserState(long historyId, String userState, String userName, String memo) {
+        String st = "ACT".equals(userState) ? "ACT" : null;
+        String who = userName == null ? "" : userName.trim();
+        if (who.length() > 50) who = who.substring(0, 50);
+        Map<String, Object> p = new HashMap<>();
+        p.put("historyId", historyId);
+        p.put("userState", st);
+        p.put("userName", who.isEmpty() ? null : who);
+        String note = memo == null ? "" : memo.trim();
+        if (note.length() > 200) note = note.substring(0, 200);
+        p.put("memo", note.isEmpty() ? null : note);
+        return monitoringDao.updateAlarmUserState(p);
     }
 
     @Override
@@ -493,6 +510,19 @@ public class MonitoringServiceImpl implements MonitoringService {
     @Transactional
     public void deleteMemo(int tcCnt) {
         monitoringDao.deleteMemo(tcCnt);
+    }
+
+    @Override
+    public List<TrendCfg> getTrendCfgList() {
+        return monitoringDao.selectTrendCfgList();
+    }
+
+    @Override
+    @Transactional
+    public void saveTrendCfg(TrendCfg cfg) {
+        if (cfg.getEquipId() == null || cfg.getEquipId().trim().isEmpty()) throw new IllegalArgumentException("설비가 없습니다.");
+        if (cfg.getCfgJson() == null || cfg.getCfgJson().trim().isEmpty()) throw new IllegalArgumentException("설정 내용이 없습니다.");
+        monitoringDao.upsertTrendCfg(cfg);
     }
 
     private void renameSnapshotColumnIfExists(String oldCol, String newCol) {

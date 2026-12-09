@@ -81,3 +81,8 @@ export function getCountByFolderSeverity(hours = 24) {
 export function getResponseTimeTrend(hours = 24) {
   return axiosInstance.get('/api/monitoring/alarm/responseTimeTrend', { params: { hours } }).then(res => res.data);
 }
+
+/** LAMP — 발생 중 알람을 조치중(ACT)으로 + 조치 메모(없으면 빈 값). 결과 data: 바뀐 줄 수(이미 해제됐으면 0) */
+export function setAlarmState(historyId, userState, userName, memo = '') {
+  return axiosInstance.post(`/api/monitoring/alarm/history/${historyId}/state`, { userState, userName, memo }).then(res => res.data);
+}

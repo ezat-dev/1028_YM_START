@@ -9,7 +9,7 @@
     <select id="selectList" parameterType="map" resultType="com.mes.domain.monitoring.Alarm">
         SELECT h.history_id, h.tag_id, t.tag_name, t.address, t.alarm_msg, t.level, t.plc_id,
                t.folder_id, f.folder_name,
-               h.occur_time, h.clear_time, h.ack_time, h.ack_user, h.value_at_occur
+               h.occur_time, h.clear_time, h.ack_time, h.ack_user, h.user_state, h.ack_memo, h.value_at_occur
         FROM tb_alarm_history h
         JOIN tb_alarm_tag t ON h.tag_id = t.tag_id
         JOIN tb_alarm_folder f ON t.folder_id = f.folder_id
@@ -104,7 +104,7 @@
     <select id="selectActiveAlarms" parameterType="map" resultType="com.mes.domain.monitoring.Alarm">
         SELECT h.history_id, h.tag_id, t.tag_name, t.address, t.alarm_msg, t.level, t.plc_id,
                t.folder_id, f.folder_name,
-               h.occur_time, h.clear_time, h.ack_time, h.ack_user, h.value_at_occur
+               h.occur_time, h.clear_time, h.ack_time, h.ack_user, h.user_state, h.ack_memo, h.value_at_occur
         FROM tb_alarm_history h
         JOIN tb_alarm_tag t ON h.tag_id = t.tag_id
         JOIN tb_alarm_folder f ON t.folder_id = f.folder_id
@@ -116,7 +116,7 @@
     <select id="selectAlarmHistory" parameterType="map" resultType="com.mes.domain.monitoring.Alarm">
         SELECT h.history_id, h.tag_id, t.tag_name, t.address, t.alarm_msg, t.level, t.plc_id,
                t.folder_id, f.folder_name,
-               h.occur_time, h.clear_time, h.ack_time, h.ack_user, h.value_at_occur
+               h.occur_time, h.clear_time, h.ack_time, h.ack_user, h.user_state, h.ack_memo, h.value_at_occur
         FROM tb_alarm_history h
         JOIN tb_alarm_tag t ON h.tag_id = t.tag_id
         JOIN tb_alarm_folder f ON t.folder_id = f.folder_id
@@ -124,12 +124,20 @@
         LIMIT #{limit}
     </select>
 
+    <!-- 경보모니터링 LAMP — 작업자가 깜빡이는 램프를 눌러 조치중으로. 발생 중(clear_time IS NULL)인 것만 바꾼다 -->
+    <update id="updateAlarmUserState" parameterType="map">
+        UPDATE tb_alarm_history
+        SET user_state = #{userState}, ack_time = NOW(), ack_user = #{userName}, ack_memo = #{memo}
+        WHERE history_id = #{historyId}
+          AND clear_time IS NULL
+    </update>
+
     <!-- 기간 지정 이력 조회 (경보모니터링 대시보드 이력 테이블) — from/to는 분 단위까지 정확한
          datetime 문자열로 온다("YYYY-MM-DD HH:mm:00"), 날짜 전용 문자열을 가정한 +1일 보정이 필요 없다. -->
     <select id="selectAlarmHistoryRange" parameterType="map" resultType="com.mes.domain.monitoring.Alarm">
         SELECT h.history_id, h.tag_id, t.tag_name, t.address, t.alarm_msg, t.level, t.plc_id,
                t.folder_id, f.folder_name,
-               h.occur_time, h.clear_time, h.ack_time, h.ack_user, h.value_at_occur
+               h.occur_time, h.clear_time, h.ack_time, h.ack_user, h.user_state, h.ack_memo, h.value_at_occur
         FROM tb_alarm_history h
         JOIN tb_alarm_tag t ON h.tag_id = t.tag_id
         JOIN tb_alarm_folder f ON t.folder_id = f.folder_id

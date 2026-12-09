@@ -14,7 +14,8 @@
 /* 로 앞면 존 온도판 — 1 · 2 · 4호기와 같은 회청색 판 · 빨간 숫자 */
 .m6h-wrap .m3-ctl { gap: 4px; padding: 2px 8px; border: 1px solid #aab4bd; border-radius: 2px; background: #e3e8ec; }
 .m6h-wrap .m3-ctl span { font-size: 11px; color: #56616c; }
-.m6h-wrap .m3-ctl b { font-size: 18px; font-weight: 700; letter-spacing: 0; color: #a8361f; }
+.m6h-wrap .m3-ctl b { font-size: 18px; font-weight: 700; letter-spacing: 0; color: #1f2830; }
+.m6h-wrap .m3-ctl.is-over b { color: #a8361f; }
 .m6h-wrap .m3-ctl small { color: #6f7a85; }
 .m6h-wrap .m3-scale-num { border: 1px solid var(--m6-ink-sub); border-radius: 0; background: var(--m6-field); color: #1b2026; }
 .m6h-wrap .m3-scale-num small { color: var(--m6-ink-sub); }

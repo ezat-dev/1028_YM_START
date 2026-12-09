@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { IconPlus, IconSearch, IconEye, IconDownload, IconEdit, IconTrash, IconFileTypePdf, IconFileTypeDoc, IconFileTypeXls, IconPhoto, IconFile } from '@tabler/icons-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { IconPlus, IconSearch, IconEye, IconDownload, IconFileTypePdf, IconFileTypeDoc, IconFileTypeXls, IconPhoto, IconFile } from '@tabler/icons-react';
 import Modal from '../../components/ui/Modal';
 import Toast from '../../components/ui/Toast';
 import { useToast } from '../../hooks/useToast';
@@ -44,6 +44,140 @@ function todayStr() {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
+/** 미리보기 본문 — 이미지 · PDF는 바로 보이고, 그 밖의 형식은 다운로드 안내 */
+function PreviewPane({ doc }) {
+  const ext = getExt(doc.origFileName);
+  if (IMAGE_EXTS.has(ext)) return <img src={previewUrl(doc.id)} alt={doc.docTitle} className="std-preview-img" />;
+  if (ext === 'pdf') return <iframe key={doc.id} title={doc.docTitle} src={previewUrl(doc.id)} className="std-preview-iframe" />;
+  return (
+    <div className="std-preview-fallback">
+      <IconFile size={40} />
+      <p>미리보기를 지원하지 않는 형식입니다. 다운로드해서 확인하세요.</p>
+    </div>
+  );
+}
+
+/** 모두 보기 — 왼쪽 문서 목록 · 오른쪽 미리보기. 목록에서 ↑ ↓ 키로 넘겨 본다 */
+function AllDocsModal({ onClose, showToast }) {
+  const [all, setAll] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [tab, setTab] = useState('');
+  const [kw, setKw] = useState('');
+  const [selId, setSelId] = useState(null);
+  const listRef = useRef(null);
+
+  useEffect(() => {
+    getList(undefined, undefined)
+      .then((res) => setAll(res.data ?? []))
+      .catch(() => showToast('목록을 불러오지 못했습니다.', 'error'))
+      .finally(() => setLoading(false));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const shown = useMemo(() => {
+    const k = kw.trim().toLowerCase();
+    const byKo = (x, y) => String(x || '').localeCompare(String(y || ''), 'ko', { numeric: true });
+    return all
+      .filter((d) => !tab || d.docCategory === tab)
+      .filter((d) => !k || (d.docTitle || '').toLowerCase().includes(k) || (d.equipName || '').toLowerCase().includes(k))
+      .slice()
+      .sort((a, b) => byKo(a.docCategory, b.docCategory) || byKo(a.equipName, b.equipName) || byKo(a.docTitle, b.docTitle));
+  }, [all, tab, kw]);
+
+  // 목록이 바뀌어 고른 문서가 빠지면 첫 문서로
+  useEffect(() => {
+    if (!shown.length) { if (selId !== null) setSelId(null); return; }
+    if (!shown.some((d) => d.id === selId)) setSelId(shown[0].id);
+  }, [shown, selId]);
+
+  const selIdx = shown.findIndex((d) => d.id === selId);
+  const sel = selIdx >= 0 ? shown[selIdx] : null;
+
+  const move = (step) => {
+    const next = shown[Math.min(shown.length - 1, Math.max(0, selIdx + step))];
+    if (!next) return;
+    setSelId(next.id);
+    listRef.current?.querySelector(`[data-id="${next.id}"]`)?.scrollIntoView({ block: 'nearest' });
+  };
+  const onListKey = (e) => {
+    if (e.key === 'ArrowDown') { e.preventDefault(); move(1); }
+    if (e.key === 'ArrowUp') { e.preventDefault(); move(-1); }
+  };
+
+  let lastCat = null; // 구분이 바뀌는 곳에 머리 줄
+
+  return (
+    <Modal
+      title="관리계획서 및 작업표준서 모두 보기"
+      onClose={onClose}
+      xl
+      className="std-all-modal"
+      footer={(
+        <>
+          <span className="std-all-count">{shown.length}건{sel ? ` 중 ${selIdx + 1}번째` : ''}</span>
+          <button type="button" className="mes-btn mes-btn-secondary" onClick={onClose}>닫기</button>
+          {sel && <a className="mes-btn mes-btn-primary" href={downloadUrl(sel.id)}>다운로드</a>}
+        </>
+      )}
+    >
+      <div className="std-all">
+        <aside className="std-all-side">
+          <div className="std-all-filter">
+            <div className="std-all-tabs" role="group" aria-label="구분">
+              {CATEGORY_TABS.map((t) => (
+                <button key={t.value} type="button" className={tab === t.value ? 'is-on' : ''} aria-pressed={tab === t.value} onClick={() => setTab(t.value)}>{t.label}</button>
+              ))}
+            </div>
+            <input className="std-all-search" placeholder="문서명 · 설비 검색" value={kw} onChange={(e) => setKw(e.target.value)} aria-label="문서 검색" />
+          </div>
+          <div className="std-all-list" ref={listRef} role="listbox" tabIndex={0} aria-label="문서 목록" onKeyDown={onListKey}>
+            {loading && <div className="std-all-empty">불러오는 중...</div>}
+            {!loading && !shown.length && <div className="std-all-empty">문서가 없습니다.</div>}
+            {shown.map((d) => {
+              const head = !tab && d.docCategory !== lastCat ? d.docCategory : null;
+              lastCat = d.docCategory;
+              const ext = getExt(d.origFileName);
+              return (
+                <div key={d.id}>
+                  {head && <div className="std-all-group">{head}</div>}
+                  <div
+                    data-id={d.id}
+                    role="option"
+                    aria-selected={d.id === selId}
+                    className={`std-all-item${d.id === selId ? ' is-on' : ''}`}
+                    onClick={() => setSelId(d.id)}
+                  >
+                    <div className="std-all-item-title" title={d.docTitle}>{d.docTitle}</div>
+                    <div className="std-all-item-meta">
+                      {d.equipName && <span>{d.equipName}</span>}
+                      {d.revNo && <span>Rev.{d.revNo}</span>}
+                      {d.effectiveDate && <span>{d.effectiveDate}</span>}
+                      <span>{ext ? ext.toUpperCase() : 'FILE'}</span>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </aside>
+        <section className="std-all-view">
+          {sel ? (
+            <>
+              <header className="std-all-view-head">
+                <strong>{sel.docTitle}</strong>
+                <span>{[sel.docCategory, sel.equipName, sel.revNo && `Rev.${sel.revNo}`, sel.effectiveDate, formatFileSize(sel.fileSize)].filter(Boolean).join(' · ')}</span>
+              </header>
+              <div className="std-all-view-body"><PreviewPane doc={sel} /></div>
+            </>
+          ) : (
+            <div className="std-all-empty">{loading ? '' : '왼쪽에서 문서를 고르세요.'}</div>
+          )}
+        </section>
+      </div>
+    </Modal>
+  );
+}
+
 export default function StandardPage() {
   const [docs, setDocs] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -58,6 +192,7 @@ export default function StandardPage() {
   const [saving, setSaving] = useState(false);
 
   const [previewDoc, setPreviewDoc] = useState(null);
+  const [allOpen, setAllOpen] = useState(false); // 모두 보기
 
   const { toast, showToast } = useToast();
   const permission = usePermission('/condition/standard');
@@ -147,8 +282,6 @@ export default function StandardPage() {
     }
   };
 
-  const previewExt = previewDoc ? getExt(previewDoc.origFileName) : '';
-
   return (
     <div className="mes-page std-page">
       <div className="std-header-card">
@@ -158,6 +291,8 @@ export default function StandardPage() {
               <h2 className="mes-page-title">관리계획서 및 작업표준서</h2>
             </div>
           </div>
+          <span className="std-header-gap" />
+          <button type="button" className="mes-btn mes-btn-secondary" onClick={() => setAllOpen(true)}>모두 보기</button>
           <button
             type="button"
             className="mes-btn mes-btn-primary"
@@ -205,26 +340,12 @@ export default function StandardPage() {
               <div key={doc.id} className="std-card">
                 <div className="std-card-top">
                   <div className="std-card-icon">
-                    <Icon size={26} />
+                    <Icon size={20} />
                   </div>
                   <div className="std-card-top-right">
                     <span className={`std-cat-badge${doc.docCategory === '관리계획서' ? ' plan' : ''}`}>
                       {doc.docCategory}
                     </span>
-                    {(permission.canUpdate || permission.canDelete) && (
-                      <div className="std-card-manage">
-                        {permission.canUpdate && (
-                          <button type="button" className="std-card-manage-btn" title="수정" onClick={() => openEdit(doc)}>
-                            <IconEdit size={13} />
-                          </button>
-                        )}
-                        {permission.canDelete && (
-                          <button type="button" className="std-card-manage-btn" title="삭제" onClick={() => handleDelete(doc)}>
-                            <IconTrash size={13} />
-                          </button>
-                        )}
-                      </div>
-                    )}
                   </div>
                 </div>
 
@@ -241,7 +362,18 @@ export default function StandardPage() {
                   <span className="std-card-size">{formatFileSize(doc.fileSize)}</span>
                 </div>
 
-                {doc.remark && <div className="std-card-remark" title={doc.remark}>{doc.remark}</div>}
+                {/* 비고(왼쪽) · 수정 · 삭제(오른쪽) 한 줄 — 수정 · 삭제는 글자 버튼으로 눌리기 쉽게 */}
+                {(doc.remark || permission.canUpdate || permission.canDelete) && (
+                  <div className="std-card-foot">
+                    <div className="std-card-remark" title={doc.remark ?? ''}>{doc.remark}</div>
+                    {(permission.canUpdate || permission.canDelete) && (
+                      <div className="std-card-manage">
+                        {permission.canUpdate && <button type="button" className="std-card-manage-btn" onClick={() => openEdit(doc)}>수정</button>}
+                        {permission.canDelete && <button type="button" className="std-card-manage-btn" onClick={() => handleDelete(doc)}>삭제</button>}
+                      </div>
+                    )}
+                  </div>
+                )}
 
                 <div className="std-card-actions">
                   <button type="button" className="mes-btn mes-btn-secondary" onClick={() => setPreviewDoc(doc)}>
@@ -324,19 +456,12 @@ export default function StandardPage() {
           )}
         >
           <div className="std-preview-body">
-            {IMAGE_EXTS.has(previewExt) ? (
-              <img src={previewUrl(previewDoc.id)} alt={previewDoc.docTitle} className="std-preview-img" />
-            ) : previewExt === 'pdf' ? (
-              <iframe title={previewDoc.docTitle} src={previewUrl(previewDoc.id)} className="std-preview-iframe" />
-            ) : (
-              <div className="std-preview-fallback">
-                <IconFile size={40} />
-                <p>미리보기를 지원하지 않는 형식입니다. 다운로드해서 확인하세요.</p>
-              </div>
-            )}
+            <PreviewPane doc={previewDoc} />
           </div>
         </Modal>
       )}
+
+      {allOpen && <AllDocsModal onClose={() => setAllOpen(false)} showToast={showToast} />}
 
       <Toast toast={toast} />
     </div>

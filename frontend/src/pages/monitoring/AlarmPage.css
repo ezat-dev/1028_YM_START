@@ -212,6 +212,24 @@
 .al-msg-text { color: var(--ink); }
 .al-addr { color: var(--sub); font-variant-numeric: tabular-nums; }
 @media (min-width: 1700px) { .al-grid { grid-template-columns: 8% 6% minmax(0, 1fr) 10% 14% 14% 12%; } }
+/* 2026-12-07 맨 오른쪽 조치 메모 칸(LAMP 팝업에서 적은 것) — 한 줄, 길면 말줄임(마우스를 올리면 전체) */
+.al-grid { grid-template-columns: 84px 56px minmax(0, 1fr) 100px 132px 132px 120px minmax(140px, .55fr); }
+@media (min-width: 1700px) { .al-grid { grid-template-columns: 7% 5% minmax(0, 1fr) 9% 12% 12% 10% 17%; } }
+.al-memo { overflow: hidden; color: var(--sub); text-overflow: ellipsis; white-space: nowrap; }
+/* 노트북 폭 — 칸을 조금씩 줄여 내용 칸이 너무 좁아지지 않게 */
+@media (max-width: 1480px) {
+  .al-grid { grid-template-columns: 72px 48px minmax(0, 1fr) 84px 128px 128px 110px minmax(96px, .45fr); }
+  .al-thead > span, .al-row > span { padding: 0 8px; }
+}
+/* 조치중 팝업 — 어떤 알람인지 두 줄 + 메모 칸 */
+.mes-modal.al-act-modal { width: min(440px, calc(100vw - 32px)); }
+.al-act-what { display: flex; flex-direction: column; gap: 3px; margin: 0 0 14px; }
+.al-act-what b { font-size: 14px; font-weight: 600; color: var(--ink); }
+.al-act-what span { font-size: 12.5px; color: var(--sub); font-variant-numeric: tabular-nums; }
+.al-act-label { display: block; margin-bottom: 6px; font-size: 12.5px; font-weight: 500; color: var(--ink); }
+.al-act-label small { font-size: 11.5px; font-weight: 400; color: var(--sub); }
+.al-act-memo { display: block; width: 100%; box-sizing: border-box; padding: 8px 10px; border: 1px solid #c7cdd4; border-radius: 2px; font: inherit; font-size: 13px; line-height: 1.5; color: var(--ink); resize: vertical; }
+.al-act-memo:focus { outline: none; border-color: #343b45; }
 
 /* ── 2026-12-02 태그 설정: 고치기 쉽게 — 찾기 · 사용 거르기, 메시지 · 등급 · 사용은 표에서 바로, 쪽 나눔 없이 스크롤 ── */
 .al-settings { border-color: var(--line-frame, #c7cdd4); border-radius: 2px; box-shadow: var(--lift); }
@@ -269,3 +287,70 @@
 .al-msg-filter b { overflow: hidden; font-weight: 600; color: #1d2530; text-overflow: ellipsis; }
 .al-msg-filter button { flex-shrink: 0; padding: 0; border: 0; background: none; font: inherit; font-size: 12px; color: #7d8793; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .al-msg-filter button:hover { color: #1d2530; }
+
+/* ── LAMP — 호기별 흰 패널(회색 화면 위, 간격으로 나눔) · 창 바탕색이 상태를 말한다 ──
+ * 흰색 = 정상 · 빨강 = 발생(미조치, 천천히 깜빡임) · 주황 = 조치중(고정). 글씨는 굵기 없이 먹색. */
+/* LAMP — 판이 화면 아래까지 쓰도록 페이지 아래 여백을 줄인다 */
+.al-page.is-lamp { padding-bottom: 10px; }
+
+/* LAMP 중 조회 조건 — 연한 회색, 입력 막음 */
+.al-bar.is-lamp .al-seg button,
+.al-bar.is-lamp .al-seg button.is-on { border-bottom-color: transparent; color: #b8c0c8; cursor: not-allowed; }
+.al-bar.is-lamp .al-date,
+.al-bar.is-lamp .al-sel,
+.al-bar.is-lamp .al-search { border-color: #e3e7eb; background: #f3f5f7; color: #b8c0c8; cursor: not-allowed; opacity: 1; }
+.al-bar.is-lamp .al-tilde { color: #c9cfd5; }
+.al-lamp-btn { height: 32px; padding: 0 12px; letter-spacing: .04em; }
+.al-lamp-btn.is-on { border-color: var(--ink); background: var(--ink); color: #fff; }
+.al-lamp-btn.is-on:hover { background: #2c3744; }
+
+.al-lamp {
+  --lp-on: #f5b3a5;        /* 발생 — 켜짐 */
+  --lp-on-dim: #fde8e3;    /* 발생 — 깜빡임 사이 */
+  --lp-on-line: #cf3b20;
+  --lp-act: #fad9a1;       /* 조치중 */
+  --lp-act-line: #d99a2b;
+  font-family: "Malgun Gothic", "맑은 고딕", "Apple SD Gothic Neo", sans-serif; /* 램프 판(호기 제목 · 카드)만 맑은 고딕 — 글씨 맞춤 계산도 이 글꼴로 */
+  flex: 1; min-height: 0; min-width: 0;
+  display: flex; gap: var(--lp-pgap);
+  overflow: hidden;
+}
+.al-lamp > .al-empty { flex: 1; border: 1px solid var(--rule); border-radius: 2px; background: #fff; }
+
+.al-lamp-panel { min-width: 0; display: flex; flex-direction: column; padding: 0 var(--lp-ppad) var(--lp-ppad); border: 1px solid var(--rule); border-radius: 2px; background: #fff; }
+.al-lamp-head { flex: 0 0 var(--lp-head); display: flex; align-items: center; margin-bottom: var(--lp-ppad); padding: 0 2px; border-bottom: 1px solid var(--hair); }
+.al-lamp-head h3 { margin: 0; font-size: 15px; font-weight: 600; letter-spacing: -0.01em; color: var(--ink); }
+.al-lamp-grid { flex: 1; min-height: 0; display: grid; grid-auto-flow: column; gap: var(--lp-gap); }
+
+/* 창 — 이름은 띄어쓰기에서만 줄바꿈, 줄 길이는 고르게(balance) */
+.al-lp {
+  min-width: 0; min-height: 0;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
+  padding: var(--lp-pv) var(--lp-px);
+  overflow: hidden;
+  border: 1px solid #d5dae0; border-radius: 2px; background: #fff;
+  font: inherit; font-size: var(--lp-fs); font-weight: 400; line-height: var(--lp-lh); color: var(--sub); text-align: center;
+  transition: background-color .15s ease-out, border-color .15s ease-out;
+}
+.al-lp-name { display: -webkit-box; max-width: 100%; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: var(--lp-lines); word-break: keep-all; overflow-wrap: normal; text-wrap: balance; text-overflow: ellipsis; }
+.al-lp small { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: max(9px, calc(var(--lp-fs) - 1px)); color: #6b4a12; font-variant-numeric: tabular-nums; }
+
+/* 발생(미조치) — 빨강 바탕이 2.4초 주기로 천천히 옅어졌다 돌아온다. 누르면 조치중 */
+.al-lp.is-on { border-color: var(--lp-on-line); background: var(--lp-on); color: var(--ink); cursor: pointer; }
+.al-lp.is-on:hover { box-shadow: inset 0 0 0 1px var(--lp-on-line); animation-play-state: paused; }
+.al-lp.is-on:active { background: #ef9d8b; }
+.al-lp.is-on:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
+@media (prefers-reduced-motion: no-preference) {
+  .al-lp.is-on { animation: al-lp-pulse 2.4s ease-in-out infinite; }
+}
+@keyframes al-lp-pulse {
+  0%, 100% { background: var(--lp-on); }
+  50% { background: var(--lp-on-dim); }
+}
+
+/* 조치중 — 주황 바탕 고정, 아래 줄에 조치자 · 시각 */
+.al-lp.is-act { border-color: var(--lp-act-line); background: var(--lp-act); color: var(--ink); }
+/* 조치중 이름 — 아래 조치자 줄 한 줄을 뺀 나머지 줄까지(맑은 고딕은 글자 폭이 넓어 한 줄로는 잘림) */
+.al-lp.is-act .al-lp-name { -webkit-line-clamp: max(1, calc(var(--lp-lines) - 1)); }
+/* 글씨 굵기 아주 조금 — 맑은 고딕은 보통(400) · 굵게(700)뿐이라 중간 굵기 대신 얇은 윤곽선 */
+.al-lp { -webkit-text-stroke: 0.25px currentColor; }

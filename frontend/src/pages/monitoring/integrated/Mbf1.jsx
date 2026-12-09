@@ -32,8 +32,13 @@ export function Mbf3dView({ no, furnace, allOn, Scene = Mbf1HeatScene }) {
     state[l.id] = st.includes('alarm') ? 'alarm' : st.includes('run') ? 'run' : 'stop';
   });
   // 로 앞면 존별 온도 표시 — 아래 온도 칸과 같은 값
+  // sp: 존별 설정값 — 로 앞면 온도판은 기본 검정, 설정값을 넘으면 빨강
   const zoneTemps = (g) => g?.channels.map((c) => tempAt(c.target, c.seed, data.now));
-  const temps = { quench: zoneTemps(data.groups?.quench), temper: zoneTemps(data.groups?.temper) };
+  const zoneSps = (g) => g?.channels.map((c) => c.sp ?? c.target);
+  const temps = {
+    quench: zoneTemps(data.groups?.quench), temper: zoneTemps(data.groups?.temper),
+    quenchSp: zoneSps(data.groups?.quench), temperSp: zoneSps(data.groups?.temper),
+  };
   return (
     <FurnaceFrame
       furnace={furnace}
@@ -46,8 +51,8 @@ export function Mbf3dView({ no, furnace, allOn, Scene = Mbf1HeatScene }) {
             temps={temps}
             charge={charge}
             data={data}
-            title={`${furnace.code} · ${furnace.name}`}
-            note={`${allOn ? '전체 가동(ON)' : '전체 정지(OFF)'} · 예시 데이터 · 존 · FAN 수는 PLC 포인트 목록(엑셀) 기준(PLC 연결 전)`}
+            title={furnace.code}
+            counts={false}
           />
         </Suspense>
       )}

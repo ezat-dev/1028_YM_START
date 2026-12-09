@@ -12,21 +12,25 @@ import Modal from '../../components/ui/Modal';
 import DataTable from '../../components/ui/DataTable';
 import { useToast } from '../../hooks/useToast';
 import { useAuth } from '../../context/AuthContext';
-import { getTags, getSnapshotRange, getMemos, createMemo, deleteMemo } from '../../api/monitoring/trendApi';
+import { getTags, getSnapshotRange, getMemos, createMemo, deleteMemo, getTrendCfg, saveTrendCfg } from '../../api/monitoring/trendApi';
+import TrendSettingModal, { parseCfg, defaultAxisOf, X_FORMATS } from './TrendSettingModal';
 import { getFullList as getFullTagList, createTag as createTrendTag, updateTag as updateTrendTag, deleteTag as deleteTrendTag } from '../../api/monitoring/trendSettingsApi';
 import {
   getEquipFromTag, isCpTag, isFlowTag, isSpTag,
-  applyValueCorrection, buildTagColorMap, tagColor, getSnapshotValue, parseTs,
+  applyValueCorrection, buildTagColorMap, tagColor, CALM_COLORS, getSnapshotValue, parseTs,
 } from '../../utils/trendScale';
 import { DEMO_TAGS, DEMO_RAMP_LEAD, makeDemoRows, makeDemoMemos } from '../../mocks/trendMock';
 import '../../styles/formSheet.css';
 import './TrendPage.css';
+import BigScreenButton from '../../components/BigScreenButton';
+import { useMonitorSlot } from '../../context/MonitorSlotContext';
 
 // 태그 색 — 원래 팔레트는 어두운 차트용 형광 톤이라 흰 바탕에선 들뜨고 흐리다.
 // 색상(hue)은 그대로 두고 채도 · 밝기만 눌러 차분한 잉크 톤으로 바꾼다(태그별 색 구분은 유지).
 const muteCache = new Map();
 function muteColor(hex) {
   if (!hex || hex[0] !== '#' || hex.length !== 7) return hex;
+  if (CALM_COLORS.has(hex)) return hex; // 기본 단정 색은 그대로
   if (muteCache.has(hex)) return muteCache.get(hex);
   const r = parseInt(hex.slice(1, 3), 16) / 255;
   const g = parseInt(hex.slice(3, 5), 16) / 255;
@@ -96,6 +100,8 @@ function isDefaultTag(t) {
   const name = `${t.trendName || t.tagName || t.colName || ''}`.toLowerCase();
   return !name.split(/[\s\-_]+/).some((s) => s === 'sp');
 }
+// 모바일(좁은 화면 · 손가락 입력)에서는 메모를 남기지 않는다 — 보기만
+const MEMO_BLOCKED = typeof window !== 'undefined' && window.matchMedia?.('(max-width: 900px), (pointer: coarse)').matches;
 function esc(s) { return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
 
 export default function TrendPage() {
@@ -105,8 +111,10 @@ export default function TrendPage() {
   const [selectedCols, setSelectedCols] = useState(() => Object.fromEntries(
     DEMO_TAGS.filter((t) => t.equipId === 'MBF1').map((t) => [t.colName, t.demoDefault]),
   ));
+  // 대형 모니터링에서 돌 때 — 그쪽 상세 설정의 호기 · 기간으로 연다
+  const mon = useMonitorSlot();
   const [curEquip, setCurEquip] = useState('MBF1');
-  const [curPeriod, setCurPeriod] = useState('6h');
+  const [curPeriod, setCurPeriod] = useState(() => (PERIOD_MS[mon?.cfg?.period] ? mon.cfg.period : '6h'));
   const [isCustom, setIsCustom] = useState(false);
   const [fromTime, setFromTime] = useState('');
   const [toTime, setToTime] = useState('');
@@ -121,6 +129,10 @@ export default function TrendPage() {
   const [memoModalOpen, setMemoModalOpen] = useState(false);
   const [memoForm, setMemoForm] = useState({ name: '', desc: '', time: '' });
   const [avgResult, setAvgResult] = useState(null); // { x0Pct, widthPct, rows: [{name,color,avg}] }
+  // 트렌드 설정(펜 색 · Y축 배정 · 축) — 설비별, ez_scada.tb_trend_cfg
+  const [cfgMap, setCfgMap] = useState({});
+  const [penSetOpen, setPenSetOpen] = useState(false);
+  const [penSaving, setPenSaving] = useState(false);
 
   // ── 트렌드 설정(태그 관리) 팝업 — 더 이상 별도 메뉴가 아니라 이 화면의 버튼에서 연다 ──
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -178,6 +190,17 @@ export default function TrendPage() {
 
   const tagColorMap = useMemo(() => buildTagColorMap(tags), [tags]);
 
+  useEffect(() => {
+    getTrendCfg()
+      .then((res) => setCfgMap(Object.fromEntries((res.data ?? []).map((r) => [r.equipId, parseCfg(r.cfgJson)]))))
+      .catch(() => {});
+  }, []);
+
+  // 펜 색 · 이름 · Y축 — 트렌드 설정이 있으면 그걸, 없으면 원래 규칙
+  const cfgOfTag = (t) => cfgMap[getEquipFromTag(t)];
+  const penColor = (t) => cfgOfTag(t)?.pens?.[t.colName]?.color ?? lineColorOf(t, tagColorMap, tags);
+  const penName = (t) => (String(t.tempId ?? '').startsWith('demo-') && cfgOfTag(t)?.names?.[t.colName]) || t.trendName || t.tagName || t.colName;
+
   // ── 데이터 조회 (시간 범위가 바뀔 때만 재조회 — 태그 선택은 클라이언트에서만 재계산) ──
   const fetchData = useCallback(async () => {
     if (!fromTime || !toTime) return;
@@ -188,7 +211,10 @@ export default function TrendPage() {
     if (demo) {
       setChartRows(makeDemoRows(from, to, demoAnchorRef.current));
       setLoadError(false);
-      const memoList = makeDemoMemos(from, to, demoAnchorRef.current);
+      // 예시 메모 + DB에 저장된 실제 메모(예시를 보면서 남긴 메모도 DB에 저장돼 같이 보인다)
+      let saved = [];
+      try { saved = (await getMemos(from, to)).data ?? []; } catch (e) { saved = []; }
+      const memoList = [...makeDemoMemos(from, to, demoAnchorRef.current), ...saved];
       setMemos(memoList);
       setMemoVisible((prev) => {
         const next = { ...prev };
@@ -240,6 +266,9 @@ export default function TrendPage() {
     () => tags.filter((t) => selectedCols[t.colName] && !isKgTag(t)),
     [tags, selectedCols]
   );
+  // 축 설정 — 보고 있는 설비(전체면 고른 첫 펜의 설비)
+  const viewCfg = cfgMap[curEquip] ?? (selList[0] && cfgOfTag(selList[0])) ?? parseCfg(null);
+  const penAxis = (t) => Math.min(viewCfg.axisCount, cfgOfTag(t)?.pens?.[t.colName]?.axis ?? defaultAxisOf(t));
 
   // 차트 컨테이너 높이가 (고정 px가 아니라) flex로 정해지다 보니, Highcharts가 최초 마운트
   // 시점에 레이아웃이 채 안 잡힌 컨테이너를 측정해 기본값(400px)으로 굳어버리는 경우가 있다.
@@ -319,6 +348,18 @@ export default function TrendPage() {
     }
   };
 
+  // 대형 모니터링이 넘긴 호기 · 기간을 따른다(호기가 바뀌면 그 호기 기본 태그로)
+  const monEquip = mon?.equip;
+  const monPeriod = mon?.cfg?.period;
+  useEffect(() => {
+    if (monEquip && tags.length) setEquip(monEquip);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [monEquip, tags]);
+  useEffect(() => {
+    if (PERIOD_MS[monPeriod]) setPeriod(monPeriod);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [monPeriod]);
+
   const selectAll = (v) => {
     setSelectedCols((prev) => {
       const next = { ...prev };
@@ -363,20 +404,20 @@ export default function TrendPage() {
     const vals = chartRows
       .map((row) => applyValueCorrection(parseFloat(getSnapshotValue(row, t)), t))
       .filter((v) => !isNaN(v));
-    const color = lineColorOf(t, tagColorMap, tags);
-    const name = t.trendName || t.tagName || t.colName;
+    const color = penColor(t);
+    const name = penName(t);
     const cp = !isFlowTag(t) && isCpTag(t);
     const dec = cp ? 3 : (isFlowTag(t) ? 2 : 1);
     if (!vals.length) return { key: t.colName, name, color, na: true };
     const last = vals[vals.length - 1];
     const avg = vals.reduce((a, b) => a + b, 0) / vals.length;
     return { key: t.colName, name, color, last: last.toFixed(dec), avg: avg.toFixed(dec), min: Math.min(...vals).toFixed(dec), max: Math.max(...vals).toFixed(dec) };
-  }), [selList, chartRows, tagColorMap, tags]);
+  }), [selList, chartRows, tagColorMap, tags, cfgMap]);
 
   // ── 메인 차트 옵션 ──
   const chartOptions = useMemo(() => {
     const series = selList.map((t) => {
-      const color = lineColorOf(t, tagColorMap, tags);
+      const color = penColor(t);
       const flow = isFlowTag(t);
       const cp = !flow && isCpTag(t);
       const sp = isSpTag(t);
@@ -388,9 +429,9 @@ export default function TrendPage() {
         if (!isNaN(v)) data.push([ts, v]);
       });
       return {
-        name: t.trendName || t.tagName || t.colName,
+        name: penName(t),
         data, color, lineWidth: 1.5, type: 'line',
-        yAxis: flow && /c3h8/.test((t.trendName || t.tagName || t.colName || '').toLowerCase()) ? 2 : ((flow || cp) ? 1 : 0),
+        yAxis: penAxis(t) - 1,
         custom: { isCp: cp, isFlow: flow },
         dashStyle: sp ? 'Dash' : 'Solid',
         marker: { enabled: data.length < 40, radius: 2, symbol: 'circle' },
@@ -407,7 +448,7 @@ export default function TrendPage() {
     const plotPx = chartRef.current?.chart?.plotWidth || Math.max(600, (chartBoxW || 1200) - 130);
     // 한글은 영문·숫자보다 넓다(제목 11px, 내용 10px 기준 어림)
     const textPx = (str, size) => [...String(str || '')].reduce((w, ch) => w + (/[가-힣]/.test(ch) ? size : size * 0.6), 0);
-    const labelPx = (m) => Math.max(textPx(m.tcName, 11.5), textPx(m.tcDesc, 10)) + 22;
+    const labelPx = (m) => Math.max(textPx(`${m.tcUserName || ''}  ${m.tcName || ''}`, 11.5), textPx(m.tcDesc, 10)) + 22;
     const labelSpan = (m) => (span * labelPx(m)) / plotPx;
     const rowsUsed = []; // 줄마다 차지한 [시작, 끝] 목록
     const plotLines = memos
@@ -425,6 +466,7 @@ export default function TrendPage() {
         const box = flip ? [ts - labelW, ts] : [ts, ts + labelW];
         let row = 0;
         while (span && (rowsUsed[row] ?? []).some(([a, b]) => box[0] < b && box[1] > a)) row += 1;
+        // 사용자 · 제목 · 내용 순 — 사용자는 옅게 앞에
         (rowsUsed[row] = rowsUsed[row] ?? []).push(box);
         return {
           id: `memo-${m.tcCnt}`,
@@ -432,7 +474,7 @@ export default function TrendPage() {
           label: {
             useHTML: true,
             // 글씨만(배경 상자 없음) — 선과 겹쳐도 읽히게 흰 테두리 그림자만 아주 얇게
-            text: `<div style="color:#1d2733;font-size:11px;font-weight:500;white-space:nowrap;line-height:1.4;text-shadow:0 0 2px #fff,0 0 2px #fff,0 0 2px #fff">${esc(m.tcName || '')}${m.tcDesc ? `<div style="font-weight:400;font-size:10.5px;color:#5b6672">${esc(m.tcDesc)}</div>` : ''}</div>`,
+            text: `<div style="color:#1d2733;font-size:11px;font-weight:500;white-space:nowrap;line-height:1.4;text-shadow:0 0 2px #fff,0 0 2px #fff,0 0 2px #fff">${m.tcUserName ? `<span style="font-weight:400;color:#7d8793;margin-right:6px">${esc(m.tcUserName)}</span>` : ''}${esc(m.tcName || '')}${m.tcDesc ? `<div style="font-weight:400;font-size:10.5px;color:#5b6672">${esc(m.tcDesc)}</div>` : ''}</div>`,
             // 플롯 맨 위에 붙지 않게 조금 내린다
             rotation: 0, align: flip ? 'right' : 'left', textAlign: flip ? 'right' : 'left', x: flip ? -4 : 4, y: 34 + row * 40,
           },
@@ -451,15 +493,23 @@ export default function TrendPage() {
       time: { timezone: LOCAL_TZ },
       xAxis: {
         type: 'datetime', lineColor: '#b3bcc6', tickColor: '#b3bcc6', tickLength: 4, gridLineWidth: 0,
-        labels: { format: '{value:%m/%d %H:%M}', style: { fontSize: '11px', color: '#5b6672' } },
+        labels: { format: X_FORMATS[viewCfg.xAxis.format] ?? X_FORMATS.mdhm, style: { fontSize: '11px', color: '#5b6672' } },
+        tickInterval: viewCfg.xAxis.tick ? viewCfg.xAxis.tick * 60000 : undefined,
+        gridLineWidth: viewCfg.xAxis.grid ? 1 : 0, gridLineColor: '#eceef1',
         crosshair: { color: '#9aa3ad', width: 1 },
         plotLines,
       },
-      yAxis: [
-        { min: 0, max: 1000, tickInterval: 100, endOnTick: false, maxPadding: 0, title: { text: '온도', align: 'high', rotation: 0, offset: 0, y: -10, x: -4, textAlign: 'right', style: { fontSize: '10.5px', color: '#7d8793', fontWeight: '400' } }, gridLineColor: '#eceef1', labels: { format: '{value}', style: { fontSize: '10.5px', color: '#7d8793' } } },
-        { min: 0, max: 2.0, tickInterval: 0.2, endOnTick: false, maxPadding: 0, opposite: true, title: { text: 'CP', align: 'high', rotation: 0, offset: 0, y: -10, x: 4, textAlign: 'left', style: { fontSize: '10.5px', color: '#7d8793', fontWeight: '400' } }, gridLineColor: 'transparent', labels: { format: '{value:.1f}', style: { fontSize: '10.5px', color: '#7d8793' } } },
-        { min: 0, max: 10, tickInterval: 1, endOnTick: false, maxPadding: 0, opposite: true, title: { text: 'C3H8', align: 'high', rotation: 0, offset: 0, y: -10, x: 4, textAlign: 'left', style: { fontSize: '10.5px', color: '#7d8793', fontWeight: '400' } }, gridLineColor: 'transparent', labels: { format: '{value:.0f}', style: { fontSize: '10.5px', color: '#7d8793' } } },
-      ],
+      // Y축 1~3개 — 트렌드 설정 값(비우면 자동). 첫 축은 왼쪽, 나머지는 오른쪽
+      yAxis: viewCfg.yAxes.slice(0, viewCfg.axisCount).map((ax, i) => {
+        const dec = ax.tick == null ? null : (ax.tick < 0.1 ? 2 : ax.tick < 1 ? 1 : 0);
+        return {
+          min: ax.min ?? undefined, max: ax.max ?? undefined, tickInterval: ax.tick || undefined,
+          endOnTick: false, maxPadding: ax.max == null ? 0.05 : 0, opposite: i > 0,
+          title: { text: ax.title || `Y${i + 1}`, align: 'high', rotation: 0, offset: 0, y: -10, x: i === 0 ? -4 : 4, textAlign: i === 0 ? 'right' : 'left', style: { fontSize: '10.5px', color: '#7d8793', fontWeight: '400' } },
+          gridLineColor: i === 0 ? '#eceef1' : 'transparent',
+          labels: { format: dec == null ? undefined : `{value:.${dec}f}`, style: { fontSize: '10.5px', color: '#7d8793' } },
+        };
+      }),
       tooltip: {
         shared: true, useHTML: true, backgroundColor: '#ffffff', borderColor: '#c7cdd4', borderRadius: 2, borderWidth: 1, padding: 8,
         shadow: { offsetX: 0, offsetY: 1, opacity: 0.06, width: 4 },
@@ -486,7 +536,7 @@ export default function TrendPage() {
       series,
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selList, chartRows, memos, memoVisible, tagColorMap, tags, chartBoxW]);
+  }, [selList, chartRows, memos, memoVisible, tagColorMap, tags, chartBoxW, cfgMap, curEquip]);
 
   // ── Alt+드래그 구간 평균 ──
   useEffect(() => {
@@ -522,7 +572,7 @@ export default function TrendPage() {
       const rows = selList.map((t) => {
         const vals = inRange.map((row) => applyValueCorrection(parseFloat(getSnapshotValue(row, t)), t)).filter((v) => !isNaN(v));
         if (!vals.length) return null;
-        return { name: t.trendName || t.tagName || t.colName, color: lineColorOf(t, tagColorMap, tags), avg: (vals.reduce((a, b) => a + b, 0) / vals.length).toFixed(2) };
+        return { name: penName(t), color: penColor(t), avg: (vals.reduce((a, b) => a + b, 0) / vals.length).toFixed(2) };
       }).filter(Boolean);
       setAvgResult(rows.length ? { x0: x0px, x1: x1px, count: inRange.length, rows } : null);
     };
@@ -535,16 +585,28 @@ export default function TrendPage() {
       document.removeEventListener('mousemove', onMove);
       document.removeEventListener('mouseup', onUp);
     };
-  }, [chartRows, selList, tagColorMap, tags]);
+  }, [chartRows, selList, tagColorMap, tags, cfgMap]);
 
   // ── 메모 ──
-  const openMemoModal = () => {
-    const now = new Date();
-    setMemoForm({ name: '', desc: '', time: toLocalInput(now) });
+  const openMemoModal = (at = new Date()) => {
+    if (MEMO_BLOCKED) return;
+    setMemoForm({ name: '', desc: '', time: toLocalInput(at) });
     setMemoModalOpen(true);
+  };
+  // 차트 안을 더블클릭하면 그 시각으로 메모 창을 바로 연다
+  const onChartDoubleClick = (e) => {
+    const chart = chartRef.current?.chart;
+    if (!chart || e.altKey || MEMO_BLOCKED) return;
+    const ev = chart.pointer.normalize(e.nativeEvent);
+    if (!chart.isInsidePlot(ev.chartX - chart.plotLeft, ev.chartY - chart.plotTop)) return;
+    const ts = chart.xAxis[0].toValue(ev.chartX);
+    if (!Number.isFinite(ts)) return;
+    window.getSelection?.().removeAllRanges();
+    openMemoModal(new Date(ts));
   };
   const saveMemo = async () => {
     if (!memoForm.name.trim()) { showToast('메모 제목을 입력하세요', 'error'); return; }
+    if (!memoForm.time) { showToast('메모 시각을 입력하세요', 'error'); return; }
     try {
       // tb_temp_memo의 tc_user_code/tc_user_name은 NOT NULL이라 반드시 채워서 보내야 한다.
       // 이 앱은 서버 세션이 없어서(로그인 성공 시 사용자 정보만 내려주고 프론트가 브라우저에
@@ -564,13 +626,42 @@ export default function TrendPage() {
   };
   const toggleMemo = (tcCnt) => setMemoVisible((prev) => ({ ...prev, [tcCnt]: prev[tcCnt] === false }));
   const removeMemo = async (tcCnt) => {
-    if (demo) { showToast('예시 데이터의 메모는 삭제할 수 없습니다.', 'error'); return; }
+    if (String(tcCnt).startsWith('demo-')) { showToast('예시 메모는 삭제할 수 없습니다.', 'error'); return; }
     if (!window.confirm('메모를 삭제하시겠습니까?')) return;
     try {
       await deleteMemo(tcCnt);
       fetchData();
     } catch (e) {
       showToast('메모 삭제에 실패했습니다.', 'error');
+    }
+  };
+
+  // ── 트렌드 설정 저장 — 설비별 설정(JSON) + 바뀐 펜 이름(tb_temp_tag.trend_name) ──
+  const savePenSettings = async ({ cfgs, renamed }) => {
+    setPenSaving(true);
+    try {
+      await Promise.all(Object.entries(cfgs).map(([eq, c]) => saveTrendCfg(eq, JSON.stringify(c), user?.userName)));
+      for (const r of renamed) {
+        const t = r.tag;
+        // eslint-disable-next-line no-await-in-loop
+        await updateTrendTag(t.tempId, {
+          tagName: t.tagName ?? '', address: t.address ?? '', plcId: t.plcId ?? '', colName: t.colName ?? '',
+          trendName: r.name, equipId: t.equipId ?? '', scale: t.scale ?? '', enabled: t.enabled ?? 1,
+        });
+      }
+      setCfgMap((prev) => ({ ...prev, ...cfgs }));
+      if (renamed.length) {
+        const nm = Object.fromEntries(renamed.map((r) => [r.tag.colName, r.name]));
+        const apply = (list) => list.map((t) => (nm[t.colName] ? { ...t, trendName: nm[t.colName] } : t));
+        setTags((prev) => apply(prev));
+        if (realTagsRef.current) realTagsRef.current = { ...realTagsRef.current, tags: apply(realTagsRef.current.tags) };
+      }
+      setPenSetOpen(false);
+      showToast('트렌드 설정을 저장했습니다.');
+    } catch (e) {
+      showToast(e.response?.data?.message ?? '트렌드 설정 저장에 실패했습니다.', 'error');
+    } finally {
+      setPenSaving(false);
     }
   };
 
@@ -763,6 +854,7 @@ export default function TrendPage() {
             >
               {demo ? '예시 데이터 끄기' : '예시 데이터 보기'}
             </button>
+            <BigScreenButton page="/monitoring/trend" className="trend-btn" size={15} />
           </div>
         </div>
 
@@ -781,8 +873,8 @@ export default function TrendPage() {
             <button className="trend-btn" onClick={() => setKpiOpen((v) => !v)}>
               {kpiOpen ? '현재 값 접기' : '현재 값'}
             </button>
-            <button className="trend-btn" onClick={openSettings} disabled={demo} title={demo ? '예시 데이터 보기 중에는 설정할 수 없습니다' : undefined}>트렌드 설정</button>
-            <button className="trend-btn" onClick={openMemoModal} disabled={demo} title={demo ? '예시 데이터 보기 중에는 메모를 남길 수 없습니다' : undefined}>메모</button>
+            <button className="trend-btn" onClick={openSettings} disabled={demo} title={demo ? '예시 데이터 보기 중에는 설정할 수 없습니다' : undefined}>태그 관리</button>
+            {!MEMO_BLOCKED && <button className="trend-btn" onClick={() => openMemoModal()} title="차트 안을 더블클릭해도 그 시각으로 메모를 남길 수 있습니다">메모</button>}
             <button className="trend-btn" onClick={savePng}>PNG</button>
             <button className="trend-btn" onClick={saveXls}>XLS</button>
           </div>
@@ -839,17 +931,18 @@ export default function TrendPage() {
                 <button onClick={() => selectAll(true)}>전체선택</button>
                 <button onClick={() => selectAll(false)}>전체해제</button>
               </div>
+              <button type="button" className="trend-set-btn" onClick={() => setPenSetOpen(true)}>트렌드 설정</button>
               <div className="trend-tag-list">
                 {filteredTagList.length === 0 && <div className="trend-tag-empty">태그 없음</div>}
                 {filteredTagList.map((t) => {
                   const sel = !!selectedCols[t.colName];
-                  const color = lineColorOf(t, tagColorMap, tags);
+                  const color = penColor(t);
                   return (
                     <div key={t.colName} className={`trend-tag-item${sel ? ' selected' : ''}`} onClick={() => toggleTag(t.colName)}>
                       {/* 차트 선과 같은 모양 — 짧은 선(설정값 SP 태그는 점선) */}
                       <span className={`trend-tag-line${isSpTag(t) ? ' is-dash' : ''}`} style={{ borderTopColor: color }} aria-hidden="true" />
                       <div style={{ minWidth: 0, flex: 1 }}>
-                        <div className="trend-tag-name">{t.trendName || t.tagName}</div>
+                        <div className="trend-tag-name">{penName(t)}</div>
                         <div className="trend-tag-sub">{t.colName || t.tagName}</div>
                       </div>
                       <span className="trend-tag-value">{latestValueByTag[t.colName] ?? '—'}</span>
@@ -866,6 +959,7 @@ export default function TrendPage() {
                 return (
                   <div key={m.tcCnt} className={`trend-memo-item${vis ? ' visible' : ' hidden'}`} onClick={() => toggleMemo(m.tcCnt)}>
                     <div className="trend-memo-item-top">
+                      {m.tcUserName && <span className="trend-memo-item-user">{m.tcUserName}</span>}
                       <span className="trend-memo-item-title">{m.tcName}</span>
                       <button type="button" className="trend-memo-item-x" onClick={(e) => { e.stopPropagation(); removeMemo(m.tcCnt); }}>삭제</button>
                     </div>
@@ -880,14 +974,14 @@ export default function TrendPage() {
         <div className="trend-chart-card">
           {tags.length === 0 ? (
             <div className="trend-chart-empty">
-              등록된 태그가 없습니다.<br />상단 "트렌드 설정" 버튼에서 태그를 먼저 등록하세요.
+              등록된 태그가 없습니다.<br />상단 "태그 관리" 버튼에서 태그를 먼저 등록하세요.
             </div>
           ) : selList.length === 0 ? (
             <div className="trend-chart-empty">좌측에서 태그를 선택하세요</div>
           ) : loadError ? (
             <div className="trend-chart-error">데이터 로드 실패</div>
           ) : (
-            <div ref={chartBoxRef} style={{ position: 'relative', flex: 1, minHeight: 0 }}>
+            <div ref={chartBoxRef} style={{ position: 'relative', flex: 1, minHeight: 0 }} onDoubleClick={onChartDoubleClick}>
               <HighchartsReact highcharts={Highcharts} options={chartOptions} ref={chartRef} containerProps={{ style: { height: '100%' } }} />
               {avgResult && !avgResult.dragging && (
                 <div style={{
@@ -915,31 +1009,33 @@ export default function TrendPage() {
       </div>
 
       {memoModalOpen && (
-        <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.4)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 100 }}>
-          <div className="mes-card" style={{ width: 380 }}>
-            <h3 style={{ marginBottom: 12 }}>메모 추가</h3>
-            <div className="mes-field">
-              <label>시각</label>
-              <input type="datetime-local" value={memoForm.time} onChange={(e) => setMemoForm({ ...memoForm, time: e.target.value })} />
-            </div>
-            <div className="mes-field">
-              <label>제목 *</label>
-              <input value={memoForm.name} maxLength={10} onChange={(e) => setMemoForm({ ...memoForm, name: e.target.value })} />
-            </div>
-            <div className="mes-field">
-              <label>설명</label>
-              <input value={memoForm.desc} maxLength={100} onChange={(e) => setMemoForm({ ...memoForm, desc: e.target.value })} />
-            </div>
-            <div className="mes-modal-footer">
-              <button className="mes-btn mes-btn-secondary" onClick={() => setMemoModalOpen(false)}>취소</button>
-              <button className="mes-btn mes-btn-primary" onClick={saveMemo}>저장</button>
-            </div>
-          </div>
-        </div>
+        <Modal
+          title="메모 추가"
+          onClose={() => setMemoModalOpen(false)}
+          className="trend-memo-modal"
+          footer={(
+            <>
+              <button type="button" className="mes-btn mes-btn-secondary" onClick={() => setMemoModalOpen(false)}>취소</button>
+              <button type="submit" form="trend-memo-form" className="mes-btn mes-btn-primary">저장</button>
+            </>
+          )}
+        >
+          <form id="trend-memo-form" className="trend-memo-form" onSubmit={(e) => { e.preventDefault(); saveMemo(); }}>
+            <label htmlFor="trend-memo-time">시각</label>
+            <input id="trend-memo-time" type="datetime-local" value={memoForm.time} onChange={(e) => setMemoForm({ ...memoForm, time: e.target.value })} />
+            {/* 사용자 — 로그인한 계정의 이름으로 고정(바꿀 수 없음) */}
+            <label htmlFor="trend-memo-user">사용자</label>
+            <input id="trend-memo-user" value={user?.userName ?? ''} readOnly tabIndex={-1} className="is-fixed" />
+            <label htmlFor="trend-memo-name">제목</label>
+            <input id="trend-memo-name" autoFocus value={memoForm.name} maxLength={10} placeholder="10자 이내" onChange={(e) => setMemoForm({ ...memoForm, name: e.target.value })} />
+            <label htmlFor="trend-memo-desc">내용</label>
+            <input id="trend-memo-desc" value={memoForm.desc} maxLength={100} onChange={(e) => setMemoForm({ ...memoForm, desc: e.target.value })} />
+          </form>
+        </Modal>
       )}
 
       {settingsOpen && (
-        <Modal title="트렌드 설정" onClose={closeSettings} xl>
+        <Modal title="태그 관리" onClose={closeSettings} xl>
           <div className="mes-toolbar">
             <div className="mes-search">
               <IconSearch size={15} />
@@ -996,6 +1092,18 @@ export default function TrendPage() {
             </div>
           </form>
         </Modal>
+      )}
+
+      {penSetOpen && (
+        <TrendSettingModal
+          tags={tags.filter((t) => !isKgTag(t))}
+          cfgMap={cfgMap}
+          initialEquip={curEquip}
+          colorOf={(t) => lineColorOf(t, tagColorMap, tags)}
+          saving={penSaving}
+          onSave={savePenSettings}
+          onClose={() => setPenSetOpen(false)}
+        />
       )}
 
       <Toast toast={toast} />

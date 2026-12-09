@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { NavLink, useNavigate, useLocation } from 'react-router-dom';
+import logo from '../assets/logo.svg';
 import {
-  IconHexagon, IconChevronDown, IconSearch, IconX, IconLogout,
+  IconChevronDown, IconSearch, IconX, IconLogout,
   IconLayoutSidebarLeftCollapse, IconLayoutSidebarLeftExpand,
   IconDatabase, IconActivity, IconClipboardList, IconAdjustments, IconCertificate, IconSettings,
   IconUser, IconBuilding, IconBox, IconRoute, IconShieldLock, IconHistory, IconSettingsAutomation, IconTags, IconRulerMeasure,
@@ -194,8 +195,7 @@ export default function Sidebar({ menuData: allMenus = MENU_DATA, mobileOpen = f
       <aside className={classes} aria-label="주 메뉴">
         {/* 브랜드 */}
         <div className="sb-brand">
-          <span className="sb-logo"><IconHexagon size={16} stroke={2} /></span>
-          <span className="sb-brand-name">SMART MES</span>
+          <img className="sb-logo" src={logo} alt="YOUNG MOBILITY" />
           {isMobile && (
             <button type="button" className="sb-icon-btn" onClick={onCloseMobile} aria-label="메뉴 닫기">
               <IconX size={18} />
@@ -284,7 +284,6 @@ export default function Sidebar({ menuData: allMenus = MENU_DATA, mobileOpen = f
         {/* 하단: 사용자 + 메뉴 접기 */}
         <div className="sb-footer">
           <div className="sb-user">
-            <span className="sb-avatar" aria-hidden="true">{userName ? userName.slice(0, 1) : '?'}</span>
             <span className="sb-user-text">
               <span className="sb-user-name">{userName}</span>
               <span className="sb-user-dept">{userDept}</span>

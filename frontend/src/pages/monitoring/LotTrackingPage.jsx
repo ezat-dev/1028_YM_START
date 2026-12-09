@@ -7,7 +7,9 @@ import { STAGES, STAGE_GROUPS, SLOT_COUNT, stageOfSlot, slotCenter } from '../..
 import { FURNACE_ZONES } from '../../constants/furnaceZones';
 import { ZONE_SIGNALS } from './mbf1/zoneSignals';
 import { tempAt, useMbf1Data } from './mbf1/mbf1Data';
+import LotHistoryModal from './LotHistoryModal';
 import './LotTrackingPage.css';
+import BigScreenButton from '../../components/BigScreenButton';
 
 /*
  * 모니터링 > LOT 트래킹 — 현황표: 세로 = 연속열처리로 1~6호기, 가로 = 구간(전세척 · 장입 · 소입 1~5존 · 유조 · 유절 · 중간세척 · 소려 1~4존 · 방청 · 배출).
@@ -84,6 +86,8 @@ export default function LotTrackingPage() {
   const [paused, setPaused] = useState(false);
   const [now, setNow] = useState(Date.now());
   const [selected, setSelected] = useState(null); // { lotNo, code, snap }
+  const [patterns, setPatterns] = useState([]);   // 패턴 설정값(이력 팝업의 설정 온도 · 조건)
+  const [history, setHistory] = useState(null);   // 이력 팝업을 연 배출 LOT(목록에서 밀려나도 팝업은 유지)
 
   // 데이터 출처 — 목업은 패턴관리의 제품으로 가짜 스냅샷을 만들고, 실서버는 API를 그대로 부른다
   useEffect(() => {
@@ -91,7 +95,10 @@ export default function LotTrackingPage() {
       setSource({ fetchSnapshot: getTrackingSnapshot });
       return;
     }
-    fetchMockPatterns().then((patterns) => setSource(createLotTrackingMock(patterns)));
+    fetchMockPatterns().then((list) => {
+      setPatterns(list);
+      setSource(createLotTrackingMock(list));
+    });
   }, []);
 
   // ── 조회 루프: 응답이 와야 다음 조회를 예약한다(느린 응답이 겹쳐 쌓이지 않게) ──
@@ -129,7 +136,7 @@ export default function LotTrackingPage() {
 
   // Esc로 선택 해제
   useEffect(() => {
-    const onKey = (e) => { if (e.key === 'Escape') setSelected(null); };
+    const onKey = (e) => { if (e.key === 'Escape' && !e.defaultPrevented) setSelected(null); }; // 이력 팝업이 열려 있으면 팝업만 닫힌다
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, []);
@@ -194,6 +201,7 @@ export default function LotTrackingPage() {
           >
             {paused ? <IconPlayerPlayFilled size={13} /> : <IconPlayerPauseFilled size={13} />}
           </button>
+          <BigScreenButton page="/monitoring/lotTracking" className="lt-top-pause" size={15} />
         </div>
       </header>
 
@@ -229,11 +237,16 @@ export default function LotTrackingPage() {
           {recentOut.map((r) => (
             <li
               key={`${r.code}-${r.lotNo}`}
-              className={`lt-done-row${sel?.tray.lotNo === r.lotNo ? ' is-on' : ''}`}
+              className={`lt-done-row${sel?.tray.lotNo === r.lotNo || history?.lotNo === r.lotNo ? ' is-on' : ''}`}
+              role="button"
+              tabIndex={0}
+              onClick={() => setHistory(r)}
+              onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setHistory(r); } }}
               title={[
                 `${r.lotNo} · ${r.partNo} ${r.productName} · ${r.company}`,
                 `투입 ${timeText(r.enterAt)} → 배출 ${timeText(r.outAt)} (${fmtDuration(r.outAt - r.enterAt)})`,
                 r.alarmPass ? '알람 중 알람 구간 통과 — 품질 확인' : '',
+                '눌러서 이력 보기',
               ].filter(Boolean).join('\n')}
             >
               <span className="lt-done-time">{timeText(r.outAt).slice(0, 5)}</span>
@@ -254,6 +267,16 @@ export default function LotTrackingPage() {
           ? <LotDetail sel={sel} now={now} onClose={() => setSelected(null)} />
           : null}
       </footer>
+
+      {history && (
+        <LotHistoryModal
+          lot={history}
+          lane={view.find((l) => l.code === history.code)}
+          pattern={patterns.find((p) => p.patternCode === history.patternCode)}
+          onPick={setHistory}
+          onClose={() => setHistory(null)}
+        />
+      )}
     </div>
   );
 }

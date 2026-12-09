@@ -78,12 +78,6 @@ export default function NonconformPage() {
     setParams((p) => { const n = new URLSearchParams(p); n.delete('nc'); return n; }, { replace: true });
   }, [params, setParams]);
 
-  const counts = useMemo(() => {
-    const c = { 대기: 0, 처리중: 0, 완료: 0, qty: 0 };
-    rows.forEach((r) => { c[r.status] = (c[r.status] ?? 0) + 1; c.qty += Number(r.qty) || 0; });
-    return c;
-  }, [rows]);
-
   const pickQuick = (q) => { setQuick(q.key); setFrom(daysAgo(q.days)); setTo(daysAgo(0)); };
 
   const handleDelete = async () => {
@@ -141,11 +135,6 @@ export default function NonconformPage() {
               <h2 className="mes-page-title" title="CHECK SHEET에 불량을 적으면 여기에 '대기'로 자동 등록됩니다. 행을 더블클릭하면 처리 내용을 적습니다.">부적합품관리</h2>
             </div>
           </div>
-          <div className="dtm-header-right">
-            <button type="button" className="mes-btn mes-btn-primary" disabled={!permission.canCreate} onClick={() => setForm({ editing: null })}>
-              부적합 등록
-            </button>
-          </div>
         </div>
         <div className="dtm-header-sep" />
         <div className="dtm-header-controls">
@@ -161,6 +150,10 @@ export default function NonconformPage() {
             <option value="">전체 호기</option>
             {equipments.map((eq) => <option key={eq.equipId} value={eq.equipCode}>{equipLabel(eq.equipCode, eq.equipName)} ({eq.equipCode})</option>)}
           </select>
+          <select className="mes-field-inline" value={status} onChange={(e) => setStatus(e.target.value)} aria-label="상태">
+            <option value="">전체 상태</option>
+            {STATUSES.map((s) => <option key={s} value={s}>{s}</option>)}
+          </select>
           <select className="mes-field-inline" value={defectCode} onChange={(e) => setDefectCode(e.target.value)} aria-label="불량 구분">
             <option value="">전체 불량</option>
             {defects.map((t) => <option key={t.defectCode} value={t.defectCode}>{t.defectCode} {t.defectName}</option>)}
@@ -169,20 +162,10 @@ export default function NonconformPage() {
             onKeyDown={(e) => { if (e.key === 'Enter') setQuery({ keyword: keyword.trim() }); }} />
           <button type="button" className="mes-btn mes-btn-secondary" onClick={() => setQuery({ keyword: keyword.trim() })}>조회</button>
           <div className="dtm-header-spacer" />
+          <button type="button" className="mes-btn mes-btn-primary" disabled={!permission.canCreate} onClick={() => setForm({ editing: null })}>부적합 등록</button>
           {permission.canDelete && <button type="button" className="mes-btn mes-btn-secondary" onClick={handleDelete}>선택 삭제</button>}
           <button type="button" className="mes-btn mes-btn-secondary" onClick={excel} disabled={!rows.length}>엑셀</button>
         </div>
-      </div>
-
-      <div className="nc-summary" role="group" aria-label="상태">
-        <button type="button" className={`nc-sum${status === '' ? ' is-on' : ''}`} onClick={() => setStatus('')}>
-          <span>전체</span><b>{rows.length}</b><small>수량 {counts.qty.toLocaleString('ko-KR')}</small>
-        </button>
-        {STATUSES.map((s) => (
-          <button key={s} type="button" className={`nc-sum is-${tone(s)}${status === s ? ' is-on' : ''}`} onClick={() => setStatus(status === s ? '' : s)}>
-            <span>{s}</span><b>{status && status !== s ? '-' : counts[s]}</b>
-          </button>
-        ))}
       </div>
 
       <div className="mes-card mes-card-fill dtm-table-card">

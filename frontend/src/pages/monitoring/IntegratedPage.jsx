@@ -4,6 +4,8 @@ import { FURNACES, STATUS_LABEL } from '../../mocks/furnaceMock';
 import { useSidebar } from '../../context/SidebarContext';
 import { FURNACE_VIEWS } from './integrated';
 import './IntegratedPage.css';
+import BigScreenButton from '../../components/BigScreenButton';
+import { useMonitorSlot } from '../../context/MonitorSlotContext';
 
 /*
  * 모니터링 > 통합모니터링 — 호기 하나씩 크게: [설비 그림] 위 / [현재 온도 | 최근 3시간 그래프 | 최근 알람] 아래.
@@ -14,7 +16,10 @@ import './IntegratedPage.css';
  */
 export default function IntegratedPage() {
   const [params, setParams] = useSearchParams();
-  const code = FURNACE_VIEWS[params.get('equip')] ? params.get('equip') : FURNACES[0].code;
+  // 대형 모니터링에서 돌 때는 그쪽이 정한 호기(바퀴마다 다음 호기 · 1~6호기 차례로)
+  const mon = useMonitorSlot();
+  const want = mon?.equip && FURNACE_VIEWS[mon.equip] ? mon.equip : params.get('equip');
+  const code = FURNACE_VIEWS[want] ? want : FURNACES[0].code;
   const furnace = FURNACES.find((f) => f.code === code);
   const View = FURNACE_VIEWS[code];
   // 처음엔 전체 가동(램프 전부 운전 — 리프트만 투입 단계에 따라 상승 · 하강). 누르면 전체 정지
@@ -60,6 +65,7 @@ export default function IntegratedPage() {
             </button>
           ))}
         </div>
+        <BigScreenButton page="/monitoring/integrated" plain size={18} />
       </div>
 
       <View key={code} furnace={furnace} allOn={allOn} />

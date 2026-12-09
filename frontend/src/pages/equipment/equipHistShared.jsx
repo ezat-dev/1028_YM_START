@@ -206,8 +206,8 @@ export function AttachList({ items, emptyText = '첨부파일이 없습니다.',
   );
 }
 
-/** 목록 표의 첨부 개수 — 글자만 */
-export function ClipCount({ n }) {
-  if (!n) return null;
-  return <span className="eqa-clip" title={`첨부 ${n}개`}>첨부 {n}</span>;
-}
+/** 목록 표의 '첨부파일' 컬럼 — 개수만 글자로, 없으면 '-'. 설비이력 · 수리이력 · SPARE 부품 공통 */
+export const ATTACH_COLUMN = {
+  key: 'attachCount', title: '첨부파일', width: 80, fixed: true, align: 'center',
+  render: (r) => (r.attachCount ? <span className="eqr-num" title={`첨부 ${r.attachCount}개`}>{r.attachCount}개</span> : <span className="eqr-faint">-</span>),
+};

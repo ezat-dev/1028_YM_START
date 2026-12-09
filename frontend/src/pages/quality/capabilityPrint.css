@@ -1,0 +1,65 @@
+/* CPK · PPK 분석 PDF 출력 — 회사 보고서 서식(결재란 · 칸 테두리 표 · 번호 붙은 항목). 잉크 · 회색만 */
+
+/* 화면에서는 보이지 않게 화면 밖에 두되, 차트가 인쇄 폭(A4 − 여백 = 186mm)으로 그려지게 폭은 준다 */
+.cpp-root { position: fixed; top: 0; left: -10000px; width: 186mm; background: #fff; pointer-events: none; }
+
+.cpp-doc {
+  --d-ink: #1d2530;
+  --d-sub: #4d5966;
+  --d-faint: #7d8793;
+  --d-line: #b9c1ca;
+  --d-head: #eef1f4;
+  color: var(--d-ink);
+  font-family: 'Pretendard', 'Malgun Gothic', sans-serif;
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+.cpp-top { display: flex; align-items: flex-end; justify-content: space-between; gap: 20px; padding-bottom: 10px; border-bottom: 2px solid var(--d-ink); }
+.cpp-title h1 { margin: 0; font-size: 21px; font-weight: 700; letter-spacing: .01em; }
+.cpp-title p { margin: 5px 0 0; font-size: 12.5px; color: var(--d-sub); }
+
+.cpp-sign { flex-shrink: 0; border-collapse: collapse; font-size: 11px; }
+.cpp-sign th, .cpp-sign td { border: 1px solid var(--d-ink); text-align: center; }
+.cpp-sign th { width: 62px; height: 22px; background: #f4f6f8; font-weight: 500; }
+.cpp-sign td { height: 46px; }
+.cpp-sign .cpp-sign-side { width: 22px; line-height: 1.5; }
+
+.cpp-t { width: 100%; table-layout: fixed; border-collapse: collapse; }
+.cpp-t th, .cpp-t td { height: 25px; padding: 0 7px; border: 1px solid var(--d-line); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cpp-t thead th { background: var(--d-head); font-weight: 600; text-align: center; }
+.cpp-t tbody th { background: #f7f8fa; font-weight: 500; text-align: center; }
+.cpp-t td { text-align: center; }
+.cpp-t td.is-r { text-align: right; }
+.cpp-info { margin-top: 12px; }
+.cpp-info td { text-align: left; }
+
+.cpp-sec { margin-top: 18px; }
+.cpp-sec h2 { margin: 0 0 7px; font-size: 13.5px; font-weight: 700; }
+
+.cpp-result td { text-align: left; }
+.cpp-idx { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 8px; }
+.cpp-idx tbody th { text-align: left; }
+.cpp-idx .cpp-f { color: var(--d-sub); font-size: 10.5px; text-align: left; }
+.cpp-idx tr.is-main th, .cpp-idx tr.is-main td { font-weight: 700; }
+
+.cpp-chart { margin: 0 0 6px; border: 1px solid var(--d-line); break-inside: avoid; }
+.cpp-chart > div, .cpp-chart .highcharts-container { margin: 0 auto; } /* 고정 폭 차트를 칸 가운데로 */
+.cpp-chart figcaption { padding: 5px 8px; border-bottom: 1px solid var(--d-line); background: #f7f8fa; font-size: 11.5px; font-weight: 600; }
+
+.cpp-list { font-size: 10.5px; }
+.cpp-list th, .cpp-list td { height: 21px; padding: 0 5px; }
+.cpp-list td.is-ng { font-weight: 700; text-decoration: underline; text-underline-offset: 2px; }
+.cpp-list td.is-dim { color: var(--d-faint); }
+
+.cpp-memo { height: 90px; border: 1px solid var(--d-line); }
+
+@media print {
+  @page { size: A4 portrait; margin: 12mm; }
+  body:has(> .cpp-root) > *:not(.cpp-root) { display: none !important; }
+  .cpp-root { position: static; width: auto; }
+  .cpp-root * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .cpp-break { break-before: page; }
+  .cpp-keep, .cpp-sec h2 { break-inside: avoid; break-after: avoid; }
+  .cpp-list tr { break-inside: avoid; }
+  .cpp-list thead { display: table-header-group; }
+}

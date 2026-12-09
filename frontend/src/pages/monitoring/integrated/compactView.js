@@ -7,3 +7,7 @@ import { createContext, useContext } from 'react';
  */
 export const CompactView = createContext(false);
 export const useCompactView = () => useContext(CompactView);
+
+/* 그림 위 줄 '전체 보기' 왼쪽에 끼울 것(모바일 설비 화면의 호기 선택). PC는 없음(null) */
+export const SceneToolSlot = createContext(null);
+export const useSceneToolSlot = () => useContext(SceneToolSlot);

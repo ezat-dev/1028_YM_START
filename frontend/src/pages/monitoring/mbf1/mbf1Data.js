@@ -8,9 +8,9 @@ import { QUENCH_ZONES } from './mbf1Layout';
  * PLC 연결 후에는 tempAt 대신 실제 현재값 · 이력 조회로 바꾸면 된다.
  */
 
-// 그래프 색 — 범주형 고정 순서(dataviz 기준 팔레트 1~5번, 흰 바탕 검증 통과). 그룹이 바뀌어도 '몇 번째 채널'에 같은 색
-// 그래프 선 색 — 채도 낮은 현장용(강철 청 · 녹 주황 · 회녹 · 황토 · 회보라), 서로는 구분되게
-export const SERIES_COLORS = ['#3d6fa8', '#c4673d', '#4b8a68', '#a8842c', '#7d6aa0'];
+// 그래프 색 — 고정 순서. 그룹이 바뀌어도 '몇 번째 채널'에 같은 색
+// 온도 선 — 먹색 · 남색 · 회색 계열(밝기 차이로 구분: 진한 것부터)
+export const SERIES_COLORS = ['#1f2830', '#2f5b9a', '#7a8591', '#8eaad3', '#b9c0c8'];
 
 const AUX = [
   { key: 'fwash', name: '전세정기', target: 60 },

@@ -3,6 +3,7 @@ import { FURNACES, STATUS_LABEL, fetchMockPatterns } from '../../mocks/furnaceMo
 import { zonesOf } from '../../constants/furnaceZones';
 import { useSidebar } from '../../context/SidebarContext';
 import './ProdStatusPage.css';
+import BigScreenButton from '../../components/BigScreenButton';
 
 /*
  * 모니터링 > 종합생산현황 — 화면 예시(목업).
@@ -196,7 +197,7 @@ function initFurnaces(patterns) {
 export default function ProdStatusPage() {
   const [patterns, setPatterns] = useState(null);
   const [furnaces, setFurnaces] = useState([]);
-  const [events, setEvents] = useState([]);
+  const [, setEvents] = useState([]); // 머리의 최근 이벤트 줄은 뺐다(2026-12-04) — 실데이터 연동 때 다시 쓸 수 있게 계산은 남김
   const [clock, setClock] = useState(nowText());
   const [paused, setPaused] = useState(false);
   const [slide, setSlide] = useState(0);
@@ -220,7 +221,7 @@ export default function ProdStatusPage() {
 
   // ── 전체화면: 왼쪽 메뉴를 감추고 브라우저 전체화면(F11과 같은 화면)으로 ──
   // 웹 페이지가 F11 키를 직접 누를 수는 없어 브라우저의 Fullscreen API를 쓴다. 브라우저가 거부해도 메뉴는 감춘다.
-  const { hidden: sidebarHidden, setHidden: setSidebarHidden } = useSidebar();
+  const { hidden: sidebarHidden, setHidden: setSidebarHidden, embedded } = useSidebar();
 
   const enterFullscreen = () => {
     setSidebarHidden(true);
@@ -233,17 +234,21 @@ export default function ProdStatusPage() {
   };
 
   // Esc 등으로 브라우저 전체화면이 풀리면 메뉴도 다시 보이게
+  const [browserFs, setBrowserFs] = useState(() => !!document.fullscreenElement);
   useEffect(() => {
-    const onChange = () => { if (!document.fullscreenElement) setSidebarHidden(false); };
+    const onChange = () => {
+      setBrowserFs(!!document.fullscreenElement);
+      if (!document.fullscreenElement) setSidebarHidden(false);
+    };
     document.addEventListener('fullscreenchange', onChange);
     return () => document.removeEventListener('fullscreenchange', onChange);
   }, [setSidebarHidden]);
 
-  // 다른 메뉴로 나가면 원래대로
+  // 다른 메뉴로 나가면 원래대로 — 대형 모니터링이 돌리다 넘어갈 때는 전체 화면을 그대로 둔다
   useEffect(() => () => {
     setSidebarHidden(false);
-    if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
-  }, [setSidebarHidden]);
+    if (!embedded && document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
+  }, [setSidebarHidden, embedded]);
 
   // 패턴(제품·회사)을 다시 불러오면 아래 useEffect가 6대 상태를 새로 만든다 — 새로고침 버튼도 이걸 쓴다
   const loadPatterns = useCallback(() => {
@@ -360,7 +365,7 @@ export default function ProdStatusPage() {
         </div>
 
         <dl className="itg-kpis">
-          <div className="itg-kpi is-run"><dt>가동</dt><dd>{summary.run}<small>/{furnaces.length}</small></dd></div>
+          <div className="itg-kpi is-run"><dt>가동</dt><dd>{summary.run}/{furnaces.length}</dd></div>
           <div className="itg-kpi is-alarm"><dt>알람</dt><dd>{summary.alarm}</dd></div>
           <div className="itg-kpi is-idle"><dt>정지</dt><dd>{summary.idle}</dd></div>
           <div className="itg-kpi"><dt>로 내 LOT</dt><dd>{summary.inFurnace}</dd></div>
@@ -369,48 +374,10 @@ export default function ProdStatusPage() {
           <div className="itg-kpi"><dt>평균 CP</dt><dd>{summary.avgCp != null ? summary.avgCp.toFixed(2) : '-'}<small>%</small></dd></div>
         </dl>
 
-        <div className="itg-events" aria-live="polite">
-          <ul>
-            {events.slice(0, 3).map((e) => (
-              <li key={e.id} className={`is-${e.type}`}>
-                <span className="itg-event-time">{e.time}</span>
-                <span className="itg-event-code">{e.code}</span>
-                <span className="itg-event-text">{e.text}</span>
-              </li>
-            ))}
-          </ul>
-        </div>
-
-        <div className="itg-live">
-          <button
-            type="button"
-            className={`itg-auto${autoSlide ? ' is-on' : ''}`}
-            onClick={() => setAutoSlide((v) => !v)}
-            aria-pressed={autoSlide}
-            title={autoSlide ? '카드 아래 정보를 8초마다 자동으로 넘기는 중 (누르면 멈춤)' : '카드 아래 정보 자동 넘김 켜기'}
-          >
-            자동 넘김
-          </button>
-          <span className={`itg-live-dot${paused ? ' is-paused' : ''}`} aria-hidden="true" />
-          <span className="itg-clock" title={clock}>{clock.slice(11)}</span>
-          <button
-            type="button"
-            className="mes-btn mes-btn-secondary itg-pause"
-            onClick={() => setPaused((v) => !v)}
-            aria-pressed={paused}
-            title={paused ? '움직임 다시 시작' : '움직임 잠시 멈춤'}
-          >
-            {paused ? '재생' : '멈춤'}
-          </button>
-          <button
-            type="button"
-            className={`mes-btn mes-btn-secondary itg-pause itg-refresh${refreshing ? ' is-spinning' : ''}`}
-            onClick={loadPatterns}
-            disabled={refreshing}
-            title="패턴·제품 정보를 다시 불러옵니다"
-          >
-            {refreshing ? '불러오는 중' : '새로고침'}
-          </button>
+        {/* 전체화면 · 대형 모니터링 — 전체 화면으로 볼 때는 감춘다(대형 모니터링에 끼워 돌 때 포함).
+            자동 넘김은 늘 켜 두고(단추 없음), 시계 · 멈춤 · 새로고침은 뺐다.
+            브라우저가 전체 화면을 거부해 메뉴만 감춘 경우엔 돌아갈 단추가 있어야 하니 그대로 둔다(Esc로도 풀린다) */}
+        {!(embedded || (sidebarHidden && browserFs)) && <div className="itg-live">
           <button
             type="button"
             className={`mes-btn mes-btn-secondary itg-pause itg-fullscreen${sidebarHidden ? ' is-on' : ''}`}
@@ -420,7 +387,8 @@ export default function ProdStatusPage() {
           >
             {sidebarHidden ? '화면 복귀' : '전체화면'}
           </button>
-        </div>
+          <BigScreenButton page="/monitoring/prodStatus" className="mes-btn mes-btn-secondary itg-pause" />
+        </div>}
       </div>
 
       {/* 6대 고정 — 남는 높이를 꽉 채우는 격자. 넓으면 3×2, 아니면 2×3 (CSS 컨테이너 쿼리) */}

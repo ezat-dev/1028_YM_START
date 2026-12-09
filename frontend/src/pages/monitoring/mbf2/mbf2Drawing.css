@@ -24,7 +24,8 @@
 /* 4호기처럼 흰 판 대신 바탕(#e4e7ea)보다 한 단계 짙은 회청색 판 */
 .m2-wrap .m3-ctl { gap: 4px; padding: 2px 8px; border: 1px solid #a3adb6; border-radius: 2px; background: #d7dde2; }
 .m2-wrap .m3-ctl span { font-size: 11px; color: #5f6973; }
-.m2-wrap .m3-ctl b { font-size: 18px; font-weight: 700; letter-spacing: 0; color: #a8361f; }
+.m2-wrap .m3-ctl b { font-size: 18px; font-weight: 700; letter-spacing: 0; color: #1f2830; }
+.m2-wrap .m3-ctl.is-over b { color: #a8361f; }
 .m2-wrap .m3-ctl small { color: #6f7881; }
 .m2-wrap .m3-scale-num { border: 1px solid #a3adb6; background: #d7dde2; color: #1f262d; }
 .m2-wrap .m3-scale-num small { color: #6f7881; }

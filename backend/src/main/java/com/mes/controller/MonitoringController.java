@@ -25,6 +25,7 @@ import com.mes.domain.monitoring.PlcDevice;
 import com.mes.domain.monitoring.Trend;
 import com.mes.domain.monitoring.TempTag;
 import com.mes.domain.monitoring.TempMemo;
+import com.mes.domain.monitoring.TrendCfg;
 import com.mes.domain.monitoring.LotStatus;
 import com.mes.domain.monitoring.LotTracking;
 import com.mes.service.MonitoringService;
@@ -84,6 +85,12 @@ public class MonitoringController {
             @RequestParam(required = false) String from,
             @RequestParam(required = false) String to) {
         return ApiResponse.success(monitoringService.getAlarmHistoryRange(from, to));
+    }
+
+    /** LAMP — 작업자가 깜빡이는 램프를 누르면 조치중. body: { userState: "ACT", userName, memo } · 결과: 바뀐 줄 수 */
+    @PostMapping("/alarm/history/{historyId}/state")
+    public ApiResponse<Integer> setAlarmUserState(@PathVariable long historyId, @RequestBody Map<String, String> body) {
+        return ApiResponse.success(monitoringService.setAlarmUserState(historyId, body.get("userState"), body.get("userName"), body.get("memo")));
     }
 
     @GetMapping("/alarm/folders")
@@ -242,6 +249,19 @@ public class MonitoringController {
     @DeleteMapping("/trend/memos/{tcCnt}")
     public ApiResponse<Void> deleteTrendMemo(@PathVariable int tcCnt) {
         monitoringService.deleteMemo(tcCnt);
+        return ApiResponse.success();
+    }
+
+    // TREND 설비별 화면 설정(펜 색 · Y축 배정 · 축 설정)
+    @GetMapping("/trend/cfg")
+    public ApiResponse<List<TrendCfg>> getTrendCfg() {
+        return ApiResponse.success(monitoringService.getTrendCfgList());
+    }
+
+    @PutMapping("/trend/cfg/{equipId}")
+    public ApiResponse<Void> saveTrendCfg(@PathVariable String equipId, @RequestBody TrendCfg cfg) {
+        cfg.setEquipId(equipId);
+        monitoringService.saveTrendCfg(cfg);
         return ApiResponse.success();
     }
 

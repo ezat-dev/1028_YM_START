@@ -47,6 +47,7 @@ public class EquipmentServiceImpl implements EquipmentService {
 
     private static final String REF_HISTORY = "HISTORY";
     private static final String REF_REPAIR = "REPAIR";
+    private static final String REF_SPARE = "SPARE";
     private static final Set<String> HIST_TYPES = Set.of("점검", "교체", "변경", "설치", "개조", "수리", "기타");
     private static final Set<String> REPAIR_KINDS = Set.of("자체", "외주");
     private static final Set<String> REPAIR_STATUSES = Set.of("접수", "진행", "완료", "보류", "재수리필요");
@@ -114,6 +115,7 @@ public class EquipmentServiceImpl implements EquipmentService {
         if (sparePart == null) {
             throw new BusinessException(ErrorCode.NOT_FOUND, "부품 정보를 찾을 수 없습니다.");
         }
+        sparePart.setAttachments(equipmentDao.selectAttachList(REF_SPARE, id));
         return sparePart;
     }
 
@@ -482,7 +484,7 @@ public class EquipmentServiceImpl implements EquipmentService {
     @Transactional
     public List<EquipAttach> uploadAttachments(String refType, Long refId, MultipartFile[] files, String regUserId, String regUserName) {
         String type = trim(refType).toUpperCase();
-        if (!REF_HISTORY.equals(type) && !REF_REPAIR.equals(type)) {
+        if (!REF_HISTORY.equals(type) && !REF_REPAIR.equals(type) && !REF_SPARE.equals(type)) {
             throw new BusinessException(ErrorCode.INVALID_PARAMETER, "첨부 대상이 올바르지 않습니다.");
         }
         if (REF_HISTORY.equals(type)) {
@@ -493,8 +495,13 @@ public class EquipmentServiceImpl implements EquipmentService {
             if (h.getRepairId() != null) {
                 throw new BusinessException(ErrorCode.INVALID_PARAMETER, "수리이력에서 자동 생성된 이력의 첨부는 수리이력관리에서 등록해주세요.");
             }
-        } else if (equipmentDao.selectRepairHistById(refId) == null) {
+        } else if (REF_REPAIR.equals(type) && equipmentDao.selectRepairHistById(refId) == null) {
             throw new BusinessException(ErrorCode.NOT_FOUND, "수리이력을 찾을 수 없습니다.");
+        } else if (REF_SPARE.equals(type)) {
+            SparePart sp = equipmentDao.selectSparePartById(refId);
+            if (sp == null || !"Y".equals(sp.getUseYn())) {
+                throw new BusinessException(ErrorCode.NOT_FOUND, "부품 정보를 찾을 수 없습니다.");
+            }
         }
         List<MultipartFile> list = new ArrayList<>();
         if (files != null) {
@@ -521,7 +528,8 @@ public class EquipmentServiceImpl implements EquipmentService {
 
         String[] who = resolveUser(regUserId, regUserName);
         Path base = Paths.get(equipmentFileDir).toAbsolutePath().normalize();
-        String sub = (REF_HISTORY.equals(type) ? "history" : "repair") + "/" + refId;
+        // 저장 위치: {app.equipment-file-dir}/history|repair|spare/{ID}/{UUID}.{확장자} — 폴더가 없으면 createDirectories가 만든다
+        String sub = (REF_HISTORY.equals(type) ? "history" : REF_REPAIR.equals(type) ? "repair" : "spare") + "/" + refId;
         List<Path> written = new ArrayList<>();
         List<EquipAttach> saved = new ArrayList<>();
         try {

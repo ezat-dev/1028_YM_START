@@ -13,6 +13,7 @@ import com.mes.domain.monitoring.PlcDevice;
 import com.mes.domain.monitoring.Trend;
 import com.mes.domain.monitoring.TempTag;
 import com.mes.domain.monitoring.TempMemo;
+import com.mes.domain.monitoring.TrendCfg;
 import com.mes.domain.monitoring.LotStatus;
 import com.mes.domain.monitoring.LotTracking;
 import java.util.Map;
@@ -48,6 +49,8 @@ public interface MonitoringService {
     List<Alarm> getActiveAlarms(int limit);
     List<Alarm> getAlarmHistory(int limit);
     List<Alarm> getAlarmHistoryRange(String from, String to);
+    /** LAMP — 발생 중 알람을 작업자 상태(ACT=조치중)로. 바뀐 줄 수(이미 해제됐으면 0) */
+    int setAlarmUserState(long historyId, String userState, String userName, String memo);
 
     // ── 경보랭킹 (서버 사이드 GROUP BY) ──
     List<AlarmRank> getAlarmRank(String from, String to, String groupBy);
@@ -68,5 +71,7 @@ public interface MonitoringService {
     List<TempMemo> getMemoList(String from, String to);
     void insertMemo(TempMemo memo);
     void deleteMemo(int tcCnt);
+    List<TrendCfg> getTrendCfgList();
+    void saveTrendCfg(TrendCfg cfg);
 
 }

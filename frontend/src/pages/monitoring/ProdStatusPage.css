@@ -168,6 +168,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
+  margin-left: auto; /* 전체화면 · 대형 모니터링 단추는 줄 오른쪽 끝으로 */
 }
 
 .itg-live-dot {

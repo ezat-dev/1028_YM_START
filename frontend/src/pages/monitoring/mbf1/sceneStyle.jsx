@@ -8,6 +8,7 @@ import * as THREE from 'three';
 import { VEST } from '../mbf3/layout3d';
 import { GLBoundary, fitCamera } from './Mbf1Scene';
 import './sceneStyle.css';
+import { useSceneToolSlot } from '../integrated/compactView';
 
 /*
  * 설비 그림 스타일 바꾸기 — 공용 설비(LineEquipment)의 형상은 그대로 두고 재질 · 윤곽선만 바꾼다.
@@ -192,14 +193,37 @@ export function FitView({ controls, box, dir, stepsOut = 1 }) {
 
 /**
  * 설비 그림 틀 — 위 줄(호기 이름 · 램프 개수 · 시점 초기화 · 전체 보기 · 안내) + 3D 캔버스.
- * render(controls): 캔버스 안 내용, canvas: <Canvas> 설정, orbit: OrbitControls 설정, legendExtra: 위 줄에 더 넣을 것
+ * render(controls, full): 캔버스 안 내용(full = 전체 보기 중), canvas: <Canvas> 설정, orbit: OrbitControls 설정, legendExtra: 위 줄에 더 넣을 것
  * legendKeys(counts): 운전 · 정지 · 알람 표시를 그 그림의 기호로 바꿀 때(없으면 램프 타일 모양)
+ * fold: { labels: [윗줄 이름, 아랫줄 이름] } — 폰 세로(간단 보기)에서 라인을 두 줄로 접어 크게. 전체 보기는 한 줄 그대로.
+ *   접은 동안 render(controls, false, { part: 0 | 1, onHeight, lamps })로 줄마다 캔버스를 하나씩 그린다(onHeight: 그 줄에 맞는 높이 px)
+ *   접지 않을 때는 render(controls, full, { lamps }) — lamps: 램프를 띄우는지(모바일 '램프' 버튼, PC는 늘 true)
  */
-export function SceneShell({ className, layout, state, title, note, legendExtra, legendKeys, canvas, orbit, render }) {
+// 이 폭(px)보다 좁으면 두 줄로 접는다 — 폰 세로는 약 340~400, 폴더블을 편 화면 · 태블릿은 600 이상
+const FOLD_MAX_W = 560;
+
+export function SceneShell({ className, layout, state, title, note, showCounts = true, legendExtra, legendKeys, canvas, orbit, render, fold }) {
   const controls = useRef();
+  const controls2 = useRef();
   const wrap = useRef();
+  const [foldH, setFoldH] = useState(0);
   // 전체 보기 — 그림 칸만 화면 가득. 폰은 가로로 고정, 아이폰은 화면 고정 + 세로면 돌려서(utils/fullscreen)
   const { full, pseudo, toggle: toggleFull } = useFullscreen(wrap);
+  const slot = useSceneToolSlot();
+  // 그림 칸 폭이 좁을 때(폰 세로 · 폴더블 접은 화면)만 접는다. 폴더블을 펴거나 태블릿이면 한 줄 — 펴고 접는 순간 바로 바뀐다
+  const [wrapW, setWrapW] = useState(() => (typeof window === 'undefined' ? 0 : window.innerWidth));
+  useLayoutEffect(() => {
+    const el = wrap.current;
+    if (!el || !fold) return undefined;
+    setWrapW(el.clientWidth);
+    const ro = new ResizeObserver(([e]) => setWrapW(Math.round(e.contentRect.width)));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [fold]);
+  const folded = !!fold && !(full || pseudo) && wrapW < FOLD_MAX_W;
+  // 램프 보기(모바일만 — 위 줄 호기 선택이 있는 화면) — 처음엔 설비 그림만, 누르면 램프를 띄운다. PC는 늘 보임
+  const [lampsOn, setLampsOn] = useState(false);
+  const lampOff = !!slot && !lampsOn;
   const counts = useMemo(() => {
     const c = { run: 0, stop: 0, alarm: 0 };
     // 리프트 상승 · 하강은 '운전'으로 센다
@@ -207,10 +231,10 @@ export function SceneShell({ className, layout, state, title, note, legendExtra,
     return c;
   }, [layout, state]);
   return (
-    <div className={`mb-wrap m3-wrap ${className}${full ? ' is-full' : ''}${pseudo ? ' is-pseudo-full' : ''}`} ref={wrap}>
+    <div className={`mb-wrap m3-wrap ${className}${full ? ' is-full' : ''}${pseudo ? ' is-pseudo-full' : ''}${folded ? ' is-fold' : ''}${lampOff ? ' is-lamp-off' : ''}`} ref={wrap}>
       <div className="mb-legend">
         {title && <b className="mb-legend-title">{title}</b>}
-        {layout.LAMPS.length > 0 && (legendKeys ? legendKeys(counts) : (
+        {showCounts && layout.LAMPS.length > 0 && (legendKeys ? legendKeys(counts) : (
           <>
             <span className="m3-legend-item is-run"><i />운전 <b>{counts.run}</b></span>
             <span className="m3-legend-item is-stop"><i />정지 <b>{counts.stop}</b></span>
@@ -218,23 +242,54 @@ export function SceneShell({ className, layout, state, title, note, legendExtra,
           </>
         ))}
         {legendExtra}
-        <button type="button" className="m3-reset" onClick={() => controls.current?.reset()} title="처음 시점으로 (드래그 회전 · 휠 확대)">
+        {/* 안내 글이 없으면 시점 초기화 · 전체 보기를 줄 오른쪽으로 */}
+        <button type="button" className={`m3-reset${note ? '' : ' is-push'}`} onClick={() => { controls.current?.reset(); controls2.current?.reset(); }} title="처음 시점으로 (드래그 회전 · 휠 확대)">
           <IconRefresh size={13} />시점 초기화
         </button>
+        {!full && slot}
+        {slot && (
+          <button type="button" className={`m3-reset m3-lamp-btn${lampsOn ? ' is-on' : ''}`} aria-pressed={lampsOn} onClick={() => setLampsOn((v) => !v)}
+            title={lampsOn ? '램프 숨기기' : '램프 보기'}>
+            램프
+          </button>
+        )}
         <button type="button" className="m3-reset" onClick={toggleFull} title={full ? '원래 크기로 (Esc)' : '그림을 화면 가득'}>
           {full ? <IconMinimize size={13} /> : <IconMaximize size={13} />}{full ? '전체 보기 종료' : '전체 보기'}
         </button>
         {note && <span className="mb-legend-note">{note}</span>}
       </div>
-      <div className="m3-canvas">
-        <GLBoundary>
-          <Canvas resize={{ offsetSize: true }} dpr={[1, 1.75]} gl={{ antialias: true }} {...canvas}>
-            {render(controls)}
-            <OrbitControls ref={controls} makeDefault enableDamping dampingFactor={0.08}
-              minPolarAngle={0.25} maxPolarAngle={1.5} enablePan screenSpacePanning {...orbit} />
-          </Canvas>
-        </GLBoundary>
-      </div>
+      {folded ? (
+        // 두 줄로 접기 — 줄마다 캔버스(같은 축척). 조작: 가로로 밀면 돌려 보기 · 두 손가락 벌리면 확대,
+        // 세로로 밀면 화면 스크롤(캔버스 touch-action: pan-y — mobile.css), 두 번 누르면 그 줄 처음 시점
+        <div className="m3-canvas m3-fold">
+          {fold.labels.map((label, i) => (
+            <div key={label} className={`m3-fold-row is-part${i}`}>
+              <span className="m3-fold-label">{label}</span>
+              <div className="m3-fold-canvas" style={foldH ? { height: foldH } : undefined}
+                onDoubleClick={() => (i ? controls2 : controls).current?.reset()}>
+                <GLBoundary>
+                  <Canvas resize={{ offsetSize: true }} dpr={[1, 1.75]} gl={{ antialias: true }} {...canvas}>
+                    {render(i ? controls2 : controls, false, { part: i, onHeight: setFoldH, lamps: !lampOff })}
+                    <OrbitControls ref={i ? controls2 : controls} makeDefault enableDamping dampingFactor={0.08}
+                      minPolarAngle={0.25} maxPolarAngle={1.5} enablePan={false}
+                      touches={{ ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_ROTATE }} {...orbit} />
+                  </Canvas>
+                </GLBoundary>
+              </div>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <div className="m3-canvas">
+          <GLBoundary>
+            <Canvas resize={{ offsetSize: true }} dpr={[1, 1.75]} gl={{ antialias: true }} {...canvas}>
+              {render(controls, full || pseudo, { lamps: !lampOff })}
+              <OrbitControls ref={controls} makeDefault enableDamping dampingFactor={0.08}
+                minPolarAngle={0.25} maxPolarAngle={1.5} enablePan screenSpacePanning {...orbit} />
+            </Canvas>
+          </GLBoundary>
+        </div>
+      )}
     </div>
   );
 }

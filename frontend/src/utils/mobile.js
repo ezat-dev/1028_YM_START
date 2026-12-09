@@ -6,6 +6,7 @@
 // 순서: PC 주소 앞부분이 겹치는 것(alarmRank ⊃ alarm)은 긴 쪽을 먼저 — mobilePathFor가 앞에서부터 찾는다
 export const MOBILE_TABS = [
   { path: '/m', label: '요약', menu: '/monitoring/prodStatus', desktop: '/monitoring/prodStatus' },
+  { path: '/m/equip/check', label: '설비점검표', menu: '/condition/equipCheck', desktop: '/condition/equipCheck', hidden: true },
   { path: '/m/equip', label: '설비', menu: '/monitoring/integrated', desktop: '/monitoring/integrated' },
   { path: '/m/alarm/rank', label: '알람 랭킹', menu: '/monitoring/alarmRank', desktop: '/monitoring/alarmRank', hidden: true },
   { path: '/m/alarm', label: '알람', menu: '/monitoring/alarm', desktop: '/monitoring/alarm' },

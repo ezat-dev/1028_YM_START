@@ -177,7 +177,7 @@ export default function AuthPage() {
         <div className="bl-actions bl-bar-actions">
           {dirtyCells > 0 && <span className="au-dirty" role="status">바뀐 칸 {dirtyCells}개</span>}
           {dirtyCells > 0 && <button type="button" className="mes-btn mes-btn-secondary" onClick={() => setPerm(orig)} disabled={saving}>되돌리기</button>}
-          {canEdit && <button type="button" className="mes-btn mes-btn-secondary" onClick={() => openPanel(null)}>부서 추가</button>}
+          {canEdit && <button type="button" className="mes-btn mes-btn-secondary" onClick={() => openPanel(null)}>그룹 추가</button>}
           {canEdit && (
             <button type="button" className={`mes-btn ${dirtyCells ? 'mes-btn-primary' : 'mes-btn-secondary au-quiet'}`} onClick={save} disabled={saving || !dirtyCells}>
               {saving ? '저장 중…' : '권한 저장'}
@@ -308,7 +308,7 @@ function GroupPanel({ group, users, canEdit, canDelete, onClose, onChanged }) {
 
   const saveInfo = async (e) => {
     e.preventDefault();
-    if (!f.groupName.trim()) { setError(isNew ? '부서 이름을 입력하세요.' : '그룹 이름을 입력하세요.'); return; }
+    if (!f.groupName.trim()) { setError('그룹 이름을 입력하세요.'); return; }
     setSaving(true);
     setError('');
     try {
@@ -320,7 +320,7 @@ function GroupPanel({ group, users, canEdit, canDelete, onClose, onChanged }) {
         if (made && (f.description.trim() || f.useYn !== 'Y')) {
           await updateAuthGroup(made.groupId, { ...f, groupName: name, description: f.description.trim() || made.description });
         }
-        await onChanged(`'${name}' 부서를 추가했습니다. 표에서 메뉴 권한을 고르세요.`, { reloadMenus: true });
+        await onChanged(`'${name}' 그룹을 추가했습니다. 표에서 메뉴 권한을 고르세요.`, { reloadMenus: true });
       } else {
         await updateAuthGroup(group.groupId, f);
         await onChanged('그룹 정보를 저장했습니다.');
@@ -368,13 +368,13 @@ function GroupPanel({ group, users, canEdit, canDelete, onClose, onChanged }) {
   };
 
   return (
-    <Modal title={isNew ? '부서 추가' : `권한 그룹 — ${group.groupName}`} onClose={onClose} className="au-modal">
+    <Modal title={isNew ? '그룹 추가' : `권한 그룹 — ${group.groupName}`} onClose={onClose} className="au-modal">
       <form onSubmit={saveInfo} className="fs-form">
         <table className="fs-sheet">
           <colgroup><col className="fs-th" /><col /><col className="fs-th" /><col /></colgroup>
           <tbody>
             <tr>
-              <th><label htmlFor="ag-name">{isNew ? '부서 이름' : '그룹 이름'}<em>*</em></label></th>
+              <th><label htmlFor="ag-name">그룹 이름<em>*</em></label></th>
               <td><input id="ag-name" value={f.groupName} maxLength={50} onChange={set('groupName')} placeholder="예) 생산팀" disabled={!canEdit} autoFocus={isNew} /></td>
               <th><label htmlFor="ag-use">사용</label></th>
               <td>

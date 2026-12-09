@@ -363,3 +363,22 @@
 .pw-range input { width: 138px; height: 30px; }
 .pw-range span { font-size: 12px; color: var(--faint); }
 .pw-range .mes-btn { height: 30px; padding: 0 12px; }
+
+/* 계량기 현재값 아래 남는 칸 — 기간 누적 사용량(설비별 선). 남는 높이가 작으면 숨긴다 */
+.pw-meters .pw-table, .pw-equips .pw-table { flex-shrink: 0; }
+.pw-cum { flex: 1 1 0; min-height: 0; container-type: size; border-top: 1px solid var(--hair); }
+.pw-cum-inner { height: 100%; display: flex; flex-direction: column; padding: 8px 6px 6px 12px; }
+@container (max-height: 130px) { .pw-cum-inner { display: none; } }
+.pw-cum-head { flex-shrink: 0; display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; padding-right: 8px; font-size: 12px; color: var(--sub); }
+.pw-cum-head small { color: var(--faint); }
+.pw-cum-keys { display: inline-flex; flex-wrap: wrap; gap: 4px 10px; margin-left: auto; font-size: 11.5px; color: var(--sub); }
+.pw-cum-keys span { display: inline-flex; align-items: center; gap: 4px; }
+.pw-cum-keys i, .pw-tip-key { display: inline-block; width: 12px; height: 2px; }
+.pw-tip-key { margin-right: 6px; vertical-align: middle; }
+.pw-cum-chart { position: relative; flex: 1; min-height: 0; }
+.pw-cum-chart > div { position: absolute; inset: 0; }
+
+/* PDF 출력 보고서 — 설비 범례 */
+.pwp-legend { display: flex; justify-content: flex-end; gap: 12px; padding: 6px 12px 0; font-size: 10.5px; color: #4d5966; }
+.pwp-legend span { display: inline-flex; align-items: center; gap: 4px; }
+.pwp-legend i { display: inline-block; width: 10px; height: 8px; }

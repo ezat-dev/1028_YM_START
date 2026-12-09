@@ -35,6 +35,7 @@
 
 .mb-legend-flow { padding: 1px 8px; border-radius: 999px; background: var(--mes-surface-sub); font-weight: 700; color: var(--mes-text-faint); }
 .mb-legend-flow.is-on { background: #fff4e0; color: #b45f06; }
+.mb-legend .m3-reset.is-push { margin-left: auto; }
 .mb-legend-note { margin-left: auto; font-size: calc(11.5px * var(--itg-k, 1)); color: var(--mes-text-faint); }
 
 .mb-svg { flex: 1; min-height: 0; width: 100%; height: 100%; display: block; font-family: inherit; }
@@ -283,5 +284,5 @@
 .m3-lamp.is-up .m3-lamp-label,
 .m3-lamp.is-down .m3-lamp-label { color: #1f2a37; }
 .m1-lift-arrow { position: absolute; right: -6px; top: -6px; padding: 1px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 1px currentColor; }
-.m3-tip em.is-up { color: #4ade80; }
-.m3-tip em.is-down { color: #fca5a5; }
+.m3-tip em.is-up { color: #1d2530; }
+.m3-tip em.is-down { color: #1d2530; }

@@ -11,7 +11,7 @@ import { getList as getEquipmentList } from '../../api/base/equipmentApi';
 import { getRepairList, getRepair, createRepair, updateRepair, deleteRepairs } from '../../api/equipment/repairHistApi';
 import {
   daysAgo, nextDay, toLocalInput, fmtDt, inputDt, who, won, fmtDur, QUICK,
-  FormAudit, AttachEditor, AttachList, ClipCount, applyAttachChanges,
+  FormAudit, AttachEditor, AttachList, ATTACH_COLUMN, applyAttachChanges,
 } from './equipHistShared';
 import '../../styles/baseList.css';
 import '../../styles/formSheet.css';
@@ -154,22 +154,17 @@ export default function RepairHistPage() {
 
   const columns = useMemo(() => [
     { key: 'no', title: 'No', width: 46, align: 'center', render: (r, idx) => idx + 1 },
-    { key: 'repairNo', title: '수리번호', width: 124, align: 'center', sortValue: (r) => r.repairNo, render: (r) => <span className="eqr-no">{r.repairNo}</span> },
-    { key: 'failDt', title: '고장 발생일시', width: 128, align: 'center', sortValue: (r) => r.failDt, render: (r) => <span className="eqr-num">{fmtDt(r.failDt)}</span> },
-    { key: 'equipName', title: '설비명', width: 150, sortValue: (r) => r.equipName, render: (r) => <span className="eqr-ell" title={r.equipName}>{r.equipName}</span> },
-    { key: 'failType', title: '고장 유형', width: 118, sortValue: (r) => r.failType, render: (r) => <span className="eqr-ell eqr-strong" title={r.failType}>{r.failType}</span> },
+    { key: 'repairNo', title: '수리번호', width: 124, fixed: true, align: 'center', sortValue: (r) => r.repairNo, render: (r) => <span className="eqr-no">{r.repairNo}</span> },
+    { key: 'failDt', title: '고장 발생일시', width: 132, fixed: true, align: 'center', sortValue: (r) => r.failDt, render: (r) => <span className="eqr-num">{fmtDt(r.failDt)}</span> },
+    { key: 'equipName', title: '설비명', width: 128, fixed: true, sortValue: (r) => r.equipName, render: (r) => <span className="eqr-ell" title={r.equipName}>{r.equipName}</span> },
+    { key: 'failType', title: '고장 유형', width: 116, sortValue: (r) => r.failType, render: (r) => <span className="eqr-ell eqr-strong" title={r.failType}>{r.failType}</span> },
     {
-      key: 'symptom', title: '고장 내용', width: 230,
-      render: (r) => (
-        <span className="eqr-title">
-          <span className="eqr-ell eqr-sub" title={r.symptom}>{r.symptom || '-'}</span>
-          <ClipCount n={r.attachCount} />
-        </span>
-      ),
+      key: 'symptom', title: '고장 내용', width: 200,
+      render: (r) => <span className="eqr-ell eqr-sub" title={r.symptom}>{r.symptom || '-'}</span>,
     },
-    { key: 'repairerName', title: '수리 담당자', width: 92, align: 'center', sortValue: (r) => r.repairerName, render: (r) => r.repairerName || <span className="eqr-faint">-</span> },
+    { key: 'repairerName', title: '담당자', width: 76, align: 'center', sortValue: (r) => r.repairerName, render: (r) => r.repairerName || <span className="eqr-faint">-</span> },
     {
-      key: 'repairKind', title: '수리 구분', width: 120, sortValue: (r) => r.repairKind,
+      key: 'repairKind', title: '수리 구분', width: 116, sortValue: (r) => r.repairKind,
       render: (r) => (
         <span className="eqr-kind eqr-ell" title={r.repairKind === '외주' && r.vendorName ? `외주 · ${r.vendorName}` : undefined}>
           {r.repairKind}
@@ -177,12 +172,13 @@ export default function RepairHistPage() {
         </span>
       ),
     },
-    { key: 'status', title: '수리 상태', width: 96, sortValue: (r) => r.status, render: (r) => <Status value={r.status} /> },
+    { key: 'status', title: '상태', width: 72, sortValue: (r) => r.status, render: (r) => <Status value={r.status} /> },
     {
-      key: 'recoverDt', title: '복구일시', width: 128, align: 'center', sortValue: (r) => r.recoverDt ?? '9999',
+      key: 'recoverDt', title: '복구일시', width: 132, fixed: true, align: 'center', sortValue: (r) => r.recoverDt ?? '9999',
       render: (r) => (r.recoverDt ? <span className="eqr-num" title={r.downMin != null ? `고장~복구 ${fmtDur(r.downMin)}` : undefined}>{fmtDt(r.recoverDt)}</span> : <span className="eqr-faint">-</span>),
     },
-    { key: 'totalCost', title: '수리 비용', width: 104, align: 'right', sortValue: (r) => r.totalCost, render: (r) => (r.totalCost ? <span className="eqr-num">{won(r.totalCost)}</span> : <span className="eqr-faint">-</span>) },
+    { key: 'totalCost', title: '수리 비용', width: 96, align: 'right', sortValue: (r) => r.totalCost, render: (r) => (r.totalCost ? <span className="eqr-num">{won(r.totalCost)}</span> : <span className="eqr-faint">-</span>) },
+    ATTACH_COLUMN,
   ], []);
 
   return (
