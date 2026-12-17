@@ -1,0 +1,57 @@
+/* 공통 오류 화면 — 흰 바탕 · 가는 선 · 먹색/회색 글자(색 글자 · 알약 · 그라데이션 없음). 서버가 직접 내는 오류 화면(ErrorPageHtml)과 같은 모양 */
+.err-wrap {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  box-sizing: border-box;
+  background: var(--mes-bg, #f3f4f6);
+  color: var(--mes-text, #1b1f24);
+}
+.err-card {
+  width: 100%;
+  max-width: 520px;
+  box-sizing: border-box;
+  background: #fff;
+  border: 1px solid var(--mes-border, #e1e4e8);
+  border-radius: 8px;
+  padding: 40px 36px;
+}
+.err-logo { display: block; height: 40px; width: auto; margin: 0 0 28px; }
+.err-code { font-size: 64px; font-weight: 700; letter-spacing: 2px; color: #cfd4da; line-height: 1; margin: 0 0 14px; }
+.err-title { font-size: 20px; font-weight: 700; margin: 0 0 8px; color: var(--mes-text, #1b1f24); }
+.err-desc { margin: 0 0 22px; font-size: 14px; line-height: 1.6; color: var(--mes-text-sub, #57606a); }
+.err-info { margin: 0 0 24px; padding: 14px 0 0; border-top: 1px solid var(--mes-line, #eceef1); font-size: 13px; color: var(--mes-text-faint, #7d858f); }
+.err-info > div { display: flex; gap: 12px; padding: 2px 0; }
+.err-info dt { width: 64px; flex: none; }
+.err-info dd { margin: 0; color: var(--mes-text-sub, #57606a); min-width: 0; }
+.err-where { word-break: break-all; }
+.err-btns { display: flex; gap: 8px; flex-wrap: wrap; }
+.err-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-height: 40px;
+  padding: 0 18px;
+  border: 1px solid var(--mes-border-strong, #cfd4da);
+  border-radius: 6px;
+  background: #fff;
+  color: var(--mes-text, #1b1f24);
+  font: inherit;
+  font-size: 14px;
+  text-decoration: none;
+  cursor: pointer;
+}
+.err-btn.primary { border: 1.5px solid var(--mes-text, #1b1f24); font-weight: 600; }
+.err-btn:hover { background: var(--mes-surface-sub, #f8f9fa); }
+.err-btn:focus-visible { outline: 2px solid var(--mes-text, #1b1f24); outline-offset: 2px; }
+
+/* 폰 — 단추가 세로로 꽉 차 누르기 쉽게 */
+@media (max-width: 520px) {
+  .err-card { padding: 28px 20px; }
+  .err-code { font-size: 52px; }
+  .err-btns { flex-direction: column; }
+  .err-btn { width: 100%; min-height: 46px; }
+}

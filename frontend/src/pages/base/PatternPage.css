@@ -469,10 +469,9 @@
 }
 
 .pat-hist-when { white-space: nowrap; color: var(--mes-text-sub); }
-.pat-hist-act { font-weight: 600; }
-.pat-hist-act.is-create { color: var(--mes-success); }
-.pat-hist-act.is-update { color: var(--mes-accent-dark); }
-.pat-hist-act.is-delete { color: var(--mes-danger); }
+/* 등록 · 수정 · 삭제는 글자로 구분 — 색은 쓰지 않는다(먹색 · 삭제만 옅게) */
+.pat-hist-act { font-weight: 600; color: var(--mes-text); }
+.pat-hist-act.is-delete { color: var(--mes-text-sub); }
 .pat-hist-before { color: var(--mes-text-faint); }
 .pat-hist-after { font-weight: 600; color: var(--mes-text); }
 
@@ -505,17 +504,17 @@
   align-items: flex-start;
   padding: 2px 0 10px;
   border-bottom: 1px solid var(--mes-line);
-  color: var(--mes-success);
+  color: var(--mes-text);
 }
 .pat-upload-banner > div { display: flex; flex-direction: column; gap: 2px; }
 .pat-upload-banner strong { font-size: 14px; }
 .pat-upload-banner span { font-size: 12px; color: var(--mes-text-sub); }
-.pat-upload-banner.is-error { color: var(--mes-danger); }
+.pat-upload-banner.is-error { color: var(--mes-text); }
 .pat-upload-table td { text-align: left; padding: 6px 8px; height: auto; line-height: 1.45; }
 .pat-upload-table th:nth-child(1) { width: 90px; }
 .pat-upload-table th:nth-child(2) { width: 70px; }
 .pat-upload-table th:nth-child(3) { width: 100px; }
-.pat-upload-cell { font-weight: 700; color: #b3261e; text-align: center !important; font-variant-numeric: tabular-nums; }
+.pat-upload-cell { font-weight: 700; color: var(--mes-text); text-align: center !important; font-variant-numeric: tabular-nums; }
 .pat-upload-problem { color: var(--mes-text); }
 
 /* 업로드 미리보기 — 구분(거래처 새로 · 패턴 수정 …) 칸은 좁게, 내용 칸이 넓게 */

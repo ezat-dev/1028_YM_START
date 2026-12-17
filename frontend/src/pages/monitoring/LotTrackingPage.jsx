@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { IconX, IconPlayerPauseFilled, IconPlayerPlayFilled } from '@tabler/icons-react';
 import { fetchMockPatterns } from '../../mocks/furnaceMock';
 import { createLotTrackingMock } from '../../mocks/lotTrackingMock';
@@ -8,6 +8,7 @@ import { FURNACE_ZONES } from '../../constants/furnaceZones';
 import { ZONE_SIGNALS } from './mbf1/zoneSignals';
 import { tempAt, useMbf1Data } from './mbf1/mbf1Data';
 import LotHistoryModal from './LotHistoryModal';
+import { getMeasList } from '../../api/quality/hardnessApi';
 import './LotTrackingPage.css';
 import BigScreenButton from '../../components/BigScreenButton';
 
@@ -21,6 +22,8 @@ import BigScreenButton from '../../components/BigScreenButton';
  * 지금은 목업(USE_MOCK) — 서버 API가 준비되면 false로 바꾸면 같은 화면이 실데이터로 동작한다.
  */
 const USE_MOCK = true;
+// 목업 — 최근 배출 위에서 이만큼은 '경도 측정 전', 그 아래는 이미 측정한 것으로(예시 측정, mocks/lotHistoryMock buildDemoHardness)
+const DEMO_MEASURED_FROM = 5;
 const POLL_MS = 3000;          // 스냅샷 조회 주기 (C# PlcMonitor 2초 캐시보다 약간 길게)
 const MOVE_MS = 1800;          // 한 피치 이동 표시 길이(이송 중 여부)
 const LEAVE_KEEP_MS = 2400;    // 배출된 트레이를 화면에 남겨 두는 시간(빠져나가는 애니메이션용)
@@ -128,6 +131,29 @@ export default function LotTrackingPage() {
     return () => { alive = false; clearTimeout(timer); };
   }, [source, paused]);
 
+  // 경도 측정 기록 — 최근 배출 '결과' 칸용(LOT 번호 → 측정 상태). 30초마다 + 이력 팝업을 닫을 때(거기서 입력했을 수 있으니)
+  const [hardBy, setHardBy] = useState(() => new Map());
+  const loadHard = useCallback(() => {
+    const d = new Date(Date.now() - 3 * 86400000);
+    const from = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}T00:00:00`;
+    getMeasList({ from })
+      .then((res) => {
+        const m = new Map();
+        (res.data ?? []).forEach((x) => {
+          if (!x.lotNo) return;
+          const cur = m.get(x.lotNo);
+          if (!cur || (cur.status !== '완료' && x.status === '완료')) m.set(x.lotNo, { status: x.status, judgement: x.judgement });
+        });
+        setHardBy(m);
+      })
+      .catch(() => {});
+  }, []);
+  useEffect(() => {
+    loadHard();
+    const id = setInterval(loadHard, 30000);
+    return () => clearInterval(id);
+  }, [loadHard]);
+
   // 1초 시계 — 경과 시간, '이송 n초 전', 수신 지연 판단용
   useEffect(() => {
     const id = setInterval(() => setNow(Date.now()), 1000);
@@ -234,7 +260,9 @@ export default function LotTrackingPage() {
         </div>
         <ol className="lt-done-list">
           {recentOut.length === 0 && <li className="lt-done-empty">배출된 LOT가 없습니다</li>}
-          {recentOut.map((r) => (
+          {recentOut.map((r0, i) => {
+            const r = USE_MOCK && i >= DEMO_MEASURED_FROM ? { ...r0, demoMeasured: true } : r0;
+            return (
             <li
               key={`${r.code}-${r.lotNo}`}
               className={`lt-done-row${sel?.tray.lotNo === r.lotNo || history?.lotNo === r.lotNo ? ' is-on' : ''}`}
@@ -246,6 +274,7 @@ export default function LotTrackingPage() {
                 `${r.lotNo} · ${r.partNo} ${r.productName} · ${r.company}`,
                 `투입 ${timeText(r.enterAt)} → 배출 ${timeText(r.outAt)} (${fmtDuration(r.outAt - r.enterAt)})`,
                 r.alarmPass ? '알람 중 알람 구간 통과 — 품질 확인' : '',
+                hardBy.get(r.lotNo)?.status === '완료' || r.demoMeasured ? `경도 ${hardBy.get(r.lotNo)?.judgement ?? '합격'}` : '경도 측정 전 — 눌러서 입력',
                 '눌러서 이력 보기',
               ].filter(Boolean).join('\n')}
             >
@@ -254,9 +283,16 @@ export default function LotTrackingPage() {
                 <b>{r.lotNo}</b>
                 <small><span className="lt-done-code">{r.code}</span> · {r.productName}</small>
               </span>
-              <span className={`lt-done-res${r.alarmPass ? ' is-check' : ''}`}>{r.alarmPass ? '품질 확인' : '정상'}</span>
+              {(() => {
+                // 결과 — 경도 측정이 끝나지 않았으면 '경도 측정'(눌러서 이력 팝업에서 바로 입력), 끝났으면 판정
+                const hd = hardBy.get(r.lotNo) ?? (r.demoMeasured ? { status: '완료', judgement: '합격' } : null);
+                if (hd?.status !== '완료') return <span className={`lt-done-res is-todo${r.alarmPass ? ' is-check' : ''}`}>경도 측정</span>;
+                if (hd.judgement === '불합격') return <span className="lt-done-res is-check">불합격</span>;
+                return <span className="lt-done-res">{r.alarmPass ? '품질 확인' : '정상'}</span>;
+              })()}
             </li>
-          ))}
+            );
+          })}
         </ol>
       </section>
       </div>
@@ -273,8 +309,7 @@ export default function LotTrackingPage() {
           lot={history}
           lane={view.find((l) => l.code === history.code)}
           pattern={patterns.find((p) => p.patternCode === history.patternCode)}
-          onPick={setHistory}
-          onClose={() => setHistory(null)}
+          onClose={() => { setHistory(null); loadHard(); }}
         />
       )}
     </div>

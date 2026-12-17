@@ -30,6 +30,8 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
+import com.mes.common.auth.AuthFilter;
+import com.mes.common.auth.AuthTokenService;
 import com.mes.common.response.ApiResponse;
 import com.mes.common.response.PageResponse;
 import com.mes.domain.base.AuthGroup;
@@ -64,9 +66,11 @@ import com.mes.service.BaseService;
 public class BaseController {
 
     private final BaseService baseService;
+    private final AuthTokenService authTokenService;
 
-    public BaseController(BaseService baseService) {
+    public BaseController(BaseService baseService, AuthTokenService authTokenService) {
         this.baseService = baseService;
+        this.authTokenService = authTokenService;
     }
 
     // ===================== 사용자관리 (base_user) =====================
@@ -113,8 +117,16 @@ public class BaseController {
      * @return 수정된 사용자(비밀번호 마스킹).
      */
     @PutMapping("/user/{userId}")
-    public ApiResponse<User> updateUser(@PathVariable Long userId, @RequestBody User user) {
-        return ApiResponse.success(baseService.updateUser(userId, user));
+    public ApiResponse<User> updateUser(@PathVariable Long userId, @RequestBody User user, HttpServletRequest servletRequest) {
+        boolean passwordChanged = user.getPassword() != null && !user.getPassword().isBlank();
+        User updated = baseService.updateUser(userId, user);
+        if (passwordChanged) {
+            // 비밀번호를 바꾸면 그 사용자의 기존 로그인은 모두 끊는다(본인이 바꾼 경우 지금 로그인은 유지)
+            Object me = servletRequest.getAttribute(AuthFilter.ATTR_USER_ID);
+            Object myToken = servletRequest.getAttribute(AuthFilter.ATTR_TOKEN);
+            authTokenService.revokeAllForUser(userId, userId.equals(me) && myToken instanceof String s ? s : null);
+        }
+        return ApiResponse.success(updated);
     }
 
     /**
@@ -125,6 +137,7 @@ public class BaseController {
     @DeleteMapping("/user/{userId}")
     public ApiResponse<Void> deleteUser(@PathVariable Long userId) {
         baseService.deleteUser(userId);
+        authTokenService.revokeAllForUser(userId, null);
         return ApiResponse.success();
     }
 
@@ -405,14 +418,16 @@ public class BaseController {
      * @param productId 제품. 생략하면 전체.
      * @param useYn     Y/N. 생략하면 전체.
      * @param keyword   품번·품명·패턴코드·패턴명 부분 검색.
+     * @param equipCode 호기(MBF1…). 생략하면 전체 호기, "-"면 공통(호기 미지정) 패턴만. 패턴이 수만 건이라 화면은 호기별로 받는다.
      */
     @GetMapping("/pattern")
     public ApiResponse<List<Pattern>> getPatternList(
             @RequestParam(required = false) Long vendorId,
             @RequestParam(required = false) Long productId,
             @RequestParam(required = false) String useYn,
-            @RequestParam(required = false) String keyword) {
-        return ApiResponse.success(baseService.getPatternList(vendorId, productId, useYn, keyword));
+            @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) String equipCode) {
+        return ApiResponse.success(baseService.getPatternList(vendorId, productId, useYn, keyword, equipCode));
     }
 
     @GetMapping("/pattern/{patternId}")
@@ -587,8 +602,8 @@ public class BaseController {
      * 어떤 항목이 틀렸는지는 보안상 응답 메시지에 노출하지 않고(이력 테이블의 failReason에만 기록)
      * 클라이언트에는 공통 문구("아이디 또는 비밀번호가 일치하지 않습니다.")만 내려준다.</p>
      *
-     * <p>세션/토큰 발급은 아직 없다(1단계 범위 밖). 로그인 성공 시 사용자 정보만 반환하고,
-     * 프론트엔드가 이를 브라우저에 보관해 "로그인한 것처럼" 화면을 유지하는 수준이다.</p>
+     * <p>로그인에 성공하면 로그인 토큰(출입증)을 발급해 응답의 {@code token}에 담는다. 프론트엔드는 이를 보관했다가
+     * 이후 모든 API 요청에 {@code Authorization: Bearer 토큰}으로 실어 보낸다({@link AuthFilter}가 검사).</p>
      *
      * @param request       loginId, password
      * @param servletRequest 클라이언트 IP 추출용(로그인 이력에 기록)
@@ -597,7 +612,19 @@ public class BaseController {
     @PostMapping("/login")
     public ApiResponse<User> login(@RequestBody LoginRequest request, HttpServletRequest servletRequest) {
         String clientIp = servletRequest.getRemoteAddr();
-        return ApiResponse.success(baseService.login(request, clientIp));
+        User user = baseService.login(request, clientIp);
+        user.setToken(authTokenService.issue(user.getUserId()));
+        return ApiResponse.success(user);
+    }
+
+    /** 로그아웃 — 지금 쓰던 토큰을 서버에서도 폐기한다. */
+    @PostMapping("/logout")
+    public ApiResponse<Void> logout(HttpServletRequest servletRequest) {
+        Object token = servletRequest.getAttribute(AuthFilter.ATTR_TOKEN);
+        if (token instanceof String s) {
+            authTokenService.revoke(s);
+        }
+        return ApiResponse.success();
     }
 
 }

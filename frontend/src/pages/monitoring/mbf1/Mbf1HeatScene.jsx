@@ -3,9 +3,10 @@ import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { Html, Line } from '@react-three/drei';
 import { Lamp3, LineEquipment } from './Mbf1Scene';
-import { FitView, Restyle, SceneShell, lineSpanX, lineStages, makeRestyle, matteRecolor } from './sceneStyle';
+import { FitView, Restyle, SceneShell, inReach, lineSpanX, lineStages, makeRestyle, matteRecolor } from './sceneStyle';
 import { SHOW_WEIGHT } from '../integrated/charge';
 import { useCompactView } from '../integrated/compactView';
+import { tempAt } from './mbf1Data';
 import './mbf1Heat.css';
 
 /*
@@ -22,9 +23,11 @@ const RUST_T = 40; // 방청조(설정 예시)
 const OUT_T = 30; // 배출
 
 /* ── 점토 모형: 흰 무광(액체만 색을 조금 남김), 옅은 윤곽선, 그림자는 바닥에만 옅게 ── */
+const clayRecolor = (hsl, m) => new THREE.Color().setHSL(hsl.h, hsl.s * (m.transparent ? 0.5 : 0.06), m.transparent ? 0.45 + hsl.l * 0.4 : 0.62 + hsl.l * 0.3);
+const clayInk = new THREE.LineBasicMaterial({ color: '#6f7983', transparent: true, opacity: 0.42 });
 const styleTree = makeRestyle({
-  recolor: (hsl, m) => new THREE.Color().setHSL(hsl.h, hsl.s * (m.transparent ? 0.5 : 0.06), m.transparent ? 0.45 + hsl.l * 0.4 : 0.62 + hsl.l * 0.3),
-  ink: new THREE.LineBasicMaterial({ color: '#6f7983', transparent: true, opacity: 0.42 }),
+  recolor: clayRecolor,
+  ink: clayInk,
   // 바닥 — 바탕색 불투명(지하 유조 · 구덩이 속이 바닥 밖으로 비치지 않게) + 그림자만 받는 겹 판
   floor: new THREE.MeshBasicMaterial({ color: BG }),
   floorShadow: new THREE.ShadowMaterial({ color: '#1d2a36', opacity: 0.09 }), // 바닥 그림자 — 흰 바탕에서 연하게(0.18 → 0.09)
@@ -181,6 +184,85 @@ export const CLAY = {
   ),
 };
 
+/*
+ * 단정한 점토(통합모니터링 1~6호기 공통) — 점토 모형(CLAY)에서 색을 더 뺀다:
+ *  - 유조 · 세정기 도장색(accent) 없이 모두 흰 점토
+ *  - 로 안 열 빛 · 달아오른 제품 빛을 약하게(heat 0.45 + 채도 낮춤) — 주황이 화면을 덮지 않게
+ *  - 램프는 먹색 · 회색(알람만 빨강) — mbf1Heat.css .m1h-tidy
+ *  - 아래는 색 온도 경로 대신 공정 구간 띠(StageStrip): 구간마다 지금 값
+ */
+const tidyTree = makeRestyle({
+  recolor: clayRecolor,
+  ink: clayInk,
+  floor: new THREE.MeshBasicMaterial({ color: BG }),
+  floorShadow: new THREE.ShadowMaterial({ color: '#1d2a36', opacity: 0.08 }),
+  shadows: true,
+  roughness: 0.95,
+  heat: 0.45,
+  // 로 안 · 달아오른 제품 — 주황을 채도 낮은 회갈색으로(가열 중인지는 보이되 화면을 물들이지 않게)
+  hotTone: (m) => {
+    const c = {};
+    m.color.getHSL(c); m.color.setHSL(c.h, c.s * 0.18, Math.min(0.8, c.l * 0.9 + 0.12));
+    m.emissive.getHSL(c); m.emissive.setHSL(c.h, c.s * 0.3, c.l);
+  },
+});
+export const TIDY = { ...CLAY, className: 'm1h-clay m1h-tidy', restyle: tidyTree, bottom: 'strip' };
+
+/**
+ * 공정 구간 띠 — 라인 아래, 구간(재료 투입 · 전세척 · 소입로 · 유조 · 중간세척 · 소려로 · 방청)마다 지금 값.
+ * 소입로 · 소려로는 존 평균과 최저 ~ 최고(존별 값은 로 앞면 온도판에 있으니 여기선 요약), 나머지는 그 설비 온도 · 투입 kg.
+ * 글자는 먹색 · 회색, 소입로 존이 관리 범위를 벗어나면 그 값만 빨강.
+ */
+function StageStrip({ layout, temps, data, charge, feedOn, y0, z, pxu }) {
+  const { bounds, stages } = useMemo(() => lineStages(layout.EQ), [layout]);
+  const axis = useMemo(() => {
+    const t = 0.16;
+    const p = [bounds[0], y0, z, bounds[bounds.length - 1], y0, z, ...bounds.flatMap((x) => [x, y0 - t, z, x, y0 + t, z])];
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
+    return g;
+  }, [bounds, y0, z]);
+  useEffect(() => () => axis.dispose(), [axis]);
+  const aux = Object.fromEntries((data?.groups?.aux?.channels ?? []).map((c) => [c.key, tempAt(c.target, c.seed, data.now)]));
+  const one = (v) => (v == null || Number.isNaN(v) ? '---' : v.toFixed(1));
+  const summary = (list, chans) => {
+    const vs = (list ?? []).filter((v) => v != null);
+    if (!vs.length) return { main: '---' };
+    const avg = vs.reduce((a, b) => a + b, 0) / vs.length;
+    const bad = (chans ?? []).some((c, i) => c.range && list[i] != null && (list[i] < c.range.min || list[i] > c.range.max));
+    return { label: '평균', main: one(avg), unit: '℃', sub: `${vs.length}존 ${Math.round(Math.min(...vs))} ~ ${Math.round(Math.max(...vs))}`, bad };
+  };
+  const kgOn = feedOn && SHOW_WEIGHT.includes(charge?.phase) && charge?.weight != null;
+  const vals = [
+    { label: '투입', main: kgOn ? Math.round(charge.weight).toLocaleString() : '---', unit: 'kg' },
+    { main: one(aux.fwash), unit: '℃' },
+    summary(temps?.quench, data?.groups?.quench?.channels),
+    { label: '유조', main: one(aux.oil), unit: '℃' },
+    { main: one(aux.mwash), unit: '℃' },
+    summary(temps?.temper, data?.groups?.temper?.channels),
+    { label: '방청', main: one(aux.rust ?? RUST_T), unit: '℃' },
+  ];
+  return (
+    <group renderOrder={10}>
+      <lineSegments geometry={axis} material={AXIS} renderOrder={10} />
+      {stages.map((s, i) => {
+        const v = vals[i] ?? {};
+        return (
+          <Html key={s.name} position={[s.x, y0 - 10 / pxu, z]} zIndexRange={[30, 5]}>
+            <div className="m2s-cell">
+              <span className="m2s-name">{s.name}</span>
+              <span className={`m2s-val${v.bad ? ' is-bad' : ''}`}>
+                {v.label && <small>{v.label}</small>}<b>{v.main}</b>{v.unit && <small>{v.unit}</small>}
+              </span>
+              {v.sub && <span className="m2s-sub">{v.sub}</span>}
+            </div>
+          </Html>
+        );
+      })}
+    </group>
+  );
+}
+
 /**
  * 재료 투입 계량값 — 아래 온도 경로 그래프의 '재료 투입' 구간에 소입 · 유조 · 소려 온도 값처럼 띄운다.
  * 무게 신호를 받은 뒤(계량 완료 ~ 복귀)만 값, 그 밖엔 ---. PLC 무게 신호 연결 전에는 예시 순서기(integrated/charge.js useChargeDemo)가 정한 값
@@ -287,7 +369,7 @@ function spreadLamps(layout, gapPx, pxu, lamps = layout.LAMPS, within = null) {
  * 눈에 보이는 설비 끝(높이 0.3m 넘는 것 — 승강기 왼쪽 3.0 · 제품 상자 오른쪽 0.6, 6개 호기 측정값).
  * 그 밖은 바닥에 깔린 얇은 받침판뿐이라 잘려도 티가 안 난다 — 모바일에서 램프를 끈 기본 보기를 꽉 차게
  */
-const visibleSpanX = (EQ) => [EQ.hoist.x - 3.1, EQ.bin.x + 0.65];
+const visibleSpanX = (EQ) => [EQ.hoist.x - (EQ.hoist.lIn ? inReach(EQ.hoist) + 0.1 : 3.1), EQ.bin.spanR != null ? EQ.bin.spanR - 0.95 : EQ.bin.x + 0.65];
 const FOLD_EDGE = 0.6; // 두 줄 접기 — 램프를 띄울 때 줄 바깥 끝(윗줄 왼끝 · 아랫줄 오른끝) 램프 자리
 // 간단 보기(모바일)에서 맞출 설비 깊이(z) — 실제 설비 앞뒤 끝. 넉넉한 상자(-1.8 ~ 2.4)로 맞추면 원근 때문에 그림이 10%쯤 작아졌다
 const COMPACT_Z = [-1.3, 1.5];
@@ -342,7 +424,7 @@ function CompactTidy() {
   return null;
 }
 
-function Scene({ look, layout, state, feedOn, temps, charge, controls, compact, full, part, foldAt, onHeight, lamps: lampsOn = true }) {
+function Scene({ look, layout, state, feedOn, temps, charge, data, controls, compact, full, part, foldAt, onHeight, lamps: lampsOn = true }) {
   const { width, height } = useThree((s) => s.size);
   // 램프를 띄우는지(모바일 '램프' 버튼) — 끄면 램프 자리 여백 없이 설비만 꽉 차게
   const showLamps = !compact || lampsOn;
@@ -379,8 +461,9 @@ function Scene({ look, layout, state, feedOn, temps, charge, controls, compact, 
     : compact
     ? Math.max(6, Math.min((width * 0.98) / 66, (height * 0.92 - (showLamps ? 40 : 8)) / 9.5))
     : Math.max(6, Math.min((width * 0.98) / 66, (height * 0.86 - 162) / 9.5));
-  const h = 3.6; // 그래프 높이 — 꼭대기 = 지금 최고 온도
-  const y0 = 0.05 - 84 / pxu - h; // 아래 줄 램프 이름과 온도 경로 사이 여유(px)
+  const strip = look.bottom === 'strip'; // 아래를 온도 경로 대신 공정 구간 띠로(TIDY)
+  const h = strip ? 0 : 3.6; // 그래프 높이 — 꼭대기 = 지금 최고 온도
+  const y0 = 0.05 - (strip ? 58 : 84) / pxu - h; // 아래 줄 램프 이름과 온도 경로(띠) 사이 여유(px)
   const gapKey = full ? 'full' : fold ? 'fold' : 'small';
   const spread = useMemo(
     () => (compact && showLamps ? spreadLamps(layout, LAMP_GAP_PX[gapKey], pxu, lamps, fold ? rows.within[part] : null) : null),
@@ -396,7 +479,7 @@ function Scene({ look, layout, state, feedOn, temps, charge, controls, compact, 
     return [Math.min(l, Math.min(...xs) - half), Math.max(r, Math.max(...xs) + half)];
   }, [layout, spread, gapKey, pxu, fold, part, rows, compact, showLamps]);
   // 위아래 여백(px) — 램프를 띄울 때만 램프 자리(위 줄 · 아래 줄), 끄면 설비에 붙여서
-  const padB = !compact ? 26 : showLamps ? (fold ? 18 : 30) : 3; // 내려다보는 시점이라 앞쪽 아래 줄 램프가 조금 더 아래로 비친다
+  const padB = !compact ? (strip ? 70 : 26) : showLamps ? (fold ? 18 : 30) : 3; // 내려다보는 시점이라 앞쪽 아래 줄 램프가 조금 더 아래로 비친다
   const padT = !compact ? 52 : showLamps ? (fold ? 12 : 20) : 4;
   const box = useMemo(() => new THREE.Box3(
     new THREE.Vector3(spanL, compact ? -0.2 - padB / pxu : y0 - padB / pxu, compact ? COMPACT_Z[0] : -1.8),
@@ -437,14 +520,16 @@ function Scene({ look, layout, state, feedOn, temps, charge, controls, compact, 
         <LineEquipment layout={layout} state={state} feedOn={feedOn} temps={temps} charge={charge} />
       </Restyle>
       {lamps.map((l) => <Lamp3 key={l.id} lamp={l} state={state[l.id] ?? 'stop'} pos={spread?.get(l.id) ?? layout.lampPos(l)} lift={layout.LIFT} all={state} />)}
-      {!compact && <HeatProfile layout={layout} temps={temps} y0={y0} h={h} z={3.4} pxu={pxu} charge={charge} feedOn={feedOn} />}
+      {!compact && (strip
+        ? <StageStrip layout={layout} temps={temps} data={data} charge={charge} feedOn={feedOn} y0={y0} z={3.4} pxu={pxu} />
+        : <HeatProfile layout={layout} temps={temps} y0={y0} h={h} z={3.4} pxu={pxu} charge={charge} feedOn={feedOn} />)}
       {/* 모바일에서 램프를 끄면(두 줄 접기 포함) 설비 끝에 꼭 맞춘 범위라 휠 한 칸 확대(기본)를 되돌린다(끝 설비가 잘리지 않게) */}
       <FitView controls={controls} box={box} dir={dir} stepsOut={fold || (compact && !showLamps) ? 1 : compact ? 0 : (look.stepsOut ?? 1)} />
     </group>
   );
 }
 
-export default function Mbf1HeatScene({ look = CLAY, layout, state, feedOn, title, note, counts = true, temps, charge }) {
+export default function Mbf1HeatScene({ look = CLAY, layout, state, feedOn, title, note, counts = true, temps, charge, data }) {
   const compact = useCompactView(); // Canvas 밖에서 읽어 넘긴다
   const fold = useMemo(() => foldOf(layout.EQ), [layout]);
   return (
@@ -458,7 +543,7 @@ export default function Mbf1HeatScene({ look = CLAY, layout, state, feedOn, titl
       canvas={{ flat: true, shadows: look.shadows, camera: { position: [0, 30, 120], fov: 20, near: 1, far: 3000 } }}
       orbit={{ minDistance: 18, maxDistance: 700 }}
       fold={compact ? fold : undefined}
-      render={(controls, full, f) => <Scene look={look} layout={layout} state={state} feedOn={feedOn} temps={temps} charge={charge} controls={controls} compact={compact} full={full} part={f?.part} foldAt={fold.at} onHeight={f?.onHeight} lamps={f?.lamps} />}
+      render={(controls, full, f) => <Scene look={look} layout={layout} state={state} feedOn={feedOn} temps={temps} charge={charge} data={data} controls={controls} compact={compact} full={full} part={f?.part} foldAt={fold.at} onHeight={f?.onHeight} lamps={f?.lamps} />}
     />
   );
 }

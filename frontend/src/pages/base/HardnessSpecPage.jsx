@@ -19,21 +19,23 @@ import './HardnessSpecPage.css';
 /*
  * 기준정보 > 경도관리 — 품번 × 검사 항목별 경도 규격(하한·상한·단위, 세트당 측정 개수).
  * 호기 구분 없이 품번으로 하나(2026-12-01). 경도측정 · CHECK SHEET · CPK·PPK가 모두 이 규격을 쓴다.
- * 품번은 기준정보 > 제품관리에서 고른다(품명·업체·재질은 제품관리 값). 하한·상한은 제품의 경도 기준을 불러와 고칠 수 있다.
+ * 품번은 기준정보 > 제품관리에서 고른다(품명·업체·재질은 제품관리 값). 하한·상한은 제품의 검사 기준(표면·심부 경도 · 침탄깊이)을 불러와 고칠 수 있다.
  */
 
-const ITEMS = ['표면 경도', '심부 경도', '유효경화깊이', '비경화부 경도'];
+const ITEMS = ['표면 경도', '심부 경도', '침탄깊이', '비경화부 경도'];
+const DEPTH_ITEM = '침탄깊이'; // 단위 mm · 소수 2자리 · 경도계가 아니라 현미경 등으로 재서 손으로 입력
 const UNITS = ['HV', 'HRC', 'HRA', 'HRB', 'HB', 'mm'];
 const EMPTY = {
   productId: null, partNo: '', productName: '', itemName: '표면 경도', unit: 'HV', lsl: '', usl: '', target: '',
   decimals: 0, sampleSize: 5, useYn: 'Y', remark: '',
 };
 const num = (v) => (v === '' || v == null ? null : Number(v));
-// 제품관리의 경도 기준(표면·심부) → 이 규격의 하한·상한·단위
+// 제품관리의 검사 기준(표면·심부 경도 · 침탄깊이) → 이 규격의 하한·상한·단위
 const productHard = (p, item) => {
   if (!p) return null;
   if (item === '표면 경도' && (p.surfaceHardMin != null || p.surfaceHardMax != null)) return { lsl: p.surfaceHardMin, usl: p.surfaceHardMax, unit: p.surfaceHardUnit };
   if (item === '심부 경도' && (p.coreHardMin != null || p.coreHardMax != null)) return { lsl: p.coreHardMin, usl: p.coreHardMax, unit: p.coreHardUnit };
+  if (item === DEPTH_ITEM && (p.caseDepthMin != null || p.caseDepthMax != null)) return { lsl: p.caseDepthMin, usl: p.caseDepthMax, unit: 'mm' };
   return null;
 };
 
@@ -281,7 +283,20 @@ function SpecForm({ editing, products, user, onClose, onSaved }) {
   };
   const pickItem = (e) => {
     const it = e.target.value;
-    setF((s) => (ITEMS.includes(it) ? fillHard({ ...s, itemName: it }, product, it) : { ...s, itemName: it }));
+    setF((s) => {
+      if (!ITEMS.includes(it)) return { ...s, itemName: it };
+      let next = { ...s, itemName: it };
+      // 앞 항목에서 제품 기준으로 자동으로 채워진 하한·상한은 새 항목 기준으로 다시 채운다(손으로 고친 값은 그대로)
+      const prevH = productHard(product, s.itemName);
+      const autoFilled = prevH && num(s.lsl) === num(prevH.lsl) && num(s.usl) === num(prevH.usl);
+      if (autoFilled) next = { ...next, lsl: '', usl: '' };
+      if (!locked) {
+        // 침탄깊이는 mm · 소수 2자리, 경도 항목으로 돌아오면 mm를 경도 단위로
+        if (it === DEPTH_ITEM) next = { ...next, unit: 'mm', decimals: 2 };
+        else if (s.unit === 'mm' && it !== '비경화부 경도') next = { ...next, unit: 'HV', decimals: s.decimals === 2 ? 0 : s.decimals };
+      }
+      return fillHard(next, product, it);
+    });
   };
   const loadHard = () => {
     const h = productHard(product, f.itemName);
@@ -290,9 +305,10 @@ function SpecForm({ editing, products, user, onClose, onSaved }) {
   const hardHint = productHard(product, f.itemName);
   const productHardText = product
     ? [
-      fmtSpecRange({ lsl: product.surfaceHardMin, usl: product.surfaceHardMax, unit: product.surfaceHardUnit, decimals: 1 }) || '-',
-      fmtSpecRange({ lsl: product.coreHardMin, usl: product.coreHardMax, unit: product.coreHardUnit, decimals: 1 }) || '-',
-    ].join(' / ')
+      `표면 ${fmtSpecRange({ lsl: product.surfaceHardMin, usl: product.surfaceHardMax, unit: product.surfaceHardUnit, decimals: 1 }) || '-'}`,
+      `심부 ${fmtSpecRange({ lsl: product.coreHardMin, usl: product.coreHardMax, unit: product.coreHardUnit, decimals: 1 }) || '-'}`,
+      `침탄 ${fmtSpecRange({ lsl: product.caseDepthMin, usl: product.caseDepthMax, unit: 'mm', decimals: 2 }) || '-'}`,
+    ].join(' · ')
     : '';
 
   const preview = fmtSpecRange({ lsl: num(f.lsl), usl: num(f.usl), unit: f.unit, decimals: Number(f.decimals) });
@@ -350,12 +366,16 @@ function SpecForm({ editing, products, user, onClose, onSaved }) {
               </td>
             </tr>
             {product && (
-              <tr>
-                <th>규격 / 재질</th>
-                <td className="fs-ro" title={`${product.spec || '-'} / ${product.material || '-'}`}>{product.spec || '-'} / {product.material || '-'}</td>
-                <th>경도 (표면 / 심부)</th>
-                <td className="fs-ro" title={productHardText}>{productHardText}</td>
-              </tr>
+              <>
+                <tr>
+                  <th>규격 / 재질</th>
+                  <td className="fs-ro" colSpan={3} title={`${product.spec || '-'} / ${product.material || '-'}`}>{product.spec || '-'} / {product.material || '-'}</td>
+                </tr>
+                <tr>
+                  <th>검사 기준</th>
+                  <td className="fs-ro" colSpan={3} title="제품관리에 등록된 표면 경도 · 심부 경도 · 침탄깊이">{productHardText}</td>
+                </tr>
+              </>
             )}
             <tr>
               <th><label htmlFor="hs-item">검사 항목<em>*</em></label></th>
@@ -398,7 +418,7 @@ function SpecForm({ editing, products, user, onClose, onSaved }) {
               <td className="fs-ro">
                 {preview ? <b>{preview}</b> : <span className="fs-faint">하한 · 상한 입력</span>}
                 {hardHint && (
-                  <button type="button" className="fs-link is-accent hd-load-link" onClick={loadHard} title={`제품관리 경도 기준 ${fmtSpecRange({ lsl: hardHint.lsl, usl: hardHint.usl, unit: hardHint.unit, decimals: 1 })}을 넣습니다`}>
+                  <button type="button" className="fs-link is-accent hd-load-link" onClick={loadHard} title={`제품관리 기준 ${fmtSpecRange({ lsl: hardHint.lsl, usl: hardHint.usl, unit: hardHint.unit, decimals: f.itemName === DEPTH_ITEM ? 2 : 1 })}을 넣습니다`}>
                     제품관리 기준 넣기
                   </button>
                 )}

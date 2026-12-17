@@ -167,12 +167,12 @@ public class MonitoringServiceImpl implements MonitoringService {
     }
 
     @Override
-    public List<Alarm> getAlarmHistory(int limit) {
-        return monitoringDao.selectAlarmHistory(limit);
+    public List<Alarm> getAlarmHistory(int limit, Long tagId) {
+        return monitoringDao.selectAlarmHistory(Math.max(1, Math.min(limit, 2000)), tagId);
     }
 
     @Override
-    public List<Alarm> getAlarmHistoryRange(String from, String to) {
+    public List<Alarm> getAlarmHistoryRange(String from, String to, Long tagId) {
         LocalDateTime now = LocalDateTime.now();
         DateTimeFormatter dtf = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
         String f = (from != null && !from.isBlank()) ? from : now.minusHours(24).format(dtf);
@@ -180,6 +180,7 @@ public class MonitoringServiceImpl implements MonitoringService {
         Map<String, Object> p = new HashMap<>();
         p.put("from", f);
         p.put("to", t);
+        p.put("tagId", tagId); // 있으면 그 알람 하나만(LAMP 최근 내역 기간 조회)
         return monitoringDao.selectAlarmHistoryRange(p);
     }
 

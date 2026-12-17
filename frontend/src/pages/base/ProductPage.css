@@ -151,6 +151,7 @@ button.prd-thumb:focus-visible {
 .prd-hard { display: grid; grid-template-columns: minmax(0, 1fr) 14px minmax(0, 1fr) 84px; align-items: center; gap: 6px; }
 .prd-hard > span { text-align: center; color: var(--fs-faint); }
 .prd-hard input { text-align: right; font-variant-numeric: tabular-nums; }
+.prd-hard > span.prd-hard-unit { text-align: left; padding-left: 8px; color: var(--mes-text-sub); }
 
 /* 사진 — 작은 사진 줄 + 글자 버튼(점선 칸 · 아이콘 없음) */
 .prd-photos { padding-top: 8px !important; padding-bottom: 8px !important; }

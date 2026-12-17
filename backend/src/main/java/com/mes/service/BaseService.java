@@ -63,7 +63,7 @@ public interface BaseService {
 
     Path getProductImagePath(ProductImage image, boolean thumb);
 
-    List<Pattern> getPatternList(Long vendorId, Long productId, String useYn, String keyword);
+    List<Pattern> getPatternList(Long vendorId, Long productId, String useYn, String keyword, String equipCode);
 
     Pattern getPatternById(Long patternId);
 

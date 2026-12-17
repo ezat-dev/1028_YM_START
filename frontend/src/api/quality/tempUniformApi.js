@@ -1,4 +1,4 @@
-import axiosInstance from '../axiosInstance';
+import axiosInstance, { withAuthToken } from '../axiosInstance';
 
 // 품질관리 > 온도균일성보고서 — 로(furnace) 온도균일성조사(TUS) 기록
 
@@ -34,10 +34,10 @@ export function deleteTempUniform(id) {
 
 export function previewFileUrl(id) {
   const base = axiosInstance.defaults.baseURL;
-  return `${base}/api/quality/tempUniform/${id}/file?mode=preview`;
+  return withAuthToken(`${base}/api/quality/tempUniform/${id}/file?mode=preview`);
 }
 
 export function downloadFileUrl(id) {
   const base = axiosInstance.defaults.baseURL;
-  return `${base}/api/quality/tempUniform/${id}/file?mode=download`;
+  return withAuthToken(`${base}/api/quality/tempUniform/${id}/file?mode=download`);
 }

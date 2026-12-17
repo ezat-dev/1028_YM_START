@@ -58,7 +58,7 @@ public interface MonitoringDao {
     void deleteAlarmPlc(String plcId);
 
     List<Alarm> selectActiveAlarms(int limit);
-    List<Alarm> selectAlarmHistory(int limit);
+    List<Alarm> selectAlarmHistory(int limit, Long tagId);
     List<Alarm> selectAlarmHistoryRange(Map<String, Object> params);
     int updateAlarmUserState(Map<String, Object> params);
 

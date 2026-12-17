@@ -1,8 +1,10 @@
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate, useParams, useSearchParams } from 'react-router-dom';
 import menuRoutes from './router/routes';
 import MainLayout from './layouts/MainLayout';
 import LoginPage from './pages/LoginPage';
 import RequireAuth from './components/RequireAuth';
+import ErrorBoundary from './components/ErrorBoundary';
+import ErrorPage, { ERROR_INFO } from './pages/error/ErrorPage';
 import { AuthProvider } from './context/AuthContext';
 import { PermissionProvider } from './context/PermissionContext';
 import PermissionGate from './components/PermissionGate';
@@ -43,13 +45,25 @@ function MonitorGate() {
   );
 }
 
+// /error/401 · 403 · 404 · 500 · 503 — 로그인 없이도 열리는 오류 화면(로그인 만료로 넘어온 401 포함)
+// 401은 서버가 이미 기록했으니(?id=접수번호) 다시 보내지 않고, 나머지는 화면이 뜰 때 서버에 한 건 남긴다
+function ErrorRoute() {
+  const { code } = useParams();
+  const [sp] = useSearchParams();
+  const n = Number(code);
+  const known = ERROR_INFO[n] ? n : 404;
+  return <ErrorPage code={known} errorId={sp.get('id')} report={known !== 401} />;
+}
+
 export default function App() {
   return (
     <AuthProvider>
       <PermissionProvider>
       <BrowserRouter>
+        <ErrorBoundary>
         <Routes>
           <Route path="/login" element={<LoginPage />} />
+          <Route path="/error/:code" element={<ErrorRoute />} />
           {/* CPK·PPK 대형 모니터링 — 사이드바 없는 전체 화면 */}
           <Route
             path="/monitor/:kind"
@@ -87,7 +101,10 @@ export default function App() {
           >
             {renderMenuRoutes(menuRoutes)}
           </Route>
+          {/* 어느 화면에도 안 맞는 주소 → 404 오류 화면 */}
+          <Route path="*" element={<ErrorPage code={404} report />} />
         </Routes>
+        </ErrorBoundary>
       </BrowserRouter>
       </PermissionProvider>
     </AuthProvider>

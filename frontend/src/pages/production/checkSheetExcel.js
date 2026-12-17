@@ -90,15 +90,15 @@ export async function downloadCheckSheetExcel({ board, specs, reasons, defects }
   const specOf = (part, item) => specs.find((s) => s.partNo === part && s.itemName === item);
   let r = R0 + 2;
   (board.rows ?? []).forEach((row) => {
-    ws.getRow(r).height = 17;
-    ws.getRow(r + 1).height = 17;
-    const span = (c, v, style) => put(r, c, r + 1, c, v ?? '', style);
+    ITEMS.forEach((_, k) => { ws.getRow(r + k).height = 17; });
+    const span = (c, v, style) => put(r, c, r + ITEMS.length - 1, c, v ?? '', style);
     span(1, row.rowNo, { font: { bold: true } });
     span(2, row.outTime);
     span(3, row.vendor);
     span(4, row.partNo, { font: { bold: true } });
     put(r, 5, r, 5, row.productName ?? '');
     put(r + 1, 5, r + 1, 5, row.specText ?? '');
+    for (let k = 2; k < ITEMS.length; k += 1) put(r + k, 5, r + k, 5, '');
     span(6, row.lotNo, { font: { bold: true } });
     span(7, row.qtyKg == null ? '' : Number(row.qtyKg));
     span(8, row.defectQty ? `${Number(row.defectQty)} ${row.defectCode ?? ''}` : '', { font: { color: { argb: RED }, bold: true } });
@@ -126,7 +126,7 @@ export async function downloadCheckSheetExcel({ board, specs, reasons, defects }
     span(21, row.worker);
     span(22, row.leader);
     span(23, row.qc);
-    r += 2;
+    r += ITEMS.length;
   });
 
   // ── 코드표 · 특기사항 ──

@@ -1,4 +1,4 @@
-import axiosInstance from '../axiosInstance';
+import axiosInstance, { withAuthToken } from '../axiosInstance';
 
 // 조건관리 > 일상점검일지 — 월별 체크리스트 그리드
 
@@ -37,5 +37,5 @@ export function uploadImage(cnt, file) {
 
 export function viewImageUrl(fileName) {
   const base = axiosInstance.defaults.baseURL;
-  return `${base}/api/condition/dailyCheck/viewImage?fileName=${encodeURIComponent(fileName)}`;
+  return withAuthToken(`${base}/api/condition/dailyCheck/viewImage?fileName=${encodeURIComponent(fileName)}`);
 }

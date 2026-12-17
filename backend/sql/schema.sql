@@ -350,6 +350,8 @@ CREATE TABLE IF NOT EXISTS base_product (
     core_hard_min      DECIMAL(6,1) NULL,                     -- 심부경도 하한
     core_hard_max      DECIMAL(6,1) NULL,                     -- 심부경도 상한
     core_hard_unit     VARCHAR(5)   NOT NULL DEFAULT 'HRC',
+    case_depth_min     DECIMAL(5,2) NULL,                     -- 침탄깊이 하한 (mm)
+    case_depth_max     DECIMAL(5,2) NULL,                     -- 침탄깊이 상한 (mm)
     remark             VARCHAR(300) NOT NULL DEFAULT '',
     use_yn             CHAR(1) NOT NULL DEFAULT 'Y',
     reg_user_name      VARCHAR(50)  NOT NULL DEFAULT '',
@@ -984,3 +986,35 @@ ALTER TABLE condition_equip_check_item
 
 -- 패턴관리 호기 지정(2026-11-20): 예전 DB에는 서버가 켜질 때 자동으로 추가된다(BaseServiceImpl.ensurePatternEquipColumn).
 -- 손으로 넣을 때: ALTER TABLE base_pattern ADD COLUMN equip_code VARCHAR(20) NOT NULL DEFAULT '' COMMENT '호기(설비코드). 빈 값이면 공통' AFTER product_id, ADD INDEX idx_base_pattern_equip (equip_code);
+
+-- 로그인 토큰(출입증) — 로그인 성공 시 발급, 이후 모든 API 요청에서 검사 (2026-12-14). migration_login_token.sql 과 동일.
+CREATE TABLE IF NOT EXISTS base_login_token (
+    token_id      BIGINT AUTO_INCREMENT PRIMARY KEY,
+    token_hash    CHAR(64) NOT NULL COMMENT '토큰 SHA-256(원본 미저장)',
+    user_id       BIGINT NOT NULL COMMENT 'base_user.user_id',
+    created_at    DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    last_used_at  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    expires_at    DATETIME NOT NULL,
+    UNIQUE KEY uq_base_login_token_hash (token_hash),
+    KEY idx_base_login_token_user (user_id),
+    KEY idx_base_login_token_exp (expires_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- 오류 화면 호출 기록 (2026-12-14). migration_error_log.sql 과 동일.
+CREATE TABLE IF NOT EXISTS base_error_log (
+    log_id        BIGINT AUTO_INCREMENT PRIMARY KEY,
+    occurred_at   DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '발생 시각',
+    error_code    INT NOT NULL COMMENT '401/403/404/405/413/500/503 등',
+    source        VARCHAR(10) NOT NULL COMMENT 'SERVER=서버가 직접 본 오류, CLIENT=화면이 보고한 오류',
+    user_id       BIGINT NULL COMMENT '로그인한 사용자(유효한 토큰이 있을 때만)',
+    login_id      VARCHAR(50) NULL,
+    client_ip     VARCHAR(50) NULL,
+    http_method   VARCHAR(10) NULL COMMENT 'GET/POST/…, 화면 보고는 PAGE',
+    request_url   VARCHAR(500) NULL COMMENT '접속한 주소(경로)',
+    query_string  VARCHAR(1000) NULL COMMENT '파라미터(쿼리). token/password 등은 ***',
+    referer       VARCHAR(500) NULL,
+    user_agent    VARCHAR(300) NULL,
+    message       VARCHAR(500) NULL COMMENT '사유',
+    KEY idx_base_error_log_dt (occurred_at),
+    KEY idx_base_error_log_code (error_code, occurred_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

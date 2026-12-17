@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import './SimpleTable.css';
 
 /**
@@ -13,6 +13,9 @@ import './SimpleTable.css';
  * 항상 같아 컬럼이 어긋나지 않는다.
  *
  * columns: [{ key, title, width, align?, fixed?, sortValue?(row), render?(row, index), onCellClick?(row) }]
+ *
+ * chunk: 건수가 많을 때(제품 1만 건 등) 처음에 chunk줄만 그리고, 아래로 스크롤하면 chunk줄씩 더 그린다.
+ *        전체 선택 · 정렬은 데이터 전체 기준이다. 0이면 전부 그린다(기본).
  */
 export default function SimpleTable({
   columns,
@@ -24,8 +27,11 @@ export default function SimpleTable({
   onSelectionChange,
   loading = false,
   emptyText = '데이터가 없습니다.',
+  chunk = 0,
 }) {
   const [sort, setSort] = useState(null);
+  const [shown, setShown] = useState(chunk || Infinity);
+  const moreRef = useRef(null);
 
   const sorted = useMemo(() => {
     if (!sort) return data;
@@ -43,6 +49,22 @@ export default function SimpleTable({
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data, sort]);
+
+  // 목록이 바뀌거나 정렬을 바꾸면 처음부터 다시
+  useEffect(() => { setShown(chunk || Infinity); }, [data, sort, chunk]);
+  const visible = chunk ? sorted.slice(0, shown) : sorted;
+  const hasMore = visible.length < sorted.length;
+
+  // 맨 아래 줄이 보이면 더 그린다
+  useEffect(() => {
+    const el = moreRef.current;
+    if (!hasMore || !el) return undefined;
+    const io = new IntersectionObserver((es) => {
+      if (es.some((e) => e.isIntersecting)) setShown((s) => s + chunk);
+    }, { rootMargin: '600px 0px' });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [hasMore, visible.length, chunk]);
 
   const { gridTemplate, minWidth } = useMemo(() => {
     const parts = selectable ? ['40px'] : [];
@@ -117,12 +139,13 @@ export default function SimpleTable({
         ) : sorted.length === 0 ? (
           <div className="stbl-empty">{emptyText}</div>
         ) : (
-          sorted.map((row, idx) => {
+          visible.map((row, idx) => {
             const key = rowKey(row);
             const selected = !!selectedKeys?.has(key);
             return (
               <div
                 key={key}
+                data-key={key}
                 className={`stbl-row${selected ? ' selected' : ''}`}
                 style={rowStyle}
                 onDoubleClick={() => onRowDoubleClick?.(row)}
@@ -145,6 +168,11 @@ export default function SimpleTable({
               </div>
             );
           })
+        )}
+        {hasMore && (
+          <div ref={moreRef} className="stbl-empty stbl-more">
+            {visible.length.toLocaleString()} / {sorted.length.toLocaleString()}건 · 스크롤하면 더 나옵니다
+          </div>
         )}
       </div>
       </div>

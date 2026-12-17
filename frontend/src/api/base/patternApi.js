@@ -2,7 +2,8 @@ import axiosInstance from '../axiosInstance';
 
 // 기준정보 > 패턴관리 — 제품·거래처 정보(품번, 품명, 규격, 재질, 경도)는 조인해서 같이 온다
 
-export function getList(vendorId, productId, useYn, keyword) {
+// equipCode: 비우면 전체 호기, '-'면 공통, 그 밖에는 그 호기(MBF1…)만 — 패턴이 수만 건이라 화면은 호기별로 받는다
+export function getList(vendorId, productId, useYn, keyword, equipCode) {
   return axiosInstance
     .get('/api/base/pattern', {
       params: {
@@ -10,6 +11,7 @@ export function getList(vendorId, productId, useYn, keyword) {
         productId: productId || undefined,
         useYn: useYn || undefined,
         keyword: keyword || undefined,
+        equipCode: equipCode || undefined,
       },
     })
     .then((res) => res.data);

@@ -1,4 +1,4 @@
-import axiosInstance from '../axiosInstance';
+import axiosInstance, { withAuthToken } from '../axiosInstance';
 
 // 조건관리 > 관리계획서 및 작업표준서 — 문서 라이브러리(등록/수정/삭제 + 미리보기/다운로드)
 
@@ -26,10 +26,10 @@ export function deleteDoc(id) {
 
 export function previewUrl(id) {
   const base = axiosInstance.defaults.baseURL;
-  return `${base}/api/condition/standard/${id}/file?mode=preview`;
+  return withAuthToken(`${base}/api/condition/standard/${id}/file?mode=preview`);
 }
 
 export function downloadUrl(id) {
   const base = axiosInstance.defaults.baseURL;
-  return `${base}/api/condition/standard/${id}/file?mode=download`;
+  return withAuthToken(`${base}/api/condition/standard/${id}/file?mode=download`);
 }

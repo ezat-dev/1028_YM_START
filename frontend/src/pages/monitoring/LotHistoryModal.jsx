@@ -1,16 +1,18 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 import Modal from '../../components/ui/Modal';
-import { SLOT_COUNT, stageOfSlot } from '../../constants/furnaceLayout';
+import { SLOT_COUNT, STAGE_GROUPS, stageOfSlot } from '../../constants/furnaceLayout';
 import { buildLotHistory } from '../../mocks/lotHistoryMock';
 import { getHistoryRange } from '../../api/monitoring/alarmApi';
+import LotHardness from './LotHardness';
 import './LotHistoryModal.css';
 
 /*
  * LOT 트래킹 > 최근 배출 LOT 하나의 이력 팝업.
  * 위: 요약 / 온도 추이(투입 ~ 배출 시간대, 소입로 | 소려로 · 유조 · 세정) / LOT 구간 알람(그 시간대 그 설비 알람 이력)
- * 아래: 구간(통과 시점 · 그 칸에 있는 동안 온도) | 열처리 조건 · 경도 검사 · 같은 묶음 LOT
+ * 아래: 열처리 조건 | 경도 검사(측정점마다) → 맨 아래 구간(통과 시점 · 그 구간에 있는 동안 온도)
+ * 한 LOT = 바코드 하나에 여러 통 — 묶음(배치) 개념은 따로 두지 않는다
  * 트래킹은 칸이 밀리는 시점만 알 수 있어 구간마다 '통과 시점' 하나만 보여 준다(들어옴 · 나감 신호 없음).
  * 온도 · 조건 · 경도는 목업(mocks/lotHistoryMock.js), 알람은 ez_scada 알람 이력 실데이터.
  */
@@ -36,28 +38,51 @@ const INKS = ['#0d1726', '#34465c', '#5d6f84', '#8796a8', '#aab5c2'];
 const DASH = { q: undefined, t: undefined, aux: '4 3' };
 const ALARM_WIN_MS = 6 * 3600 * 1000; // 투입 전에 나서 아직 안 풀린 알람도 잡으려고 앞쪽을 넉넉히 조회
 
-/** 같은 묶음 LOT — 같은 호기에서 같은 패턴으로 앞뒤로 이어진 LOT 전부(배출된 것 + 아직 로 안). 목록은 칸 안에서 스크롤 */
-function batchOf(lot, lane) {
-  if (!lane) return [];
-  const all = [
-    ...(lane.recentOut ?? []).map((r) => ({ ...r, out: true })),
-    ...(lane.trays ?? []).filter((t) => !t.leaving).map((t) => ({ ...t, out: false })),
-  ].sort((a, b) => a.enterAt - b.enterAt);
-  const i = all.findIndex((x) => x.lotNo === lot.lotNo);
-  if (i < 0) return [];
-  let a = i;
-  let b = i;
-  while (a > 0 && all[a - 1].patternCode === lot.patternCode) a -= 1;
-  while (b < all.length - 1 && all[b + 1].patternCode === lot.patternCode) b += 1;
-  return all.slice(a, b + 1);
-}
+// 구간 이름은 묶음 이름으로 — 소입로 · 소려로는 존으로 나누지 않고 한 구간(소입로 3존 → 소입로)
+const GROUP_LABEL = Object.fromEntries(STAGE_GROUPS.map((g) => [g.kind, g.label]));
+const stageLabel = (s) => GROUP_LABEL[s.kind] ?? s.name;
 
 /** 그 시각에 LOT가 있던 구간 이름 */
 function whereAt(lot, t) {
   if (t < lot.enterAt) return '투입 전';
   if (t > lot.outAt) return '배출 후';
   const per = (lot.outAt - lot.enterAt) / SLOT_COUNT;
-  return stageOfSlot(Math.min(SLOT_COUNT - 1, Math.floor((t - lot.enterAt) / per))).name;
+  return stageLabel(stageOfSlot(Math.min(SLOT_COUNT - 1, Math.floor((t - lot.enterAt) / per))));
+}
+
+/**
+ * 구간 표 줄 — 같은 종류의 이어진 칸(소입로 1~5존 · 소려로 1~4존)을 한 줄로.
+ * 통과 시점은 그 구간에 처음 들어간 시각(입구 쪽 첫 존), 온도는 있는 존 전부를 묶어서
+ * (설정 범위 · 전체 평균 · 전체 최저 ~ 최고), 판정은 한 존이라도 벗어나면 이탈.
+ */
+function mergeStages(stages) {
+  const out = [];
+  stages.forEach((s) => {
+    const last = out[out.length - 1];
+    if (last && last.kind === s.kind) last.parts.push(s);
+    else out.push({ key: s.kind === 'q' || s.kind === 't' ? s.kind : s.key, kind: s.kind, name: stageLabel(s), parts: [s] });
+  });
+  return out.map((g) => {
+    const live = g.parts.filter((p) => !p.none);
+    if (!live.length) return { ...g, none: true };
+    const sig = live.filter((p) => p.sp != null);
+    const base = { ...g, at: live[0].at };
+    if (!sig.length) return { ...base, sp: null };
+    const sps = sig.map((p) => p.sp);
+    return {
+      ...base,
+      spLo: Math.min(...sps),
+      spHi: Math.max(...sps),
+      tol: Math.max(...sig.map((p) => p.tol)),
+      sp: sps[0],
+      avg: sig.reduce((a, p) => a + p.avg, 0) / sig.length,
+      min: Math.min(...sig.map((p) => p.min)),
+      max: Math.max(...sig.map((p) => p.max)),
+      minBad: sig.some((p) => p.min < p.sp - p.tol),
+      maxBad: sig.some((p) => p.max > p.sp + p.tol),
+      judge: sig.some((p) => p.judge === 'out') ? 'out' : 'ok',
+    };
+  });
 }
 
 function TrendTip({ active, payload, label }) {
@@ -101,7 +126,7 @@ function TrendPanel({ title, chans, rows, lot }) {
   );
 }
 
-export default function LotHistoryModal({ lot, lane, pattern, onPick, onClose }) {
+export default function LotHistoryModal({ lot, lane, pattern, onClose }) {
   const navigate = useNavigate();
   const h = useMemo(
     () => buildLotHistory({ lot, code: lot.code, pattern, pitchSec: lane?.pitchSec, alarm: lane?.alarm }),
@@ -109,16 +134,9 @@ export default function LotHistoryModal({ lot, lane, pattern, onPick, onClose })
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [lot.lotNo, lot.code, pattern?.patternCode],
   );
-  const batch = batchOf(lot, lane);
-  // 같은 묶음 목록 — 연 LOT가 칸 가운데 오게(LOT를 바꿀 때만, 조회 갱신 때는 스크롤을 건드리지 않음)
-  const batchRef = useRef(null);
-  useEffect(() => {
-    const ol = batchRef.current;
-    const me = ol?.querySelector('.is-me');
-    if (ol && me) ol.scrollTop = me.offsetTop - (ol.clientHeight - me.offsetHeight) / 2;
-  }, [lot.lotNo]);
   const total = lot.outAt - lot.enterAt;
-  const outStages = h.stages.filter((s) => s.judge === 'out');
+  const stageRows = useMemo(() => mergeStages(h.stages), [h]);
+  const outStages = stageRows.filter((s) => s.judge === 'out');
 
   // ── LOT 구간 알람 — 투입 ~ 배출 사이에 켜져 있던 그 설비 알람(ez_scada 이력) ──
   const [alarmRows, setAlarmRows] = useState(null); // null = 조회 중
@@ -190,7 +208,7 @@ export default function LotHistoryModal({ lot, lane, pattern, onPick, onClose })
 
         {/* ── 온도 추이: 투입 ~ 배출 시간대 ── */}
         <section className="lhy-sec">
-          <h4>온도 추이 <small>{hms(lot.enterAt)} ~ {hms(lot.outAt)} · 투입부터 배출까지</small></h4>
+          <h4>온도 추이</h4>
           <div className="lhy-trends">
             <TrendPanel title="소입로" chans={qChans} rows={trendRows} lot={lot} />
             <TrendPanel title="소려로 · 유조 · 세정" chans={otherChans} rows={trendRows} lot={lot} />
@@ -199,7 +217,7 @@ export default function LotHistoryModal({ lot, lane, pattern, onPick, onClose })
 
         {/* ── LOT 구간 알람 ── */}
         <section className="lhy-sec">
-          <h4>LOT 구간 알람 <small>{alarmRows == null ? '조회 중' : `${alarms.length}건`} · {lot.code} · 투입 ~ 배출 사이에 켜져 있던 알람</small></h4>
+          <h4>LOT 구간 알람</h4>
           <table className="lhy-table">
             <colgroup><col style={{ width: 92 }} /><col style={{ width: 92 }} /><col style={{ width: 96 }} /><col style={{ width: 150 }} /><col /></colgroup>
             <thead><tr><th>발생</th><th>해제</th><th className="is-r">지속</th><th>LOT 위치</th><th>내용</th></tr></thead>
@@ -222,96 +240,66 @@ export default function LotHistoryModal({ lot, lane, pattern, onPick, onClose })
         </section>
 
         <div className="lhy-grid">
-          {/* ── 구간 ── */}
+          {/* ── 열처리 조건 ── */}
           <section className="lhy-sec">
-            <h4>구간 <small>통과 시점 · 그 칸에 있는 동안 온도</small></h4>
+            <h4>열처리 조건</h4>
             <table className="lhy-table">
-              <colgroup><col style={{ width: '24%' }} /><col /><col /><col /><col style={{ width: '20%' }} /><col style={{ width: 64 }} /></colgroup>
-              <thead>
-                <tr>
-                  <th>구간</th><th>통과 시점</th>
-                  <th className="is-r">설정</th><th className="is-r">평균</th><th className="is-r">최저 ~ 최고</th><th className="is-r">판정</th>
-                </tr>
-              </thead>
+              <colgroup><col style={{ width: 112 }} /><col /><col /></colgroup>
+              <thead><tr><th>항목</th><th className="is-r">설정</th><th className="is-r">실적</th></tr></thead>
               <tbody>
-                {h.stages.map((s) => (
-                  <tr key={s.key} className={s.none ? 'is-none' : s.judge === 'out' ? 'is-out' : ''}>
-                    <td>{s.name}</td>
-                    <td>{s.none ? '-' : hms(s.at)}</td>
-                    {s.none ? (
-                      <td className="is-r" colSpan={4}>해당 존 없음</td>
-                    ) : s.sp == null ? (
-                      <td className="is-r" colSpan={4}>온도 신호 없음</td>
-                    ) : (
-                      <>
-                        <td className="is-r">{num(s.sp, 0)}<small> ±{s.tol}</small></td>
-                        <td className="is-r">{num(s.avg)}</td>
-                        <td className="is-r"><span className={s.min < s.sp - s.tol ? 'is-bad' : ''}>{num(s.min)}</span> ~ <span className={s.max > s.sp + s.tol ? 'is-bad' : ''}>{num(s.max)}</span></td>
-                        <td className="is-r">{s.judge === 'out' ? <b className="is-bad">이탈</b> : '정상'}</td>
-                      </>
-                    )}
-                  </tr>
-                ))}
+                {h.cond.map((c) => {
+                  // 존마다 값이 있는 줄(소입로 · 소려로 온도)은 1존부터 ' · '로 이어서 — 줄 하나에
+                  const show = (one, many) => (many ? many.map((v) => num(v, c.dec)).join(' · ') : num(one, c.dec));
+                  const zones = c.sps ? `${c.sps.length}개 존 · 1존부터` : undefined;
+                  return (
+                    <tr key={c.key}>
+                      <td title={zones}>{c.name}</td>
+                      <td className="is-r" title={zones}>{show(c.sp, c.sps)}<small> {c.unit}</small></td>
+                      <td className="is-r" title={zones}>{show(c.act, c.acts)}<small> {c.unit}</small></td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </section>
 
-          <aside className="lhy-side">
-            {/* ── 열처리 조건 ── */}
-            <section className="lhy-sec">
-              <h4>열처리 조건</h4>
-              <table className="lhy-table">
-                <thead><tr><th>항목</th><th className="is-r">설정</th><th className="is-r">실적</th></tr></thead>
-                <tbody>
-                  {h.cond.map((c) => (
-                    <tr key={c.key}>
-                      <td>{c.name}</td>
-                      <td className="is-r">{num(c.sp, c.dec)}<small> {c.unit}</small></td>
-                      <td className="is-r">{num(c.act, c.dec)}<small> {c.unit}</small></td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </section>
-
-            {/* ── 경도 검사 ── */}
-            <section className="lhy-sec">
-              <h4>경도 검사 <small>규격 {h.hardness.spec.lsl} ~ {h.hardness.spec.usl} {h.hardness.spec.unit}</small></h4>
-              {h.hardness.state === 'done' && (
-                <div className="lhy-hard">
-                  <div className="lhy-hard-top"><span>평균</span><b>{num(h.hardness.avg)}</b><small>{h.hardness.spec.unit}</small><em className={h.hardness.ok ? '' : 'is-bad'}>{h.hardness.ok ? '합격' : '불합격'}</em></div>
-                  <div className="lhy-hard-vals">{h.hardness.values.map((v, i) => <span key={i} className={v < h.hardness.spec.lsl || v > h.hardness.spec.usl ? 'is-bad' : ''}>{v}</span>)}</div>
-                </div>
-              )}
-              {h.hardness.state === 'need' && <p className="lhy-empty is-strong">측정 필요 — 알람 구간을 통과한 LOT입니다.</p>}
-              {h.hardness.state === 'sample' && <p className="lhy-empty">이 LOT는 측정 대상이 아닙니다. 같은 묶음 대표 LOT 결과를 따릅니다.</p>}
-            </section>
-
-            {/* ── 같은 묶음 ── */}
-            <section className="lhy-sec">
-              <h4>같은 묶음 LOT <small>{batch.length}개 · {lot.patternCode}</small></h4>
-              <ol className="lhy-batch" ref={batchRef}>
-                {batch.map((b) => {
-                  const me = b.lotNo === lot.lotNo;
-                  const body = (
-                    <>
-                      <b>{b.lotNo}</b>
-                      <span>{b.out ? `배출 ${hm(b.outAt)}` : `로 안 · ${stageOfSlot(b.slot).name}`}</span>
-                      <small>{b.alarmPass ? '품질 확인' : ''}</small>
-                    </>
-                  );
-                  return (
-                    <li key={b.lotNo} className={me ? 'is-me' : ''}>
-                      {b.out && !me
-                        ? <button type="button" onClick={() => onPick({ ...b, code: lot.code })} title="이 LOT 이력 보기">{body}</button>
-                        : <div>{body}</div>}
-                    </li>
-                  );
-                })}
-              </ol>
-            </section>
-          </aside>
+          {/* ── 경도 검사 — 품질관리 > 경도측정과 같은 측정 기록. 없으면 여기서 바로 입력 ── */}
+          <LotHardness lot={lot} needHint={lot.alarmPass} demo={!!lot.demoMeasured} />
         </div>
+
+        {/* ── 구간 ── */}
+        <section className="lhy-sec">
+          <h4>구간</h4>
+          <table className="lhy-table">
+            <colgroup><col style={{ width: '24%' }} /><col /><col /><col /><col style={{ width: '20%' }} /><col style={{ width: 64 }} /></colgroup>
+            <thead>
+              <tr>
+                <th>구간</th><th>통과 시점</th>
+                <th className="is-r">설정</th><th className="is-r">평균</th><th className="is-r">최저 ~ 최고</th><th className="is-r">판정</th>
+              </tr>
+            </thead>
+            <tbody>
+              {stageRows.map((s) => (
+                <tr key={s.key} className={s.none ? 'is-none' : s.judge === 'out' ? 'is-out' : ''}>
+                  <td>{s.name}</td>
+                  <td>{s.none ? '-' : hms(s.at)}</td>
+                  {s.none ? (
+                    <td className="is-r" colSpan={4}>해당 구간 없음</td>
+                  ) : s.sp == null ? (
+                    <td className="is-r" colSpan={4}>온도 신호 없음</td>
+                  ) : (
+                    <>
+                      <td className="is-r">{s.spLo === s.spHi ? num(s.spLo, 0) : `${num(s.spLo, 0)} ~ ${num(s.spHi, 0)}`}<small> ±{s.tol}</small></td>
+                      <td className="is-r">{num(s.avg)}</td>
+                      <td className="is-r"><span className={s.minBad ? 'is-bad' : ''}>{num(s.min)}</span> ~ <span className={s.maxBad ? 'is-bad' : ''}>{num(s.max)}</span></td>
+                      <td className="is-r">{s.judge === 'out' ? <b className="is-bad">이탈</b> : '정상'}</td>
+                    </>
+                  )}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
       </div>
     </Modal>
   );

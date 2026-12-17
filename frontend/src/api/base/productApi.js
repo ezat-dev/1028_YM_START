@@ -1,4 +1,4 @@
-import axiosInstance from '../axiosInstance';
+import axiosInstance, { withAuthToken } from '../axiosInstance';
 
 // 기준정보 > 제품관리 — 목록에 각 제품의 images(slot 순)까지 같이 온다
 
@@ -44,5 +44,5 @@ export function imageUrl(imageId, { thumb = false, download = false } = {}) {
   const q = [];
   if (thumb) q.push('thumb=true');
   if (download) q.push('mode=download');
-  return `${axiosInstance.defaults.baseURL}/api/base/product/image/${imageId}${q.length ? `?${q.join('&')}` : ''}`;
+  return withAuthToken(`${axiosInstance.defaults.baseURL}/api/base/product/image/${imageId}${q.length ? `?${q.join('&')}` : ''}`);
 }

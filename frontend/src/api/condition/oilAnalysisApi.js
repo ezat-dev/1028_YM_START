@@ -1,4 +1,4 @@
-import axiosInstance from '../axiosInstance';
+import axiosInstance, { withAuthToken } from '../axiosInstance';
 
 // 조건관리 > 열처리유성상분석 — 설비별 오일 성상분석 PDF 등록대장
 
@@ -34,10 +34,10 @@ export function deleteDoc(id) {
 
 export function previewFileUrl(id, slot) {
   const base = axiosInstance.defaults.baseURL;
-  return `${base}/api/condition/oilAnalysis/${id}/file/${slot}?mode=preview`;
+  return withAuthToken(`${base}/api/condition/oilAnalysis/${id}/file/${slot}?mode=preview`);
 }
 
 export function downloadFileUrl(id, slot) {
   const base = axiosInstance.defaults.baseURL;
-  return `${base}/api/condition/oilAnalysis/${id}/file/${slot}?mode=download`;
+  return withAuthToken(`${base}/api/condition/oilAnalysis/${id}/file/${slot}?mode=download`);
 }

@@ -210,12 +210,16 @@ public class BaseDaoImpl implements BaseDao {
     }
 
     @Override
-    public List<Pattern> selectPatternList(Long vendorId, Long productId, String useYn, String keyword) {
+    public List<Pattern> selectPatternList(Long vendorId, Long productId, String useYn, String keyword, String equipCode) {
         Map<String, Object> p = new HashMap<>();
         p.put("vendorId", vendorId);
         p.put("productId", productId);
         p.put("useYn", useYn);
         p.put("keyword", keyword);
+        // equipCode: 비어 있으면 전체 호기, "-"면 공통(호기 칸이 빈 값)만, 그 밖에는 그 호기만
+        boolean commonOnly = "-".equals(equipCode);
+        p.put("commonOnly", commonOnly);
+        p.put("equipCode", commonOnly ? null : equipCode);
         return sqlSession.selectList("PatternMapper.selectList", p);
     }
 

@@ -86,7 +86,7 @@ public interface BaseDao {
 
     void deleteProductImage(Long imageId);
 
-    List<Pattern> selectPatternList(Long vendorId, Long productId, String useYn, String keyword);
+    List<Pattern> selectPatternList(Long vendorId, Long productId, String useYn, String keyword, String equipCode);
 
     /** base_pattern에 호기(equip_code) 칸이 없으면 추가 — 서버 시작 때 한 번 */
     void ensurePatternEquipColumn();

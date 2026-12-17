@@ -1,15 +1,24 @@
 import { createContext, useContext, useState } from 'react';
+import axiosInstance, { getAuthToken } from '../api/axiosInstance';
 
 const STORAGE_KEY = 'mes_user';
 const AuthContext = createContext(null);
 
 function readStoredUser() {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY) || sessionStorage.getItem(STORAGE_KEY);
-    return raw ? JSON.parse(raw) : null;
-  } catch {
-    return null;
+  // 두 저장소를 모두 보고 토큰이 있는 쪽을 쓴다. 토큰이 없는 옛 로그인 정보(서버가 모든 API에 토큰을 요구하기 전 것)는
+  // 쓸 수 없으니 지우고, 없으면 로그인 화면으로 보낸다. (한쪽의 옛 정보가 다른 쪽의 정상 로그인을 가리지 않게)
+  for (const store of [localStorage, sessionStorage]) {
+    try {
+      const raw = store.getItem(STORAGE_KEY);
+      if (!raw) continue;
+      const u = JSON.parse(raw);
+      if (u?.token) return u;
+      store.removeItem(STORAGE_KEY);
+    } catch {
+      // 저장소 접근 불가 · 깨진 값은 건너뜀
+    }
   }
+  return null;
 }
 
 export function AuthProvider({ children }) {
@@ -30,6 +39,11 @@ export function AuthProvider({ children }) {
   };
 
   const logout = () => {
+    // 서버에서도 토큰을 폐기한다(실패해도 로그아웃은 진행). 보관 정보를 지우기 전에 토큰을 직접 실어 보낸다.
+    const token = getAuthToken();
+    if (token) {
+      axiosInstance.post('/api/base/logout', null, { headers: { Authorization: `Bearer ${token}` } }).catch(() => {});
+    }
     setUser(null);
     try {
       localStorage.removeItem(STORAGE_KEY);

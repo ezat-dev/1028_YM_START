@@ -30,6 +30,8 @@ public class Product {
     private BigDecimal coreHardMin; // 심부경도 하한
     private BigDecimal coreHardMax; // 심부경도 상한
     private String coreHardUnit; // HRC | HV | HB | HRB
+    private BigDecimal caseDepthMin; // 침탄깊이 하한 (mm)
+    private BigDecimal caseDepthMax; // 침탄깊이 상한 (mm)
     private String remark; // 비고
     private String useYn; // 사용여부 Y/N
     private String regUserName; // 등록자
@@ -188,6 +190,22 @@ public class Product {
 
     public void setCoreHardUnit(String coreHardUnit) {
         this.coreHardUnit = coreHardUnit;
+    }
+
+    public BigDecimal getCaseDepthMin() {
+        return caseDepthMin;
+    }
+
+    public void setCaseDepthMin(BigDecimal caseDepthMin) {
+        this.caseDepthMin = caseDepthMin;
+    }
+
+    public BigDecimal getCaseDepthMax() {
+        return caseDepthMax;
+    }
+
+    public void setCaseDepthMax(BigDecimal caseDepthMax) {
+        this.caseDepthMax = caseDepthMax;
     }
 
     public String getRemark() {

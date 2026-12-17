@@ -24,9 +24,9 @@ import { STAGES, SLOT_COUNT } from '../constants/furnaceLayout';
 const rand = (a, b) => a + Math.random() * (b - a);
 const pad = (n, l = 2) => String(n).padStart(l, '0');
 
-// 목업 이송 주기 — 실제 설비(수 분 간격)보다 짧게 잡아 화면에서 이송을 볼 수 있게 했다
-const PITCH_MIN_MS = 38000;
-const PITCH_MAX_MS = 58000;
+// 목업 이송 주기 — 실제 설비처럼 수 분 간격(호기마다 3~5분, 6개 호기 합쳐 대략 40초에 한 번 배출)
+const PITCH_MIN_MS = 180000;
+const PITCH_MAX_MS = 300000;
 // 장입 방식 — 같은 제품 4개를 연달아 넣고, 3~4칸 비운 뒤 다음 묶음
 const BATCH_SIZE = 4;
 const GAP_MIN = 3;

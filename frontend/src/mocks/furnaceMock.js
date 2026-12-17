@@ -38,14 +38,23 @@ const FALLBACK_PATTERNS = [
   { patternCode: 'PT-DEMO3', patternName: '기본', company: '회사명_3', partNo: 'DEMO-003', productName: '부시', q: [850, 870, 880, 880, 840], t: [200, 200, 195, 190, 190], cp: 0.75, qs: 40, ts: 34, unit: 'Hz', charge: 300 },
 ];
 
+// 존 설정 온도 — 패턴에 비어 있는 존은 바로 앞 존 값으로(뒤쪽 존이 비어 850 · 170 같은 엉뚱한 값이 끼지 않게).
+// 1존부터 비어 있으면 뒤의 첫 값, 전부 비면 기본값
+function fillZones(vals, def) {
+  const nums = vals.map((v) => (v == null || v === '' ? null : Number(v)));
+  const first = nums.find((v) => v != null) ?? def;
+  let last = first;
+  return nums.map((v) => { if (v != null) last = v; return v ?? last; });
+}
+
 function fromApi(p) {
   return {
     patternCode: p.patternCode,
     patternName: p.patternName,
     partNo: p.partNo,
     productName: p.productName,
-    q: [p.q1Zone, p.q2Zone, p.q3Zone, p.q4Zone, p.q5Zone].map((v) => (v == null ? 850 : Number(v))),
-    t: [p.t1Zone, p.t2Zone, p.t3Zone, p.t4Zone, p.t5Zone].map((v) => (v == null ? 170 : Number(v))),
+    q: fillZones([p.q1Zone, p.q2Zone, p.q3Zone, p.q4Zone, p.q5Zone], 850),
+    t: fillZones([p.t1Zone, p.t2Zone, p.t3Zone, p.t4Zone, p.t5Zone], 170),
     cp: p.cp == null ? null : Number(p.cp),
     qs: p.quenchSpeed == null ? null : Number(p.quenchSpeed),
     ts: p.temperSpeed == null ? null : Number(p.temperSpeed),

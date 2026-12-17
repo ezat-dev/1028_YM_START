@@ -13,6 +13,7 @@
   --faint: #7d8793;
   --rule: #c7cdd4;       /* 구간 묶음 경계 · 표 테두리 */
   --hair: #e8ebef;       /* 존 사이 · 줄 사이 */
+  --row-line: #a3acb6;   /* 호기 사이 — 구간 경계(--rule)보다 한 단계 진하게 */
   --red: #b8320f;        /* 지금 난 알람만 */
   --pick: #1f5fbf;
 }
@@ -41,7 +42,7 @@
 /* ── 작업면: 표 하나 ── */
 .lt-table { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--rule); border-radius: 8px; background: #fff; }
 /* 호기 = 설비 칸 | 줄 이름(온도 · 알람 · LOT) | 3줄 본문. 호기 사이는 진한 선 */
-.lt-row { flex: 1; min-height: 96px; display: grid; grid-template-columns: var(--name-w) var(--sub-w) minmax(0, 1fr); border-bottom: 1px solid var(--rule); }
+.lt-row { flex: 1; min-height: 96px; display: grid; grid-template-columns: var(--name-w) var(--sub-w) minmax(0, 1fr); border-bottom: 1px solid var(--row-line); }
 .lt-row:last-child { border-bottom: 0; }
 .lt-cols { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); }
 
@@ -216,6 +217,7 @@
 .lt-done-code { font-weight: 500; color: var(--sub); }
 .lt-done-res { text-align: right; font-size: 12.5px; color: var(--faint); }
 .lt-done-res.is-check { font-weight: 600; color: var(--ink); }
+.lt-done-res.is-todo { color: var(--ink); }
 .lt-done-empty { padding: 20px 14px; font-size: 12.5px; color: var(--faint); }
 @media (max-width: 1480px) { .lt-page { --done-w: 280px; } }
 @media (max-width: 1100px) { .lt-board { grid-template-columns: minmax(0, 1fr); } .lt-done { max-height: 320px; } }

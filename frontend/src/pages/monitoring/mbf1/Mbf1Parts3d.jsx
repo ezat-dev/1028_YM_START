@@ -1,6 +1,6 @@
 import { useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
-import { MAT, Box, Cyl, Beam, Motor, Belt, Chute, useSpin } from '../mbf3/parts';
+import { MAT, Box, Cyl, Beam, Motor, Belt, Chute, useSpin, reduceMotion } from '../mbf3/parts';
 import { EQ, PIT, CHUTES, BELT_Y } from '../mbf3/layout3d';
 import { OIL_DROP_X, oilDrops } from '../mbf3/flow';
 import { SwimmingShark } from '../mbf3/equipment';
@@ -12,7 +12,6 @@ import { SwimmingShark } from '../mbf3/equipment';
  *  - ChuteVibrator: 출구 슈트 진동기(방청조 배출 끝) — 「출구 슈트 진동기 운전」
  */
 
-const reduceMotion = () => typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
 const SLOSH_S = 4; // 덩어리가 빠진 뒤 출렁임이 이어지는 시간(초)
 const SPLASH = 10; // 튀는 기름 방울 수
@@ -21,7 +20,8 @@ const RING_S = 1.6; // 물결 고리가 보이는 시간(초)
 
 /**
  * 유조 — 바닥 구덩이에 묻힌 위가 열린 초록 탱크 · 기름 면(제품이 빠지면 출렁, 교반기 운전 중엔 잔물결) · 기름 속에서 올라오는 컨베이어 · 열교환기.
- * at: 자리를 직접 줄 때 { x0, x1, conv, top, sink(묻힌 깊이), dropX(제품이 빠지는 X), chute(소입 슈트, null이면 안 그림), ripple(false면 낙하 물결 없음) } — 없으면 3호기 자리 기준
+ * at: 자리를 직접 줄 때 { x0, x1, conv, top, sink(묻힌 깊이), dropX(제품이 빠지는 X), chute(소입 슈트, null이면 안 그림), ripple(false면 낙하 물결 없음),
+ *   noConv(true면 탱크 컨베이어를 안 그림 — 2호기는 유절 컨베이어 부품이 탱크 안부터 그린다) } — 없으면 3호기 자리 기준
  */
 export function OilTank1({ on, dropsAt = oilDrops, at, shark = false }) {
   const { x0, x1, conv, top } = at ?? EQ.oil;
@@ -121,10 +121,14 @@ export function OilTank1({ on, dropsAt = oilDrops, at, shark = false }) {
         <Cyl p={[x0 + 0.7, H - 0.35, -D / 2 + 0.35]} r={0.04} h={1.2} m={MAT.steelDark} />
       </group>
       {chute && <Chute a={chute[0]} b={chute[1]} w={1.3} />}
-      <Belt a={[...conv, 0]} b={top} w={1.2} on={on.conv} side={MAT.greenDark} />
-      <Beam a={[top[0] - 0.5, 0, 0.75]} b={[top[0] - 0.5, top[1] - 0.25, 0.75]} t={0.09} m={MAT.greenDark} />
-      <Beam a={[top[0] - 0.5, 0, -0.75]} b={[top[0] - 0.5, top[1] - 0.25, -0.75]} t={0.09} m={MAT.greenDark} />
-      <Motor p={[top[0] - 0.2, top[1] + 0.35, -0.9]} axis="z" len={0.45} r={0.16} m={MAT.red} spin={on.conv} />
+      {!at?.noConv && (
+        <>
+          <Belt a={[...conv, 0]} b={top} w={1.2} on={on.conv} side={MAT.greenDark} />
+          <Beam a={[top[0] - 0.5, 0, 0.75]} b={[top[0] - 0.5, top[1] - 0.25, 0.75]} t={0.09} m={MAT.greenDark} />
+          <Beam a={[top[0] - 0.5, 0, -0.75]} b={[top[0] - 0.5, top[1] - 0.25, -0.75]} t={0.09} m={MAT.greenDark} />
+          <Motor p={[top[0] - 0.2, top[1] + 0.35, -0.9]} axis="z" len={0.45} r={0.16} m={MAT.red} spin={on.conv} />
+        </>
+      )}
       {/* 열교환기(냉각) */}
       <Box p={[x1 - 0.2, 0.45, D / 2 + 0.95]} s={[0.9, 0.9, 0.6]} m={on.hx ? MAT.teal : MAT.steel} />
       {[-0.2, 0.2].map((py) => <Beam key={py} a={[x1 - 0.2, 0.45 + py, D / 2 + 0.5]} b={[x1 - 0.2, 0.45 + py - PIT, D / 2]} t={0.06} m={MAT.steelLight} />)}

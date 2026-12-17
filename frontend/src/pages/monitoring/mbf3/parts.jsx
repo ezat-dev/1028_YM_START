@@ -6,6 +6,10 @@ import { LINE_V } from './layout3d';
 
 const SPIN_EASE = 1.6; // 회전 · 벨트가 켜지고 꺼질 때 목표 속도로 따라가는 빠르기(1/초) — 약 1~2초에 걸쳐 서서히
 
+// 움직임 줄이기 — 모니터링 3D는 움직임 자체가 운전 · 정지 정보라 OS 「애니메이션 효과 끔」(원격 데스크톱 접속 등)을 따르지 않는다.
+// 다시 OS 설정을 따르려면: () => typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+export const reduceMotion = () => false;
+
 /**
  * 서서히 돌고 서서히 멈추는 회전 — 켜면 rate(rad/s)까지 올라가고, 끄면 관성으로 잦아든다.
  * ref: 돌릴 물체, axis: 'x' | 'y' | 'z', reduce: 움직임 줄이기 설정이면 돌지 않음
@@ -46,6 +50,8 @@ export const MAT = {
   glass: new THREE.MeshPhysicalMaterial({ color: '#b9c9d8', transparent: true, opacity: 0.12, roughness: 0.05, metalness: 0, depthWrite: false }),
   pitGlass: new THREE.MeshStandardMaterial({ color: '#c6ccd6', transparent: true, opacity: 0.18, depthWrite: false }),
   water: new THREE.MeshStandardMaterial({ color: '#6fb9de', transparent: true, opacity: 0.78, roughness: 0.15, metalness: 0.1 }),
+  // 탈지 세정액 — 현장 사진 액면 색(중앙값 #b7bf9e)을 조명 없이 그대로. keep: 그림 톤 바꾸기(Restyle)에서 색을 그대로 둔다
+  degrease: Object.assign(new THREE.MeshBasicMaterial({ color: '#b7bf9e', toneMapped: false, transparent: true, opacity: 0.62, depthWrite: false }), { userData: { keep: true } }),
   oil: new THREE.MeshStandardMaterial({ color: '#c3913b', transparent: true, opacity: 0.88, roughness: 0.2, metalness: 0.15 }),
   oilBath: new THREE.MeshStandardMaterial({ color: '#ecd98a', transparent: true, opacity: 0.85, roughness: 0.06, metalness: 0.1, depthWrite: false }),
   fanBlade: std('#3a4048', 0.5, 0.45),
@@ -224,12 +230,12 @@ function meshTexture() {
     c.width = 64;
     c.height = 64;
     const g = c.getContext('2d');
-    g.fillStyle = '#8a9199';
+    g.fillStyle = '#b9bfc5'; // 연한 회색 망
     g.fillRect(0, 0, 64, 64);
-    g.strokeStyle = '#646b73';
+    g.strokeStyle = '#9aa1a8';
     g.lineWidth = 2;
     for (let i = -64; i < 128; i += 8) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i + 64, 64); g.stroke(); }
-    g.strokeStyle = '#4a5058';
+    g.strokeStyle = '#80878e';
     g.lineWidth = 5;
     g.beginPath(); g.moveTo(0, 2); g.lineTo(64, 2); g.stroke();
     meshBase = new THREE.CanvasTexture(c);
@@ -269,6 +275,153 @@ export function Belt({ a, b, w = 1.2, on, side = MAT.steelDark, speed = LINE_V, 
       <Box p={[0, -0.06, 0]} s={[len, 0.08, w * 0.96]} m={MAT.dark} />
       {rails && [w / 2 + 0.04, -(w / 2 + 0.04)].map((z) => <Box key={z} p={[0, 0.06, z]} s={[len + 0.1, 0.28, 0.06]} m={side} />)}
       {[-len / 2, len / 2].map((x) => <Cyl key={x} p={[x, -0.04, 0]} r={0.09} h={w + 0.02} m={MAT.steelLight} rot={[Math.PI / 2, 0, 0]} />)}
+    </group>
+  );
+}
+
+/**
+ * 날개판 자리(0~gap) — 벨트 속도(vel, 켜고 끌 때 서서히)대로 움직이고, 도는 동안에는 시계 기준 자리(target = 시계 × 속도 mod gap)로
+ * 조금씩 끌려가 맞춰진다. 제품 흐름(flow의 날개판 칸)이 같은 시계 기준 자리를 쓰므로 제품이 칸에 맞는다(켜는 순간 튀지 않음)
+ */
+export function followPhase(off, d, vel, target, gap, running) {
+  let o = (off + d * vel) % gap;
+  if (running) {
+    let diff = (target - o) % gap;
+    if (diff > gap / 2) diff -= gap;
+    if (diff < -gap / 2) diff += gap;
+    o += diff * Math.min(1, d * 1.5);
+  }
+  return ((o % gap) + gap) % gap;
+}
+export const STEP_GAP = 0.42; // 계단 턱 · 날개판 간격(제품 흐름이 날개판 칸에 맞춰 나뉘어 오른다)
+const PATH_R = 0.35; // 꺾이는 곳 둥글기 — 벨트 면 · 부품 흐름(flow)이 같은 곡선을 쓴다
+/** 점 목록 → 꺾이는 곳을 반경 r로 둥글게 이은 곡선(X-Y 면) */
+export function roundedPath(pts, r = PATH_R) {
+  const V = pts.map(([x, y]) => new THREE.Vector3(x, y, 0));
+  const path = new THREE.CurvePath();
+  let cur = V[0];
+  for (let i = 1; i < V.length - 1; i += 1) {
+    const din = V[i].clone().sub(V[i - 1]).normalize();
+    const dout = V[i + 1].clone().sub(V[i]).normalize();
+    const rr = Math.min(r, V[i].distanceTo(V[i - 1]) / 2, V[i].distanceTo(V[i + 1]) / 2);
+    const a = V[i].clone().addScaledVector(din, -rr);
+    const b = V[i].clone().addScaledVector(dout, rr);
+    if (a.distanceTo(cur) > 1e-4) path.add(new THREE.LineCurve3(cur, a));
+    path.add(new THREE.QuadraticBezierCurve3(a, V[i].clone(), b));
+    cur = b;
+  }
+  path.add(new THREE.LineCurve3(cur, V[V.length - 1]));
+  return path;
+}
+/**
+ * 꺾이는 메시 벨트(한 줄) — pts: [[x, y], ...] 벨트 윗면이 지나는 점(Z = 가운데). 꺾이는 곳은 반경 r로 둥글게 이어
+ * 한 장의 벨트 면 · 옆판으로 그린다(이음 없이). 무늬는 Belt와 같은 속도로 흐른다.
+ * 옆판 = 낮은 세운 판 + 바깥으로 꺾인 윗날개(현장 사진). 오르막 구간은 계단(턱 · 틈)을 STEP_GAP마다 둔다(한 번에 매끈하게 오르지 않음)
+ */
+// cleats: 날개판(칸막이)이 벨트 전체를 따라 함께 움직인다(에스컬레이터 · 유절 컨베이어처럼) — 없으면 오르막에 고정 계단 턱
+export function PathBelt({ pts, w = 1.0, r = PATH_R, on, side = MAT.steelDark, speed = LINE_V, cleats = false, sideH = 0.1 }) {
+  const key = JSON.stringify(pts);
+  const { deck, sides, total, ends, steps, curve } = useMemo(() => {
+    const V = pts.map(([x, y]) => new THREE.Vector3(x, y, 0));
+    const path = roundedPath(pts, r);
+    const L = path.getLength();
+    const n = Math.max(8, Math.ceil(L / 0.06));
+    const P = path.getSpacedPoints(n);
+    const deckPos = []; const uv = []; const idx = [];
+    const sidePos = []; const sIdx = [];
+    P.forEach((p, i) => {
+      const u = (i / n) * L / 0.5;
+      deckPos.push(p.x, p.y, -w / 2, p.x, p.y, w / 2);
+      uv.push(u, 0, u, w / 0.5);
+      // 옆판 단면(앞 · 뒤): 아래 → 윗단(세운 판) → 바깥으로 꺾인 날개 끝 — 3점
+      [-1, 1].forEach((sd) => {
+        const z0 = sd * (w / 2 + 0.03);
+        sidePos.push(p.x, p.y - 0.1, z0, p.x, p.y + sideH, z0, p.x, p.y + sideH + 0.07, z0 + sd * 0.1); // sideH: 벨트 위 세운 판 높이
+      });
+      if (i < n) {
+        const k = i * 2;
+        idx.push(k, k + 1, k + 2, k + 1, k + 3, k + 2);
+        const s = i * 6; // 한 단면 6점(앞 3 · 뒤 3)
+        [0, 1, 3, 4].forEach((o) => { const a = s + o; sIdx.push(a, a + 6, a + 1, a + 1, a + 6, a + 7); });
+      }
+    });
+    // 계단 — 오르막(기울기 > 0.2) 구간에 STEP_GAP마다 턱(가로 판) 자리
+    const steps = [];
+    for (let i = 0; i < V.length - 1; i += 1) {
+      const dx = V[i + 1].x - V[i].x; const dy = V[i + 1].y - V[i].y;
+      if (dx <= 0 || dy / dx < 0.2) continue;
+      const segL = Math.hypot(dx, dy); const ang = Math.atan2(dy, dx);
+      for (let s = r + 0.2; s < segL - r - 0.1; s += STEP_GAP) {
+        steps.push({ x: V[i].x + (dx * s) / segL, y: V[i].y + (dy * s) / segL, ang });
+      }
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(deckPos, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    g.setIndex(idx);
+    g.computeVertexNormals();
+    const sg = new THREE.BufferGeometry();
+    sg.setAttribute('position', new THREE.Float32BufferAttribute(sidePos, 3));
+    sg.setIndex(sIdx);
+    sg.computeVertexNormals();
+    return { deck: g, sides: sg, total: L, ends: [P[0], P[n]], steps, curve: path };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key, w, r, sideH]);
+  useEffect(() => () => { deck.dispose(); sides.dispose(); }, [deck, sides]);
+  const tex = useMemo(() => {
+    const t = meshTexture()?.clone();
+    if (t) { t.repeat.set(1, 1); t.needsUpdate = true; }
+    return t;
+  }, []);
+  const mat = useMemo(() => new THREE.MeshStandardMaterial({ map: tex, metalness: 0.55, roughness: 0.5, side: THREE.DoubleSide }), [tex]);
+  const sideMat = useMemo(() => { const m = side.clone(); m.side = THREE.DoubleSide; return m; }, [side]);
+  const vel = useRef(0);
+  const off = useRef(0);
+  const cl = useRef([]);
+  const reduce = useMemo(reduceMotion, []);
+  useFrame(({ clock }, d) => {
+    const run = on && !reduce; // 움직임 줄이기 설정이면 멈춘 채
+    vel.current += ((run ? speed : 0) - vel.current) * Math.min(1, d * SPIN_EASE);
+    if (tex && vel.current > 1e-4) tex.offset.x -= (d * vel.current) / 0.5;
+    if (!cleats) return;
+    // 날개판은 벨트 전체 길이를 따라 한 간격(STEP_GAP)으로 계속 돈다 — 양 끝(롤러)에서는 접히듯 눕혀 사라지고 나타남(끝을 넘은 판은 숨김)
+    off.current = followPhase(off.current, d, vel.current, (clock.elapsedTime * speed) % STEP_GAP, STEP_GAP, run);
+    const g = cl.current[0];
+    if (!g) return;
+    g.children.forEach((c, k) => {
+      const s = k * STEP_GAP + off.current;
+      c.visible = s <= total;
+      if (!c.visible) return;
+      const u = s / total;
+      const p = curve.getPointAt(u); const tg = curve.getTangentAt(u);
+      c.position.set(p.x, p.y, 0);
+      c.rotation.z = Math.atan2(tg.y, tg.x);
+      const edge = Math.min(s, total - s); // 끝에서의 거리
+      c.scale.y = Math.max(0.02, Math.min(1, edge / 0.25));
+    });
+  });
+  return (
+    <group userData={{ len: total }}>
+      {/* 날개판(움직이는 칸막이) — 오르막마다 */}
+      {cleats && (
+        <group ref={(el) => { cl.current[0] = el; }}>
+          {Array.from({ length: Math.ceil(total / STEP_GAP) + 1 }, (_, k) => (
+            <group key={k} position={[0, -100, 0]}>
+              <Box p={[0, 0.03, 0]} s={[0.03, 0.06, w - 0.04]} m={MAT.steelLight} cast={false} />
+            </group>
+          ))}
+        </group>
+      )}
+      <mesh geometry={deck} material={mat} receiveShadow />
+      <mesh geometry={sides} material={sideMat} castShadow />
+      {/* 계단 턱(세운 가로 판) + 그 뒤 틈(어두운 줄) */}
+      {!cleats && steps.map((st) => (
+        <group key={`${st.x}`} position={[st.x, st.y, 0]} rotation={[0, 0, st.ang]}>
+          <Box p={[0, 0.035, 0]} s={[0.03, 0.07, w - 0.02]} r={[0, 0, -st.ang]} m={MAT.steelLight} cast={false} />
+          <Box p={[-0.03, 0.004, 0]} s={[0.05, 0.006, w - 0.02]} m={MAT.dark} cast={false} />
+        </group>
+      ))}
+      {ends.map((p) => <Cyl key={p.x} p={[p.x, p.y - 0.04, 0]} r={0.09} h={w + 0.02} m={MAT.steelLight} rot={[Math.PI / 2, 0, 0]} />)}
     </group>
   );
 }

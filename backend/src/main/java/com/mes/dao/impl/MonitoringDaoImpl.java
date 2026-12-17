@@ -161,9 +161,10 @@ public class MonitoringDaoImpl implements MonitoringDao {
     }
 
     @Override
-    public List<Alarm> selectAlarmHistory(int limit) {
+    public List<Alarm> selectAlarmHistory(int limit, Long tagId) {
         Map<String, Object> p = new HashMap<>();
         p.put("limit", limit);
+        p.put("tagId", tagId);
         return ezScadaSession.selectList("AlarmMapper.selectAlarmHistory", p);
     }
 

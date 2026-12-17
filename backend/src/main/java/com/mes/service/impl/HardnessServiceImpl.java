@@ -375,7 +375,11 @@ public class HardnessServiceImpl implements HardnessService {
     @Override
     @Transactional
     public HardnessMeas setReceiving(Long measId, boolean on) {
-        requireMeasuring(measId);
+        HardnessMeas target = requireMeasuring(measId);
+        if (on && "MM".equalsIgnoreCase(trim(target.getUnit()))) {
+            // 침탄깊이(mm)는 현미경 등으로 재서 직접 입력하는 값 — 경도계 자동 수신 대상이 아니다
+            throw new BusinessException(ErrorCode.INVALID_PARAMETER, "침탄깊이(mm)는 경도계에서 자동으로 받지 않습니다. 칸에 직접 입력해주세요.");
+        }
         if (on) {
             hardnessDao.clearReceiving(); // 자동 수신 대상은 항상 1건
         }

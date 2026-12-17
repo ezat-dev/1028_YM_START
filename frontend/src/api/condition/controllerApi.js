@@ -1,4 +1,4 @@
-import axiosInstance from '../axiosInstance';
+import axiosInstance, { withAuthToken } from '../axiosInstance';
 
 // 조건관리 > 조절계 관리 — 온도조절계 정도검사(교정) 이력
 
@@ -34,10 +34,10 @@ export function deleteControllers(ids) {
 
 export function previewFileUrl(fileId) {
   const base = axiosInstance.defaults.baseURL;
-  return `${base}/api/condition/controller/file/${fileId}?mode=preview`;
+  return withAuthToken(`${base}/api/condition/controller/file/${fileId}?mode=preview`);
 }
 
 export function downloadFileUrl(fileId) {
   const base = axiosInstance.defaults.baseURL;
-  return `${base}/api/condition/controller/file/${fileId}?mode=download`;
+  return withAuthToken(`${base}/api/condition/controller/file/${fileId}?mode=download`);
 }

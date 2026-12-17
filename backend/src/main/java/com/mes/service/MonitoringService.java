@@ -47,8 +47,8 @@ public interface MonitoringService {
     void deleteAlarmPlc(String plcId);
 
     List<Alarm> getActiveAlarms(int limit);
-    List<Alarm> getAlarmHistory(int limit);
-    List<Alarm> getAlarmHistoryRange(String from, String to);
+    List<Alarm> getAlarmHistory(int limit, Long tagId);
+    List<Alarm> getAlarmHistoryRange(String from, String to, Long tagId);
     /** LAMP — 발생 중 알람을 작업자 상태(ACT=조치중)로. 바뀐 줄 수(이미 해제됐으면 0) */
     int setAlarmUserState(long historyId, String userState, String userName, String memo);
 

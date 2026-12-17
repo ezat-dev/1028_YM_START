@@ -14,13 +14,6 @@ import { useEffect, useState } from 'react';
 export const CHARGE_PHASES = ['arrive', 'weigh', 'weighed', 'lift', 'dump', 'down', 'leave'];
 export const CHARGE_MS = { arrive: 2600, weigh: 1800, weighed: 1600, lift: 5200, dump: 2200, down: 5400, leave: 2200 }; // 승강기 오르내림은 천천히(약 5초)
 
-// 재료 투입 상태 글씨 — [글씨, 색 구분]. 신호가 있는 것만(리프트 상승 → 투입 중, 하강 → 복귀 중).
-// 철통 도착 · 계량 중 · 계량 완료 · 빈 통 배출은 신호가 없어 글씨를 쓰지 않는다
-export const WEIGH_STATE = {
-  lift: ['투입 중', 'is-feed'],
-  dump: ['투입 중', 'is-feed'],
-  down: ['복귀 중', 'is-move'],
-};
 // 무게 신호를 받은 뒤 빈 통이 나가기 전까지만 kg를 보여 준다
 export const SHOW_WEIGHT = ['weighed', 'lift', 'dump', 'down'];
 

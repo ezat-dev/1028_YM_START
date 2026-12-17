@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { IconHistory } from '@tabler/icons-react';
 import DataTable from '../../components/ui/DataTable';
+import ComboSelect from '../../components/ui/ComboSelect';
+import LoadingOverlay from '../../components/ui/LoadingOverlay';
 import Modal from '../../components/ui/Modal';
 import Toast from '../../components/ui/Toast';
 import { useToast } from '../../hooks/useToast';
@@ -107,8 +109,11 @@ export default function PatternPage() {
   const [vendorId, setVendorId] = useState('');
   const [useYn, setUseYn] = useState('');
   const [keyword, setKeyword] = useState('');
-  const [equipSel, setEquipSel] = useState('');
-  const [equipF, setEquipF] = useState(''); // 호기 검색(조회 누를 때 적용) — '' 전체, '-' 공통, 그 외 호기 코드
+  // 호기 — 처음에는 1호기만 불러온다(패턴이 호기마다 수천~만 건이라 전체를 한 번에 받으면 느리다). '' 전체, '-' 공통, 그 외 호기 코드
+  const [equipSel, setEquipSel] = useState('MBF1');
+  const [equipF, setEquipF] = useState('MBF1');
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(null); // 엑셀 만들기 · 검사처럼 오래 걸리는 일 — { text, sub }
 
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState(null);
@@ -142,14 +147,27 @@ export default function PatternPage() {
   const vendorPerm = usePermission('/base/vendor');
   const productPerm = usePermission('/base/product');
 
+  // 빠르게 조건을 바꿀 때 먼저 보낸 요청의 답이 나중에 와서 덮어쓰지 않게 마지막 요청만 반영
+  const seqRef = useRef(0);
   const fetchRows = useCallback(() => {
-    getList(vendorId, null, useYn, keyword)
-      .then((res) => setRows(res.data ?? []))
-      .catch(() => showToast('목록을 불러오지 못했습니다.', 'error'));
+    const seq = ++seqRef.current;
+    setLoading(true);
+    getList(vendorId, null, useYn, keyword, equipF)
+      .then((res) => { if (seq === seqRef.current) setRows(res.data ?? []); })
+      .catch(() => { if (seq === seqRef.current) showToast('목록을 불러오지 못했습니다.', 'error'); })
+      .finally(() => { if (seq === seqRef.current) setLoading(false); });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [vendorId, useYn, keyword]);
+  }, [vendorId, useYn, keyword, equipF]);
 
   useEffect(() => { fetchRows(); }, [fetchRows]);
+
+  // [조회]를 안 눌러도 — 고르면 바로, 글자는 치다가 잠깐(0.3초) 멈추면 조회
+  useEffect(() => { setVendorId(vendorSel); }, [vendorSel]);
+  useEffect(() => { setEquipF(equipSel); }, [equipSel]);
+  useEffect(() => {
+    const t = setTimeout(() => setKeyword(keywordSel.trim()), 300);
+    return () => clearTimeout(t);
+  }, [keywordSel]);
 
   useEffect(() => {
     getVendorList().then((res) => setVendors(res.data ?? [])).catch(() => {});
@@ -185,12 +203,26 @@ export default function PatternPage() {
     const m = new Map(formEquips.map((e) => [e.code, e.name]));
     return (code) => (code ? (m.get(code) ?? code) : '공통');
   }, [formEquips]);
-  // 호기 검색은 화면에서 거른다(공통 패턴은 '공통'을 고를 때만)
-  const viewRows = useMemo(() => {
-    if (!equipF) return rows;
-    if (equipF === '-') return rows.filter((r) => !r.equipCode);
-    return rows.filter((r) => r.equipCode === equipF);
-  }, [rows, equipF]);
+  // 호기는 서버에서 걸러 받는다(공통 패턴은 '공통'을 고를 때만)
+  const viewRows = rows;
+
+  // 검색되는 드롭다운용 — 거래처는 이름 · 코드, 제품은 품번 · 품명으로 찾는다
+  const filterVendorOpts = useMemo(
+    () => sortedVendors.map((v) => ({ value: String(v.vendorId), label: v.vendorName, search: [v.vendorName, v.vendorCode] })),
+    [sortedVendors],
+  );
+  const formVendorOpts = useMemo(
+    () => formVendors.map((v) => ({ value: String(v.vendorId), label: v.vendorName, search: [v.vendorName, v.vendorCode] })),
+    [formVendors],
+  );
+  const formProductOpts = useMemo(
+    () => formProducts.map((p) => ({
+      value: String(p.productId),
+      label: `${p.partNo} · ${p.productName}${p.useYn !== 'Y' ? ' (미사용)' : ''}`,
+      search: [p.partNo, p.productName, p.productCode],
+    })),
+    [formProducts],
+  );
   equipNameRef.current = equipName;
   // 고른 설비의 존 수 — 설비를 안 고르면 5존 모두 입력
   const zoneCount = form.equipCode ? zonesOf(form.equipCode) : { quench: ZONES.length, temper: ZONES.length };
@@ -314,13 +346,21 @@ export default function PatternPage() {
     }
   };
 
+  // 화면이 그릴 틈을 줘서, 막히는 일(엑셀 만들기 · 검사)을 시작하기 전에 "하는 중" 표시가 먼저 나오게
+  const letPaint = (ms = 450) => new Promise((resolve) => { setTimeout(resolve, ms); });
+
   const handleExportExcel = async () => {
+    setBusy({ text: '엑셀을 만드는 중…', sub: '패턴이 많으면 1분 넘게 걸릴 수 있습니다. 끝날 때까지 기다려 주세요.' });
     try {
-      // 호기 필터와 상관없이 지금 조회 조건(거래처 · 검색어)의 패턴을 호기 시트로 나눠 담는다
-      const [prod, vend] = await Promise.all([getProductList(), getVendorList()]);
-      await downloadPatternExcel({ rows, equips: formEquips, products: prod.data ?? products, vendors: vend.data ?? vendors, todayStr: todayStr() });
+      // 호기 필터와 상관없이 지금 조회 조건(거래처 · 검색어)의 패턴을 호기 시트로 나눠 담는다 — 화면에는 한 호기만 있으므로 전체를 새로 받는다
+      const [pat, prod, vend] = await Promise.all([getList(vendorId, null, useYn, keyword, ''), getProductList(), getVendorList()]);
+      const all = pat.data ?? [];
+      if (all.length > 2000) await letPaint();
+      await downloadPatternExcel({ rows: all, equips: formEquips, products: prod.data ?? products, vendors: vend.data ?? vendors, todayStr: todayStr() });
     } catch {
       showToast('엑셀을 만들지 못했습니다.', 'error');
+    } finally {
+      setBusy(null);
     }
   };
 
@@ -332,9 +372,11 @@ export default function PatternPage() {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
+    setBusy({ text: '엑셀을 검사하는 중…', sub: '지금 등록된 거래처 · 제품 · 패턴을 모두 불러와 비교합니다. 오래 걸릴 수 있습니다.' });
     try {
       // 검사는 늘 최신 기준으로 — 전체 패턴 · 제품 · 거래처를 새로 받아서
-      const [pat, prod, vend] = await Promise.all([getList('', null, '', ''), getProductList(), getVendorList()]);
+      const [pat, prod, vend] = await Promise.all([getList('', null, '', '', ''), getProductList(), getVendorList()]);
+      if (file.size > 300 * 1024) await letPaint();
       const res = await parsePatternExcel(file, {
         patterns: pat.data ?? [], products: prod.data ?? [], vendors: vend.data ?? [], equips: formEquips,
         perm: { vendor: vendorPerm, product: productPerm, pattern: permission },
@@ -342,6 +384,8 @@ export default function PatternPage() {
       setUpload({ fileName: file.name, ...res });
     } catch {
       showToast('엑셀을 읽지 못했습니다.', 'error');
+    } finally {
+      setBusy(null);
     }
   };
   const handleUploadSave = async () => {
@@ -487,10 +531,16 @@ export default function PatternPage() {
       </header>
 
       <div className="bl-bar">
-        <select className="mes-field-inline pat-vendor-filter" value={vendorSel} onChange={(e) => setVendorSel(e.target.value)} aria-label="거래처">
-          <option value="">전체 거래처</option>
-          {sortedVendors.map((v) => <option key={v.vendorId} value={v.vendorId}>{v.vendorName}</option>)}
-        </select>
+        <ComboSelect
+          className="pat-vendor-filter"
+          inputClassName="mes-field-inline"
+          ariaLabel="거래처"
+          allLabel="전체 거래처"
+          placeholder="거래처 검색"
+          value={vendorSel}
+          onChange={setVendorSel}
+          options={filterVendorOpts}
+        />
         <select className="mes-field-inline pat-equip-filter" value={equipSel} onChange={(e) => setEquipSel(e.target.value)} aria-label="호기">
           <option value="">전체 호기</option>
           <option value="-">공통</option>
@@ -533,7 +583,9 @@ export default function PatternPage() {
         <div className={`pat-table-wrap${fitsAll ? ' pat-fit' : ''}`} ref={tableWrapRef}>
           <DataTable data={viewRows} columns={columns} options={tableOptions} height="100%" onTableReady={handleTableReady} />
         </div>
+        <LoadingOverlay show={loading} sub={equipF === '' ? '전체 호기는 건수가 많아 오래 걸립니다. 호기를 고르면 빨라집니다.' : undefined} />
       </div>
+      <LoadingOverlay fixed delay={300} show={!!busy || uploadSaving} text={busy?.text ?? '저장하는 중…'} sub={busy?.sub} />
 
       {formOpen && (
         <Modal title={editing ? `패턴 수정 — ${editing.patternCode}` : '패턴 등록'} onClose={() => setFormOpen(false)} large className="pat-modal">
@@ -592,32 +644,37 @@ export default function PatternPage() {
                   <tr>
                     <th><label htmlFor="pat-vendor">거래처<em>*</em></label></th>
                     <td>
-                      <select id="pat-vendor" value={form.vendorId} onChange={(e) => handleVendorChange(e.target.value)}>
-                        <option value="">선택</option>
-                        {formVendors.map((v) => <option key={v.vendorId} value={v.vendorId}>{v.vendorName}</option>)}
-                      </select>
+                      <ComboSelect
+                        id="pat-vendor"
+                        value={form.vendorId}
+                        onChange={handleVendorChange}
+                        options={formVendorOpts}
+                        placeholder="거래처 검색 · 선택"
+                      />
                     </td>
                     <th><label htmlFor="pat-product">제품<em>*</em></label></th>
                     <td>
-                      <select id="pat-product" value={form.productId} onChange={(e) => handleProductChange(e.target.value)} disabled={!form.vendorId}>
-                        <option value="">{form.vendorId ? '선택' : '거래처 먼저 선택'}</option>
-                        {formProducts.map((p) => (
-                          <option key={p.productId} value={p.productId}>
-                            {p.partNo} · {p.productName}{p.useYn !== 'Y' ? ' (미사용)' : ''}
-                          </option>
-                        ))}
-                      </select>
+                      <ComboSelect
+                        id="pat-product"
+                        value={form.productId}
+                        onChange={handleProductChange}
+                        options={formProductOpts}
+                        placeholder={form.vendorId ? '품번 · 품명 검색 · 선택' : '거래처 먼저 선택'}
+                        disabled={!form.vendorId}
+                      />
                     </td>
                   </tr>
                   {selectedProduct && (
                     <tr className="pat-sheet-ro">
                       <th>규격 / 재질</th>
                       <td>{selectedProduct.spec || '-'} / {selectedProduct.material || '-'}</td>
-                      <th>경도 (표면 / 심부)</th>
-                      <td>
-                        {fmtHardness(selectedProduct.surfaceHardMin, selectedProduct.surfaceHardMax, selectedProduct.surfaceHardUnit) || '-'}
-                        {' / '}
-                        {fmtHardness(selectedProduct.coreHardMin, selectedProduct.coreHardMax, selectedProduct.coreHardUnit) || '-'}
+                      <th>검사 기준</th>
+                      <td title="표면 경도 / 심부 경도 / 침탄깊이">
+                        표면 {fmtHardness(selectedProduct.surfaceHardMin, selectedProduct.surfaceHardMax, selectedProduct.surfaceHardUnit) || '-'}
+                        {' · '}
+                        심부 {fmtHardness(selectedProduct.coreHardMin, selectedProduct.coreHardMax, selectedProduct.coreHardUnit) || '-'}
+                        {' · '}
+                        침탄 {fmtHardness(selectedProduct.caseDepthMin, selectedProduct.caseDepthMax, 'mm') || '-'}
                       </td>
                     </tr>
                   )}

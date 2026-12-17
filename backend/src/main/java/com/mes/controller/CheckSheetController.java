@@ -108,7 +108,7 @@ public class CheckSheetController {
         return ApiResponse.success(service.getAudit(from, to, equipCode));
     }
 
-    /** 표면/심부 경도 X1~X5 — 값이 모두 비면 그 경도 기록을 지운다 */
+    /** 표면/심부 경도 · 침탄깊이 X1~X5 — 값이 모두 비면 그 경도 기록을 지운다 */
     @PutMapping("/row/{rowId}/hardness")
     public ApiResponse<CheckRow> saveHardness(@PathVariable Long rowId, @RequestBody HardnessRequest req) {
         return ApiResponse.success(service.saveHardness(rowId, req.itemName(), req.values(), req.userId(), req.userName()));

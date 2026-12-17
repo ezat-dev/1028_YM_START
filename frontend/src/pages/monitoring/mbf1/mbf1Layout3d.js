@@ -1,5 +1,5 @@
 import { LAMPS as PANEL_LAMPS, SAMPLE_STATE as PANEL_SAMPLE } from './mbf1Layout';
-import { BELT_Y, EQ as EQ3, ZONE_DX, makeChutes, makeEQ, makePits, makeWarp, sx } from '../mbf3/layout3d';
+import { BELT_Y, EQ as EQ3, VEST, ZONE_DX, makeChutes, makeEQ, makePits, makeWarp, sx } from '../mbf3/layout3d';
 import { makeFlow } from '../mbf3/flow';
 import { FURNACE_ZONES } from '../../../constants/furnaceZones';
 import { ZONE_SIGNALS } from './zoneSignals';
@@ -12,7 +12,8 @@ import { ZONE_SIGNALS } from './zoneSignals';
  *  - 3호기: 소입로 5존 · FAN 2 / 소려로 4존 · FAN 4 (출구 설비 없음)
  *  - 4호기: 1호기와 같은 구성 · 5 · 6호기: 소입 4존 · FAN 2 / 소려 4존 · FAN 4 / 소려 냉각 FAN 2
  *  - 3~6호기는 신호 목록이 없어 1호기와 같은 설비 램프(PLC 주소 미지정)
- * 그림은 1~6호기 모두 1호기 방식(유조는 소입로 출구 아래 — oilUnder)
+ * 그림은 1~6호기 모두 2호기 설비 모양(shape: 'mbf2' — 투입부 · 세척기 · 유절 컨베이어 · 로 겉모양, 유조는 소입로 출구 아래).
+ * 출구도 1~6호기 모두 2호기 ㄱ자 출구(덮개 · 원통 → 꺾인 벨트 → 상자). 출구 냉각 FAN · 슈트 진동기는 그림 없이 램프만 그 자리에(exit 설정대로)
  * 램프는 현장 패널 배치(mbf1Layout) 자리를 쓰되 엑셀에 MASTER 주소가 있는 것만 그린다.
  * tag = 엑셀 MASTER 주소(PlcApiServer가 읽는 주소), src = 위치(시트 · 원본 주소 · 엑셀 No).
  * 승강기(L01)는 리프트 동작 램프 — 상승 MC 1 → 연초록, 하강 MC 1 → 연빨강, 둘 다 0 → 기본.
@@ -37,6 +38,7 @@ const F6 = '6호기 공급기 HT-006';
 // excel: 램프 id → [MASTER 주소, 신호명, 시트, 원본 주소, 엑셀 No]
 const SPEC = {
   MBF1: {
+    shape: 'mbf2', // 설비 모양 · 출구 모두 2호기 기준
     quenchFans: [['L09', 480], ['L10', 600]], // 패널 X(존 수에 맞춰 옮김)
     temperFans: ['L27', 'L28', 'L29'],
     exit: { fans: 1, vib: true }, // 출구 냉각 FAN 1 · 슈트 진동기
@@ -77,6 +79,9 @@ const SPEC = {
     temperFans: ['L27', 'L28', 'L29', 'L30'],
     exit: null, // 출구 설비 신호 없음
     oilUnder: true,
+    // 설비 모양 — 현장 영상(2026-12-11) 기준 2호기 전용: 곧은 기둥 마스트 승강기 + 높은 받침대 위 큰 깔때기 호퍼 · 상자형 진동 피더,
+    // 유조에서 가파르게 올라가는 상자형 유절 컨베이어(머리 문틀 · 블로워) → 바로 중간세척, 출구는 회전 드럼 → ㄱ자 롤러 컨베이어(상자)
+    shape: 'mbf2',
     lift: {
       up: ['D12400.2', '리프트 상승 MC', F2, 'P0004C', 3],
       down: ['D12400.3', '리프트 하강 MC', F2, 'P00041', 4],
@@ -105,6 +110,7 @@ const SPEC = {
   // 리프트 = 공급기 「공급 실린더 상승 중 / 하강 중」(3 · 5 · 6호기) · 「엘리베이터 상승 / 하강 MC」(4호기).
   // 5호기 대한히팅은 컨베이어 운전 = 구동부 정회전. 묶음 램프(groups): 유조 펌프 LPO · 소려 버너 LBN · 냉각 FAN L37
   MBF3: { // 소입 5존 · FAN 2 / 소려 4존 · FAN 4 / 출구 설비 없음 (3호기 소입로 주제어)
+    shape: 'mbf2', // 설비 모양 · 출구 모두 2호기 기준
     oilUnder: true,
     quenchFans: [['L09', 480], ['L10', 600]],
     temperFans: ['L27', 'L28', 'L29', 'L30'],
@@ -144,6 +150,7 @@ const SPEC = {
     aux: [['fwash', '전세척', 60], ['oil', '유조', 80], ['mwash', '중간세척', 60]],
   },
   MBF4: { // 소입 3존 · RC FAN 2 / 소려 3존 · RC FAN 3 / 출구 냉각 FAN · 슈트 진동기 (4호기 주제어 A)
+    shape: 'mbf2', // 설비 모양 · 출구 모두 2호기 기준
     oilUnder: true,
     quenchFans: [['L09', 480], ['L10', 600]],
     temperFans: ['L27', 'L28', 'L29'],
@@ -175,6 +182,7 @@ const SPEC = {
     },
   },
   MBF5: { // 소입 4존 · R/C FAN 2 / 소려 4존 · R/C FAN 4 / 소려 냉각 FAN 2 (5호기 대한히팅)
+    shape: 'mbf2', // 설비 모양 · 출구 모두 2호기 기준
     oilUnder: true,
     quenchFans: [['L09', 480], ['L10', 600]],
     temperFans: ['L27', 'L28', 'L29', 'L30'],
@@ -209,6 +217,7 @@ const SPEC = {
     },
   },
   MBF6: { // 5호기와 같은 구성 (6호기 주제어 A) — 주제어 MASTER 주소 배정 전이라 램프는 1호기와 같은 설비(미지정), 리프트만 연결
+    shape: 'mbf2', // 설비 모양 · 출구 모두 2호기 기준
     lamps: 'like1',
     oilUnder: true,
     quenchFans: [['L09', 480], ['L10', 600]],
@@ -226,6 +235,15 @@ const defaultRanges = (n) => [[730, 900], [830, 890]].concat(Array.from({ length
 const DEFAULT_AUX = [['fwash', '전세척', 60], ['oil', '유조', 80], ['mwash', '후세척', 60]];
 
 /* ── 램프 자리 — MBF3(layout3d)와 같은 규칙: 위 줄은 설비 위, 아래 줄은 설비 앞 바닥, 이웃과 간격을 벌림 ── */
+// 2호기 세척기 — 벨트가 액 속 바닥(높이)까지 푹 담긴다 · 덮개(1.48~1.56)에 벨트(옆판 위아래 ±0.17 + 여유)가 지나는 X 범위만 네모 구멍
+const WASH_BOT = 0.6;
+const MBF2_SHIFT = 0.4; // 2호기 — 앞 설비(투입 ~ 유절 컨베이어)를 뒤 설비보다 왼쪽으로 민 거리
+const lidHoleOf = (path) => {
+  const i = Math.max(0, path.findIndex((p, k) => k < path.length - 1 && p[1] > 1.52 && path[k + 1][1] <= 1.52)); // 덮개 높이를 내려 지나는 구간
+  const [[ax, ay], [bx, by]] = [path[i], path[i + 1]];
+  const xAt = (y) => ax + ((bx - ax) * (ay - y)) / (ay - by);
+  return { a: Math.max(ax, xAt(1.86)), b: Math.min(bx, xAt(1.26)) };
+};
 const TOP_Y = { skip: 5.5, feeder: 4.5, fwash: 3.7, quench: 5.9, oil: 4.4, sep: 4.6, mwash: 3.7, temper: 5.9, rust: 3.7 };
 function basePos(l, warp, zoneDx = ZONE_DX) {
   // x3(그린 설비 자리로 정한 램프 — FAN · 출구 설비)는 이미 그 자리라 구간 이동(zoneDx)을 더하지 않는다
@@ -301,7 +319,28 @@ function makeLayout(code) {
   const s = SPEC[code];
   const zc = FURNACE_ZONES[code];
   // 존 수에 맞춘 설비 자리 — 존 폭이 소입 · 소려로에서 같다. 사이 설비(유조 · 유절 · 중간세정기)는 3호기 자리에서 midShift만큼 옮겨 그린다
-  const EQ0 = makeEQ(zc.quench, zc.temper);
+  const V2 = s.shape === 'mbf2';
+  const X2 = V2 && s.exit2 !== false; // ㄱ자 출구(덮개 · 원통 → 꺾인 벨트 → 상자, 2호기 현장) — 1~6호기 모두. exit2: false 면 방청조 출구
+  const EQ0 = V2 ? {
+    ...makeEQ(zc.quench, zc.temper),
+    // 재료 투입이 짧다 — 승강기를 전세척 쪽으로 붙이고(4.4m), 철통이 들어오는 롤러 길(binIn) · 올라가는 높이(rise)도 줄임
+    // 전세척 폭을 0.8 줄인 만큼(탱크 왼쪽 벽을 오른쪽으로) 투입부(승강기 · 호퍼 · 피더)도 통째로 0.8 오른쪽으로, 피더 → 전세척 슈트가 짧게 더 0.8
+    hoist: { x: -25.2, top: 4.9, rise: 2.5, binIn: 2.2, binScale: 0.8, lIn: { zf: 1.8, r: 0.9, len: 3.4, queue: 2, gap: 1.0 } }, // 곧은 마스트 · ㄱ자 투입 롤러(앞에서 90° 곡선으로 승강기 정면에)
+    hopper: { x: -23.35, top: 3.05, out: 2.4 }, // 승강기 바로 옆 받침대 위 큰 깔때기
+    conv: null, // 투입 컨베이어 없음 — 호퍼 목에서 곧장 피더로
+    feeder: { x0: -23.95, y0: 2.1, x1: -21.25, y1: 1.95 }, // 상자형 진동 피더(짧고 거의 수평) → 전세척 슈트
+    // 전세척 — 지하가 아니라 바닥 위 탱크. 배출 컨베이어 끝(outY)은 장입 벨트(BELT_Y) 바로 위로 낮춰 높이 차 없이 이어지게
+    fwash: (() => {
+      const f = makeEQ(zc.quench, zc.temper).fwash;
+      const x0 = f.x0 + 0.8;
+      // path: 피더 끝 → 액 속으로 내려가 → 짧게 올라가 → 다시 내려가 소입 장입 벨트(BELT_Y)까지 한 줄 벨트. 끝(charge)부터는 로 장입 벨트
+      // 후세척과 같은 모양 — 왼쪽 절반 덮개(피더 벨트가 지나는 네모 구멍만 뚫음) · 액 속 깊이(WASH_BOT) 푹 담금 · 날개판 오르막 · 윗목 · 내리막 · 평평한 장입 벨트
+      const qIn = makeEQ(zc.quench, zc.temper).quench.x0 - VEST; // 소입로 입구 전실 앞
+      // 오르막을 길게(바닥 짧게 · 윗목을 오른쪽으로), 내리막은 짧게(0.35m에 0.4 내려감)
+      const path = [[-21.27, 1.93], [x0 + 0.9, WASH_BOT], [x0 + 1.35, WASH_BOT], [qIn - 1.45, 2.0], [qIn - 1.15, 2.0], [qIn - 0.8, BELT_Y]];
+      return { ...f, x0, sink: 0, outX: qIn - 1.15, outY: 2.0, path, charge: qIn - 0.8, lidHole: lidHoleOf(path) };
+    })(),
+  } : makeEQ(zc.quench, zc.temper);
   const warp = makeWarp(EQ0);
   const QUENCH = EQ0.quench;
   // 유조를 로 출구 아래로(oilUnder) — 시작 = 소입로 오른쪽 끝 다리와 그 앞 다리의 가운데(다리 자리는 Furnace와 같은 식).
@@ -319,9 +358,16 @@ function makeLayout(code) {
       // 유조 컨베이어 — 탱크 끝에서 3.3 안쪽 기름 속(기름 면 0.55 아래)에서 시작 → 테두리를 넘어 탱크 끝 1.6m 뒤 유절 컨베이어 시작(top)으로.
       // 유절 컨베이어부터 뒤 설비(중간세정기 · 소려로 · 방청조 · 제품 상자)는 길이 그대로 통째로 왼쪽으로(after) — 빈 바닥만 줄어든다
       // 유절 컨베이어 높이는 로 메시 벨트와 같은 1.6(낮게)
-      conv: [x1 - 3.3, 1.1 - sink], top: [x1 + 1.6, BELT_Y],
-      after: x1 + 1.6 - EQ0.oil.top[0],
+      // 2호기 — 유조 컨베이어가 곧 유절 컨베이어: 탱크 안에서 약 42°로 가파르게 머리(3.2)까지, 머리에서 바로 중간세척으로(사이 수평 컨베이어 없음 → 뒤 설비를 3.0 당김)
+      conv: V2 ? [x1 - 1.9, 1.1 - sink] : [x1 - 3.3, 1.1 - sink], // 2호기: 탱크 안 오른쪽에서 시작(약 33°)
+      // 2호기 — 유절 컨베이어를 짧고 낮게(머리 x1+0.9 · 높이 2.6), 중간세척을 머리 바로 옆(1.0)까지 붙여 사이 빈 폭을 줄인다
+      top: V2 ? [x1 + 1.6, 2.1] : [x1 + 1.6, BELT_Y], // 2호기: 오르막 끝을 오른쪽으로 — 머리까지 직진 구간을 짧게
+      // 2호기 — 중간세척 폭도 0.8 줄임: 뒤 설비를 0.8 더 당기고 중간세척 왼쪽 벽만 제자리(mwash.x0 + 0.8)
+      // 2호기: +SHIFT — 투입 ~ 유절 컨베이어(앞 설비)를 중간세척 · 소려로 쪽보다 왼쪽으로 밀어 유절 컨베이어 위 직진 구간 자리를 낸다
+      after: V2 ? x1 + 0.9 - EQ0.oil.top[0] - 4.4 + MBF2_SHIFT : x1 + 1.6 - EQ0.oil.top[0],
+      v: V2 ? 1.3 : 1, // 2호기: 유절 컨베이어(오르막 · 직진) 속도 배수 — 로에서 나온 제품이 칸마다 띄엄띄엄 오르게
       ripple: false, // 기름에 빠질 때 물결 · 튀는 방울 없음(교반 잔물결만)
+      noConv: V2, // 2호기 — 탱크 컨베이어는 유절 컨베이어 부품(Mbf2SepConveyor)이 탱크 안부터 그린다
       chute: null, // 바깥 슈트 없음(로 안 구멍 → 낙하 통로)
       oilY: 1.65 - sink, // 기름 면 높이(탱크 기름 높이 1.65)
       legX: QUENCH.x1 - 0.2, // 구덩이 위에 걸치는 오른쪽 끝 다리(받침 보를 놓는다)
@@ -331,19 +377,46 @@ function makeLayout(code) {
   const d = OIL_UNDER?.after ?? 0; // 유절 컨베이어부터 뒤 설비를 옮기는 거리(음수 = 왼쪽)
   const EQ = OIL_UNDER ? {
     ...EQ0,
-    oil: { ...EQ0.oil, x0: OIL_UNDER.x0, x1: OIL_UNDER.x1, conv: OIL_UNDER.conv, top: OIL_UNDER.top },
-    sep: { ...EQ0.sep, x0: EQ0.sep.x0 + d, x1: EQ0.sep.x1 + d, y: OIL_UNDER.top[1] },
-    mwash: { ...EQ0.mwash, x0: EQ0.mwash.x0 + d, x1: EQ0.mwash.x1 + d, outX: EQ0.mwash.outX + d },
+    oil: { ...EQ0.oil, x0: OIL_UNDER.x0, x1: OIL_UNDER.x1, conv: OIL_UNDER.conv, top: OIL_UNDER.top, v: OIL_UNDER.v },
+    // 2호기: 유조 오르막 끝(top)에서 수평 직진 구간을 지나 머리(x1 = 중간세척 왼쪽 벽 안 0.55) 끝에서 아래 후세척 벨트로 떨어진다(현장 사진). 슈트 없음
+    sep: V2
+      ? { x0: OIL_UNDER.top[0], x1: EQ0.mwash.x0 + d + 0.8 + 0.3, y: OIL_UNDER.top[1], noChute: true }
+      : { ...EQ0.sep, x0: EQ0.sep.x0 + d, x1: EQ0.sep.x1 + d, y: OIL_UNDER.top[1] },
+    // 2호기 — 중간세척도 바닥 위(sink 0)
+    mwash: { ...EQ0.mwash, x0: EQ0.mwash.x0 + d + (V2 ? 0.8 : 0), x1: EQ0.mwash.x1 + d, outX: EQ0.mwash.outX + d, ...(V2 ? (() => {
+      // 2호기 후세척 — 유절 컨베이어 머리(headX)에서 덮개 네모 구멍으로 떨어져 액 속 벨트 시작(덮개 바로 아래)에 얹힌다 → 액 속 깊이 → 날개판 오르막 → 윗목 → 내리막 → 평평하게 소려로 입구로
+      const mx0 = EQ0.mwash.x0 + d + 0.8;
+      const tIn = EQ0.temper.x0 + d - VEST; // 소려로 입구 전실 앞
+      const headX = mx0 + 0.3; // 유절 컨베이어 머리 끝 = 덮개 네모 구멍 가운데
+      // 중간세척만 탱크 · 벨트를 UP 올림 — 머리(2.1)에서 액 속 벨트로 떨어지는 낙폭을 줄인다
+      const UP = 0.3;
+      const path = [[headX + 0.15, 1.28 + UP], [mx0 + 1.15, WASH_BOT + UP], [mx0 + 1.75, WASH_BOT + UP], [tIn - 2.05, 2.15], [tIn - 1.65, 2.15], [tIn - 0.9, BELT_Y]]; // 윗목은 2.15로 낮추고 내리막을 길게(소려로까지 완만하게)
+      return { sink: 0, h: 1.45 + UP, outX: tIn - 1.65, outY: 2.15, path, charge: tIn - 0.9, lidHole: { a: headX - 0.3, b: headX + 0.4 } };
+    })() : {}) },
     temper: { ...EQ0.temper, charge: EQ0.temper.charge + d, x0: EQ0.temper.x0 + d, x1: EQ0.temper.x1 + d },
     rust: { ...EQ0.rust, x0: EQ0.rust.x0 + d, x1: EQ0.rust.x1 + d, outX: EQ0.rust.outX + d },
-    bin: { ...EQ0.bin, x: EQ0.bin.x + d },
+    // 2호기 — 라인 끝 = 앞으로 꺾인 벨트 · 정면 상자 자리. 처음 시점 범위 · 구간 띠가 이 값을 따른다
+    // spanR(2호기): 화면 맞춤 오른끝 — 출구 롤러 끝(소려로 끝 + 4.5) + 여백 1.6. 없으면 상자 + 1.6
+    bin: { ...EQ0.bin, x: X2 ? EQ0.temper.x1 + d + 3.0 : EQ0.bin.x + d, ...(X2 ? { spanR: EQ0.temper.x1 + d + 4.5 + 1.6 } : {}) },
   } : EQ0;
-  const CHUTES = OIL_UNDER
+  // 2호기 출구(ㄱ자, 현장 영상) — 소려로 출구 메시 벨트가 덮개 밑으로 라인 방향으로 나와 머리(headX)에서
+  // 화면 보는 쪽(+Z)으로 꺾인 벨트(crossX, Z → crossZ1)로 떨어져 앞으로 흐르고, 그 머리에서 호퍼 → 정면 쪽 롤러(boxZ, rollX0 ~ rollX1) 위 상자
+  const DROP = X2 ? (() => {
+    const T = EQ.temper.x1;
+    return { x0: T + VEST, headX: T + 2.3, crossX: T + 2.75, crossZ1: 1.7, boxZ: 2.15, rollX0: T + 0.2, rollX1: T + 4.5 };
+  })() : null;
+  const CHUTES0 = OIL_UNDER
     ? { ...makeChutes(EQ), quench: [[QUENCH.x1 - 0.1, BELT_Y + 0.05], [OIL_UNDER.dropX, -0.25]] }
     : makeChutes(EQ);
-  const zoneDx = OIL_UNDER
+  // 2호기 받는 슈트 — 기울어진 철통 입구 바로 아래(앞 기둥 안쪽)에서 깔때기 안쪽까지 비스듬히. 쏟는 길을 막는 뒤 막이판은 없다
+  const CHUTES = V2
+    ? { ...CHUTES0, hoist: [[EQ.hoist.x + 0.56, 0.2 + EQ.hoist.rise + 1.0 - 0.42], [EQ.hopper.x - 0.4, EQ.hopper.top - 0.06]] }
+    : CHUTES0;
+  const zoneDx0 = OIL_UNDER
     ? { ...ZONE_DX, oil: (ZONE_DX.oil ?? 0) + OIL_UNDER.dx, ...Object.fromEntries(['sep', 'mwash', 'temper', 'rust'].map((z) => [z, (ZONE_DX[z] ?? 0) + d])) }
     : ZONE_DX;
+  // 승강기를 옮긴 만큼 승강기 램프도(2호기)
+  const zoneDx = V2 ? { ...zoneDx0, skip: (zoneDx0.skip ?? 0) + (EQ.hoist.x - EQ3.hoist.x) } : zoneDx0;
   const TEMPER = EQ.temper;
   const tZoneW = (TEMPER.x1 - TEMPER.x0) / TEMPER.zones;
   // 소려로 FAN — 존이 FAN 수와 같으면 존 가운데마다, 아니면 로 길이를 고르게 나눠
@@ -356,7 +429,8 @@ function makeLayout(code) {
   const EXIT = s.exit ? {
     fans: Array.from({ length: nf }, (_, i) => TEMPER.x1 + 0.6 + fanW / 2 + i * (fanW + 0.05)),
     fanW,
-    vibX: s.exit.vib ? EQ.rust.outX - 0.9 : null, // 배출 끝에서 왼쪽으로 조금(슈트 그림과 겹치지 않게)
+    // ㄱ자 출구면 냉각 FAN 램프는 출구 덮개(원통) 위, 슈트 진동기 램프는 꺾인 벨트 머리 호퍼 앞
+    vibX: s.exit.vib ? (DROP ? DROP.crossX : EQ.rust.outX - 0.9) : null, // 방청조 출구: 배출 끝에서 왼쪽으로 조금(슈트 그림과 겹치지 않게)
   } : null;
   const LIFT = s.lift ? { up: srcOf(s.lift.up), down: srcOf(s.lift.down) } : null;
 
@@ -393,6 +467,8 @@ function makeLayout(code) {
     ? allLamps
       .map((l) => (l.group ? groupOf(l, SPEC.MBF1.excel, false) : l))
       .filter((l) => l && (l.lift || l.group || SPEC.MBF1.excel[l.id] || drawn.has(l.id)))
+      // 그 호기에 없는 출구 설비는 1호기 목록에 있어도 뺀다(6호기 — 슈트 진동기 없음)
+      .filter((l) => l.id !== 'L38' || EXIT?.vibX != null)
       // 리프트 신호가 있으면(6호기) 그 신호로, 없으면 일반 램프(승강기)로
       .map((l) => (l.lift ? (LIFT ? { ...l, ...LIFT.up } : { ...l, lift: false, label: '승강기', full: '재료공급 승강기' }) : l))
     : allLamps
@@ -403,6 +479,14 @@ function makeLayout(code) {
   // 스프레이 펌프(전세정 · 후세척 · 방청조) 램프는 그리지 않는다 — 분사 그림은 설비 운전 상태대로 그대로 움직인다
   const LAMPS = LAMPS0.filter((l) => !NO_LAMP.has(l.id));
   const pos = spreadLamps(LAMPS, warp, zoneDx);
+  // 2호기 — 소입로 끝 지붕 기둥 불(토치, x ≈ QUENCH.x1 - 0.4)을 가리는 위 줄 램프(유조 교반기)는 토치 왼쪽으로 비켜 놓는다
+  if (V2) {
+    const torchX = QUENCH.x1 - 0.4;
+    LAMPS.filter((l) => l.row === 'top').forEach((l) => {
+      const p = pos.get(l.id) ?? basePos(l, warp, zoneDx);
+      if (Math.abs(p[0] - torchX) < 1.3) pos.set(l.id, [torchX - 2.5, p[1], p[2]]);
+    });
+  }
   // 상태값 목록 — 그린 설비(램프 전체) + 묶음에 든 신호(예: 버너 #1~6)
   const stateIds = [...allLamps.map((l) => l.id), ...LAMPS.flatMap((l) => l.group?.map((m) => m.id) ?? [])];
 
@@ -411,9 +495,14 @@ function makeLayout(code) {
     EQ,
     CHUTES,
     // 로 아래 유조 구덩이는 묻힌 깊이만큼(+0.1)
-    PITS: makePits(EQ).map((p, i) => (OIL_UNDER && i === 1 ? { ...p, depth: OIL_UNDER.sink + 0.1 } : p)),
-    FLOW: makeFlow(EQ, CHUTES, OIL_UNDER ? { dropX: OIL_UNDER.dropX, dropHole: { x: OIL_UNDER.dropX, y: OIL_UNDER.oilY + 0.05 } } : {}),
+    // 바닥 위 세정기(sink 0 — 2호기)는 구덩이 없음
+    PITS: makePits(EQ)
+      .filter((p) => p.key === 'oil' || (EQ[p.key].sink ?? 1) !== 0)
+      .map((p) => (OIL_UNDER && p.key === 'oil' ? { ...p, depth: OIL_UNDER.sink + 0.1 } : p)),
+    FLOW: makeFlow(EQ, CHUTES, OIL_UNDER ? { dropX: OIL_UNDER.dropX, dropHole: { x: OIL_UNDER.dropX, y: OIL_UNDER.oilY + 0.05 }, drop: DROP, oilCells: V2 ? { gap: 0.9, ph0: 0, v: OIL_UNDER.v } : null, feedDeck: V2 ? { steps: 6, rise: 0.07, bob: 0.025 } : null } : { drop: DROP }),
     OIL_UNDER,
+    SHAPE: s.shape ?? null,
+    DROP,
     // 존별 신호(온도 태그 · SCR · 온도 이상) — 로 앞면 존 온도판 · 아래 띠에. 신호마다 상태 키 sid(state[sid] === 'alarm' 이면 켜짐)
     ZONE_SIG: zoneSigOf(code),
     midShift: EQ.shift - EQ3.shift + d, // 3호기 자리 기준 부품(유절 컨베이어)을 옮기는 거리

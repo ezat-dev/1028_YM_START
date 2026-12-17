@@ -23,7 +23,7 @@
 .m3-lamp { display: flex; flex-direction: column-reverse; align-items: center; gap: 2px; user-select: none; }
 .m3-lamp.is-bottom { flex-direction: column; }
 .m3-lamp-tile { display: grid; place-items: center; width: 22px; height: 22px; border: 1px solid #d3dae3; border-radius: 6px; background: rgba(255, 255, 255, .95); color: #9aa5b3; box-shadow: 0 1px 3px rgba(15, 23, 42, .12); }
-.m3-lamp-label { font-size: calc(10px * var(--itg-k, 1)); font-weight: 600; line-height: 1.15; color: #6b7684; text-align: center; white-space: pre; text-shadow: 0 0 3px #fff, 0 0 3px #fff; }
+.m3-lamp-label { font-size: calc(9px * var(--itg-k, 1)); font-weight: 600; line-height: 1.15; color: #6b7684; text-align: center; white-space: pre; text-shadow: 0 0 3px #fff, 0 0 3px #fff; }
 .m3-lamp.is-run .m3-lamp-tile { border-color: #8fd5a8; background: #e3f6ea; color: #15803d; }
 .m3-lamp.is-run .m3-lamp-label { color: #1f2a37; }
 .m3-lamp.is-alarm .m3-lamp-tile { border-color: #f3a5a5; background: #fde8e8; color: #c62828; }
@@ -55,16 +55,8 @@
 .m3-ctl small { font-size: calc(10px * var(--itg-k, 1)); font-weight: 600; color: #b0574a; }
 
 /* 계량기 — 무게(kg) + 상태 */
-.m3-scale { display: flex; flex-direction: column; align-items: center; gap: 3px; width: 118px; padding: 5px 6px 6px; pointer-events: none; }
-.m3-scale-num { width: 100%; padding: 3px 8px; border-radius: 2px; background: #0d1410; font-size: calc(20px * var(--itg-k, 1)); font-weight: 800; color: #5ef08a; text-align: right; font-variant-numeric: tabular-nums; }
-.m3-scale-num small { margin-left: 3px; font-size: calc(11px * var(--itg-k, 1)); color: #3fae63; }
-.m3-scale-state { font-size: calc(12px * var(--itg-k, 1)); font-weight: 800; color: #5d6979; }
-.m3-scale-state.is-weigh { color: #b45309; }
-.m3-scale-state.is-done { color: #15803d; }
-.m3-scale-state.is-feed { color: #2f6fbf; }
-.m3-scale-state.is-move { color: #6b7684; }
 
-@media (prefers-reduced-motion: no-preference) {
+@media all { /* 모니터링 — OS 움직임 줄이기(원격 데스크톱 등)와 상관없이 항상(알람 깜빡임 · 운전 표시는 정보) */
   .m3-lamp.is-alarm .m3-lamp-tile { animation: m3-blink 1.6s steps(2, start) infinite; }
   .m3-scale-num.is-wait { animation: m3-blink 1s steps(2, start) infinite; }
 }
@@ -75,7 +67,7 @@
 .m3-lamp-dots i { width: 5px; height: 5px; border-radius: 1px; background: #c3c9d1; }
 .m3-lamp-dots i.is-run { background: #2f8a50; }
 .m3-lamp-dots i.is-alarm { background: #d92d20; }
-.m3-lamp-count { display: block; font-size: calc(9.5px * var(--itg-k, 1)); font-weight: 600; color: #6b7684; font-variant-numeric: tabular-nums; }
+.m3-lamp-count { display: block; font-size: calc(8.5px * var(--itg-k, 1)); font-weight: 600; color: #6b7684; font-variant-numeric: tabular-nums; }
 
 /* 존 알람 — 온도판은 알람이면 빨간 테두리, 아래 띠에 SCR · 온도 · 편차 3칸(정상 회색 / 이상 빨강). 신호가 있는 판만 마우스 반응 */
 .m3-ctl.has-sig { pointer-events: auto; cursor: default; }

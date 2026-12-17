@@ -120,6 +120,8 @@
         FROM tb_alarm_history h
         JOIN tb_alarm_tag t ON h.tag_id = t.tag_id
         JOIN tb_alarm_folder f ON t.folder_id = f.folder_id
+        <!-- tagId가 오면 그 알람 하나의 이력만(LAMP 칸을 눌러 여는 최근 내역) -->
+        <if test="tagId != null">WHERE h.tag_id = #{tagId}</if>
         ORDER BY h.occur_time DESC
         LIMIT #{limit}
     </select>
@@ -143,6 +145,7 @@
         JOIN tb_alarm_folder f ON t.folder_id = f.folder_id
         WHERE h.occur_time >= #{from}
           AND h.occur_time &lt;= #{to}
+          <if test="tagId != null">AND h.tag_id = #{tagId}</if>
         ORDER BY h.occur_time DESC
     </select>
 

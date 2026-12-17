@@ -46,8 +46,21 @@ const PRODUCT_COLS = [
   { key: 'material', name: '재질', width: 11, kind: 'text', max: 50 },
   { key: 'spec', name: '규격', width: 16, kind: 'text', max: 100 },
   { key: 'chargeWeightKg', name: '장입량 (kg)', width: 11, kind: 'num', max: 100000 },
+  // 경도 기준 — 숫자만(단위는 제품관리에 등록된 단위 그대로, 새 제품은 HRC). DB DECIMAL(6,1)
+  { key: 'surfaceHardMin', name: '표면경도 하한', width: 12, kind: 'num', max: 9999, scale: 1, hard: true },
+  { key: 'surfaceHardMax', name: '표면경도 상한', width: 12, kind: 'num', max: 9999, scale: 1, hard: true },
+  { key: 'coreHardMin', name: '심부경도 하한', width: 12, kind: 'num', max: 9999, scale: 1, hard: true },
+  { key: 'coreHardMax', name: '심부경도 상한', width: 12, kind: 'num', max: 9999, scale: 1, hard: true },
+  // 침탄깊이 — mm 숫자만, 소수 2자리. DB DECIMAL(5,2)
+  { key: 'caseDepthMin', name: '침탄깊이 하한 (mm)', width: 13, kind: 'num', max: 99, scale: 2, depth: true },
+  { key: 'caseDepthMax', name: '침탄깊이 상한 (mm)', width: 13, kind: 'num', max: 99, scale: 2, depth: true },
   { key: 'remark', name: '비고', width: 30, kind: 'text', max: 300 },
 ];
+// 예전 양식 — 그대로 올려도 읽는다(없는 칸의 값은 손대지 않음). V1: 경도 칸도 없던 양식, V2: 침탄깊이 칸이 없던 양식
+const PRODUCT_COLS_V2 = PRODUCT_COLS.filter((c) => !c.depth);
+const PRODUCT_COLS_V1 = PRODUCT_COLS.filter((c) => !c.hard && !c.depth);
+const HARD_KEYS = ['surfaceHardMin', 'surfaceHardMax', 'coreHardMin', 'coreHardMax'];
+const DEPTH_KEYS = ['caseDepthMin', 'caseDepthMax'];
 const COLS = [
   { key: 'patternCode', name: '패턴코드', width: 11, kind: 'code' },
   { key: 'patternName', name: '패턴명', width: 20, kind: 'text', max: 100 },
@@ -255,7 +268,7 @@ function buildGuide(wb, { firstEquip }) {
     ['패턴을 다른 호기로 옮기기', '그 줄을 잘라내서(Ctrl + X) 옮길 호기 시트의 빈 줄에 붙여넣습니다(Ctrl + V).'],
     ['비슷한 패턴 복사해서 새로 만들기', '줄을 복사해 빈 줄에 붙여넣고, 붙여넣은 줄의 패턴코드를 지운 뒤 값을 고칩니다. (코드를 안 지우면 "같은 패턴코드가 두 줄" 오류가 납니다)'],
     ['지우기 · 사용 안 함', '엑셀에서 줄을 지워도 시스템에서는 지워지지 않습니다. 삭제는 각 화면(거래처관리 · 제품관리 · 패턴관리)에서 하세요.'],
-    ['엑셀에 없는 정보', '거래처의 팩스 · 상세주소 · 이메일, 제품의 경도 규격 · 단가 · 사진은 화면에서만 관리합니다. 엑셀을 올려도 그대로 유지됩니다.'],
+    ['엑셀에 없는 정보', '거래처의 팩스 · 상세주소 · 이메일, 제품의 경도 단위 · 단가 · 사진은 화면에서만 관리합니다. 엑셀을 올려도 그대로 유지됩니다.'],
     ['여러 사람이 같이 고칠 때', '엑셀을 받은 뒤 다른 사람이 화면에서 고친 줄은, 엑셀에서 손대지 않았으면 건너뛰고(화면 값 유지) 엑셀에서도 고쳤으면 막습니다. 막히면 새로 받아서 그 줄만 다시 고치세요.'],
     ['올린 뒤 또 고칠 때', '한 번 올린 파일을 또 고쳐서 올리기보다, [엑셀 다운로드]로 새로 받아서 고치는 것이 안전합니다.'],
   ], { firstBold: true });
@@ -271,6 +284,8 @@ function buildGuide(wb, { firstEquip }) {
     ['', '거래처 *', '[① 거래처] 시트에 있는 거래처를 목록에서 고릅니다. 같은 파일에서 새로 적은 거래처도 목록에 나옵니다.'],
     ['', '품번 * · 품명 *', '한 거래처 안에서 같은 품번은 한 번만. 예: HB-2207 / 기어 샤프트'],
     ['', '재질 · 규격 · 장입량', '예: SCM420 / Ø32×180 / 450 (장입량은 kg, 숫자만)'],
+    ['', '표면 · 심부경도 하한 · 상한', '숫자만. 예: 55 / 60 (단위는 [제품관리]에 등록된 단위, 새 제품은 HRC). 하한이 상한보다 크면 올릴 때 막습니다. 모르면 비워 두세요'],
+    ['', '침탄깊이 하한 · 상한 (mm)', '숫자만, mm 단위. 예: 0.5 / 0.8 (소수 둘째 자리까지). 하한이 상한보다 크면 올릴 때 막습니다. 모르면 비워 두세요'],
     ['③ 패턴', '패턴코드', '비우면 새 패턴(PT0001…). 있는 코드는 고치지 마세요.'],
     ['', '패턴명', '알아보기 쉬운 이름. 예: 침탄 860 표준'],
     ['', '거래처 * · 품번 *', '목록에서 고르기. 품번은 [② 제품] 시트에 있는 품번만 됩니다.'],
@@ -349,8 +364,8 @@ export function buildPatternWorkbook({ rows, equips, products, vendors }) {
   const sortedProducts = [...products].sort((a, b) => (a.vendorName || '').localeCompare(b.vendorName || '', 'ko') || (a.partNo || '').localeCompare(b.partNo || '', 'ko'));
   const pWs = wb.addWorksheet(SHEET.product, { views: [{ state: 'frozen', xSplit: 3, ySplit: HEAD_ROW, showGridLines: false }] });
   sheetHead(pWs, PRODUCT_COLS, {
-    title: '② 제품 — 거래처별 품번 · 품명',
-    note: '* 는 필수 · 거래처는 [① 거래처] 시트의 목록에서 고르기 · 제품코드를 비우면 새 제품(코드 자동) · 경도 규격 · 단가 · 사진은 [제품관리] 화면에서',
+    title: '② 제품 — 거래처별 품번 · 품명 · 검사 기준(경도 · 침탄깊이)',
+    note: '* 는 필수 · 거래처는 [① 거래처] 시트의 목록에서 고르기 · 제품코드를 비우면 새 제품(코드 자동) · 경도 · 침탄깊이는 숫자만(경도 단위는 [제품관리]에 등록된 단위, 새 제품은 HRC · 침탄깊이는 mm) · 단가 · 사진은 [제품관리] 화면에서',
     groups: [[0, PRODUCT_COLS.length - 1, '제품 정보', C.pHead]],
     headFill: () => C.pHead,
   });
@@ -548,7 +563,9 @@ export async function parsePatternExcel(file, ctx) {
   wb.eachSheet((ws) => {
     if (ws.name === SHEET.guide || ws.name === SHEET.snap || ws.name === '사용 방법' || ws.name === '제품목록') return;
     if (headMatches(ws, VENDOR_COLS)) groups.vendor.push(ws);
-    else if (headMatches(ws, PRODUCT_COLS)) groups.product.push(ws);
+    else if (headMatches(ws, PRODUCT_COLS)) groups.product.push({ ws, cols: PRODUCT_COLS });
+    else if (headMatches(ws, PRODUCT_COLS_V2)) groups.product.push({ ws, cols: PRODUCT_COLS_V2 }); // 예전 양식(침탄깊이 칸 없음)
+    else if (headMatches(ws, PRODUCT_COLS_V1)) groups.product.push({ ws, cols: PRODUCT_COLS_V1 }); // 예전 양식(경도 칸 없음)
     else if (headMatches(ws, COLS) || /\(([A-Za-z0-9]+|공통)\)/.test(String(cellVal(ws.getCell('A1')) ?? '')) || looksLike(ws, 'pattern')) groups.pattern.push(ws);
     else if (looksLike(ws, 'vendor')) addErr(VENDOR_COLS)(ws.name, HEAD_ROW, null, '거래처 시트의 열 이름(4행)이 양식과 다릅니다.', '열을 끼워 넣거나 지우거나 순서를 바꾸지 마세요. [엑셀 다운로드]로 새 양식을 받아 값만 옮겨 적으세요.');
     else if (looksLike(ws, 'product')) addErr(PRODUCT_COLS)(ws.name, HEAD_ROW, null, '제품 시트의 열 이름(4행)이 양식과 다릅니다.', '열을 끼워 넣거나 지우거나 순서를 바꾸지 마세요. [엑셀 다운로드]로 새 양식을 받아 값만 옮겨 적으세요.');
@@ -691,17 +708,19 @@ export async function parsePatternExcel(file, ctx) {
   const pRows = [];
   const vendorMissing = (sheet, add, rn, i, name, inPatternSheet) => add(sheet, rn, i, `거래처 "${name}"가 없습니다.`,
     `${inPatternSheet ? '목록에서 거래처를 고르거나, ' : ''}[① 거래처] 시트에 먼저 적으세요. 띄어쓰기 · (주) 표기도 같아야 합니다.`);
-  groups.product.forEach((ws) => {
-    const add = addErr(PRODUCT_COLS);
+  groups.product.forEach(({ ws, cols }) => {
+    const add = addErr(cols);
     sheetsRead.push(ws.name);
     const seen = new Map();
-    rowsOf(ws, PRODUCT_COLS).forEach(({ rn, vals }) => {
+    const hasHard = cols.some((c) => c.hard);
+    const hasDepth = cols.some((c) => c.depth);
+    rowsOf(ws, cols).forEach(({ rn, vals }) => {
       const before = errors.length;
-      dateCheck(add, ws.name, rn, PRODUCT_COLS, vals);
+      dateCheck(add, ws.name, rn, cols, vals);
       const out = {};
       let cur = null;
       let codeBad = false;
-      PRODUCT_COLS.forEach((c, i) => {
+      cols.forEach((c, i) => {
         const s = str(vals[i]);
         if (c.kind === 'code') {
           if (!s) return;
@@ -721,12 +740,23 @@ export async function parsePatternExcel(file, ctx) {
           out.vendorKey = key;
           return;
         }
-        if (c.kind === 'num') { const r = numCheck(add, ws.name, rn, i, vals[i], c.max, '450', SCALE.num); if (r.ok) out[c.key] = r.v; return; }
+        if (c.kind === 'num') { const r = numCheck(add, ws.name, rn, i, vals[i], c.max, c.depth ? '0.8' : c.hard ? '55' : '450', c.scale ?? SCALE.num); if (r.ok) out[c.key] = r.v; return; }
         if (textCheck(add, ws.name, rn, i, c, s)) out[c.key] = s;
       });
+      // 경도 · 침탄깊이 하한 ≤ 상한
+      if (hasHard || hasDepth) {
+        [['surfaceHardMin', 'surfaceHardMax', '표면경도'], ['coreHardMin', 'coreHardMax', '심부경도'], ['caseDepthMin', 'caseDepthMax', '침탄깊이']].forEach(([lo, hi, label]) => {
+          if (out[lo] != null && out[hi] != null && out[lo] > out[hi]) {
+            add(ws.name, rn, cols.findIndex((c) => c.key === lo), `${label} 하한(${out[lo]})이 상한(${out[hi]})보다 큽니다.`, '하한과 상한을 맞게 적으세요.');
+          }
+        });
+      }
       if (codeBad || (errors.length > before && !(out.vendorKey && out.partNo))) return;
       out.material = (out.material ?? '').toUpperCase(); // 서버도 재질은 대문자로 저장
-      pRows.push({ sheet: ws.name, rn, cur, out, sig: rowSig(vals, PRODUCT_COLS) });
+      // 예전 양식(경도 · 침탄깊이 칸 없음) — 지금 값을 그대로 둔다
+      if (!hasHard) HARD_KEYS.forEach((k) => { out[k] = cur?.[k] ?? null; });
+      if (!hasDepth) DEPTH_KEYS.forEach((k) => { out[k] = cur?.[k] ?? null; });
+      pRows.push({ sheet: ws.name, rn, cur, out, sig: rowSig(vals, cols) });
     });
   });
   // 같은 거래처 + 품번 겹침
@@ -750,11 +780,12 @@ export async function parsePatternExcel(file, ctx) {
         vendorId: vk.startsWith('id:') ? Number(vk.slice(3)) : null, vendorName: vendorFinalName.get(vk),
         partNo: r.out.partNo, productName: r.out.productName, material: r.out.material ?? '', spec: r.out.spec ?? '',
         chargeWeightKg: r.out.chargeWeightKg ?? null, remark: r.out.remark ?? '', rowRef: `[${r.sheet}] ${r.rn}행`,
+        ...Object.fromEntries([...HARD_KEYS, ...DEPTH_KEYS].map((k) => [k, r.out[k] ?? null])),
       };
       const label = `[${r.sheet}] ${r.rn}행 · ${payload.vendorName} · ${payload.partNo} ${payload.productName}`;
       if (r.cur) {
         const same = payload.vendorId === r.cur.vendorId && ['partNo', 'productName', 'material', 'spec', 'remark'].every((k) => String(payload[k] ?? '') === String(r.cur[k] ?? ''))
-          && sameNum(payload.chargeWeightKg, r.cur.chargeWeightKg);
+          && sameNum(payload.chargeWeightKg, r.cur.chargeWeightKg) && [...HARD_KEYS, ...DEPTH_KEYS].every((k) => sameNum(payload[k], r.cur[k]));
         if (same) { unchanged += 1; return; }
         const cf = conflictOf('product', r.cur.productCode, r.cur.updDt, r.sig);
         if (cf === 'stale') { stale += 1; return; }

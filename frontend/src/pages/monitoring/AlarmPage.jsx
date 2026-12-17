@@ -11,6 +11,7 @@ import {
 import { useAuth } from '../../context/AuthContext';
 import { useSidebar } from '../../context/SidebarContext';
 import AlarmLampBoard from './AlarmLampBoard';
+import AlarmTagHistory from './AlarmTagHistory';
 import '../../styles/formSheet.css';
 import './AlarmPage.css';
 import BigScreenButton from '../../components/BigScreenButton';
@@ -250,6 +251,7 @@ export default function AlarmPage() {
   /** LAMP — 깜빡이는 램프를 누르면 팝업(알람 · 조치 메모) → [확인 완료]에서 조치중(DB에 작업자 · 시각 · 메모) */
   const [actTarget, setActTarget] = useState(null);
   const [actMemo, setActMemo] = useState('');
+  const [histTarget, setHistTarget] = useState(null); // LAMP 정상 · 조치중 칸 — 최근 내역 팝업
   const openAct = (a) => { setActTarget(a); setActMemo(''); };
   // 표 맨 오른쪽 조치 메모 — DB 값, 방금 눌러 아직 폴링 전이면 미리 보기 값
   const memoOf = (a) => a.ackMemo || pending.get(a.historyId)?.ackMemo || '';
@@ -496,6 +498,7 @@ export default function AlarmPage() {
               active={active}
               pending={pending}
               onAct={openAct}
+              onHistory={setHistTarget}
             />
           ) : (
           /* ── 표 하나: 설비 | 등급 | 내용 | 주소 | 시작 | 종료 | 조치까지 걸린 시간 ── */
@@ -730,6 +733,8 @@ export default function AlarmPage() {
           </form>
         </Modal>
       )}
+
+      {histTarget && <AlarmTagHistory target={histTarget} onClose={() => setHistTarget(null)} />}
 
       <Toast toast={toast} />
     </div>

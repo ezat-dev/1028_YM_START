@@ -16,7 +16,7 @@ export const addRow = (body) => axiosInstance.post(`${BASE}/row`, body).then(dat
 export const updateRow = (rowId, body) => axiosInstance.put(`${BASE}/row/${rowId}`, body).then(data);
 // body: { userId, userName } — 기록에 남길 사람
 export const deleteRow = (rowId, body) => axiosInstance.post(`${BASE}/row/${rowId}/delete`, body ?? {}).then(data);
-// body: { itemName: '표면 경도'|'심부 경도', values: [X1..X5], userId, userName }
+// body: { itemName: '표면 경도'|'심부 경도'|'침탄깊이', values: [X1..X5], userId, userName }
 export const saveHardness = (rowId, body) => axiosInstance.put(`${BASE}/row/${rowId}/hardness`, body).then(data);
 
 export const saveHead = (body) => axiosInstance.put(`${BASE}/head`, body).then(data);

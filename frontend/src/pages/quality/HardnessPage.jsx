@@ -357,14 +357,17 @@ export default function HardnessPage() {
               )}
 
               {/* 경도계 / 입력 방식 */}
-              {measuring && (
+              {measuring && (() => {
+                // 침탄깊이(mm)는 현미경 등으로 재서 직접 입력 — 경도계 자동 수신 대상이 아니다
+                const noDevice = String(meas.unit ?? '').toLowerCase() === 'mm';
+                return (
                 <div className={`mes-card hd-device${meas.receiving === 'Y' ? ' is-live' : ''}`}>
                   <div className="hd-device-state">
                     <span className="hd-device-dot" aria-hidden="true" />
                     <div>
-                      <b>{meas.receiving === 'Y' ? '경도계 자동 수신 중' : '자동 수신 꺼짐'}</b>
+                      <b>{noDevice ? '직접 입력' : meas.receiving === 'Y' ? '경도계 자동 수신 중' : '자동 수신 꺼짐'}</b>
                       <span>
-                        {meas.receiving === 'Y'
+                        {noDevice ? '침탄깊이(mm)는 경도계로 받지 않습니다. [수동 입력]을 눌러 칸에 직접 입력하세요.' : meas.receiving === 'Y'
                           ? (next ? <>비커스 경도계에서 측정하면 <em>{next.title} · 경도{next.idx}</em>에 들어갑니다.</> : '모든 칸이 찼습니다. 측정을 완료하세요.')
                           : '켜면 경도계 값이 다음 빈 칸에 차례로 들어갑니다.'}
                       </span>
@@ -378,7 +381,7 @@ export default function HardnessPage() {
                     </div>
                   )}
                   <div className="hd-device-actions">
-                    <button type="button" className={`mes-btn ${meas.receiving === 'Y' ? 'mes-btn-secondary' : 'mes-btn-primary'}`} disabled={busy || !permission.canUpdate} onClick={toggleReceive}>
+                    <button type="button" className={`mes-btn ${meas.receiving === 'Y' ? 'mes-btn-secondary' : 'mes-btn-primary'}`} disabled={busy || !permission.canUpdate || noDevice} title={noDevice ? '침탄깊이(mm)는 자동 수신 대상이 아닙니다' : undefined} onClick={toggleReceive}>
                       {meas.receiving === 'Y' ? '자동 수신 끄기' : '자동 수신 켜기'}
                     </button>
                     <button type="button" className={`mes-btn ${manual ? 'mes-btn-primary' : 'mes-btn-secondary'}`} aria-pressed={manual} disabled={!canEdit} onClick={() => setManual((v) => !v)}>
@@ -386,7 +389,8 @@ export default function HardnessPage() {
                     </button>
                   </div>
                 </div>
-              )}
+                );
+              })()}
 
               {!measuring && (
                 <div className={`mes-card hd-result is-${meas.judgement === '합격' ? 'ok' : 'ng'}`}>

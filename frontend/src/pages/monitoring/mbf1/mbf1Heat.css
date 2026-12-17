@@ -25,9 +25,9 @@
 /* 로 앞면 존 온도 · 계량기 — 흰 모형에 맞춰 밝은 이름판 */
 .m1h-wrap .m3-ctl { gap: 4px; padding: 2px 8px; border: 1px solid #a9b1b8; border-radius: 2px; background: #fff; }
 .m1h-wrap .m3-ctl span { font-size: calc(11px * var(--itg-k, 1)); color: #6a737d; }
-.m1h-wrap .m3-ctl b { font-size: calc(18px * var(--itg-k, 1)); font-weight: 700; letter-spacing: 0; color: #1f2830; }
-.m1h-wrap .m3-ctl.is-over b { color: #b4361f; } /* 설정값 초과만 빨강 */
-.m1h-wrap .m3-ctl small { color: #8a939c; }
+.m1h-wrap .m3-ctl b { font-size: calc(16px * var(--itg-k, 1)); font-weight: 700; letter-spacing: 0; color: #1f2830; } /* 온도는 항상 검정 글씨(설정값 초과도 색 없음) */
+.m1h-wrap .m3-ctl small { font-size: calc(9px * var(--itg-k, 1)); color: #8a939c; }
+.m1h-wrap .m3-ctl.is-over b { color: #1f2830; } /* 기본(mbf3) 빨강을 덮어 항상 검정 */
 .m1h-wrap .m3-scale-num { border: 1px solid #a9b1b8; background: #fff; color: #1f2830; }
 .m1h-wrap .m3-scale-num small { color: #6d7782; }
 
@@ -35,7 +35,6 @@
 .m1h-clay .m3-ctl { border-color: #aab4bd; background: #e3e8ec; }
 .m1h-clay .m3-ctl span { color: #56616c; }
 .m1h-clay .m3-ctl b { color: #1f2830; }
-.m1h-clay .m3-ctl.is-over b { color: #a8361f; }
 .m1h-clay .m3-ctl small { color: #6f7a85; }
 .m1h-clay .m3-scale-num { border-color: #aab4bd; background: #e3e8ec; color: #1f2830; }
 .m1h-clay .m1h-val { background: rgba(238, 241, 243, .88); }
@@ -58,7 +57,26 @@
 .m1h-kg.is-weigh em { color: #b45309; }
 .m1h-kg.is-done em { color: #15803d; }
 .m1h-kg.is-feed em { color: #2f6fbf; }
-@media (prefers-reduced-motion: no-preference) {
+@media all { /* 모니터링 — OS 움직임 줄이기(원격 데스크톱 등)와 상관없이 항상(알람 깜빡임 · 운전 표시는 정보) */
   .m1h-kg.is-wait b { animation: m1h-kg-blink 1s steps(2, start) infinite; }
 }
 @keyframes m1h-kg-blink { to { opacity: .35; } }
+
+/* ── 단정한 점토(TIDY, 통합모니터링 1~6호기) — 램프 먹색 · 회색(알람만 빨강), 아래 공정 구간 띠 ── */
+.m1h-tidy .m3-lamp-tile { border-color: #c9d0d6; background: #fff; color: #a3acb5; box-shadow: none; }
+.m1h-tidy .m3-lamp.is-run .m3-lamp-tile,
+.m1h-tidy .m3-lamp.is-up .m3-lamp-tile,
+.m1h-tidy .m3-lamp.is-down .m3-lamp-tile { border-color: #5d6772; background: #fff; color: #1f2830; }
+.m1h-tidy .m3-lamp.is-run .m3-lamp-label { color: #1f2830; }
+.m1h-tidy .m3-lamp-label { color: #7a8490; }
+.m1h-tidy .m3-lamp-dots i { background: #d3d9de; }
+.m1h-tidy .m3-lamp-dots i.is-run { background: #3c4650; }
+.m1h-tidy .m3-lamp.is-alarm .m3-lamp-tile { border-color: #c62828; background: #fff; color: #c62828; }
+
+.m2s-cell { display: flex; flex-direction: column; align-items: center; gap: 1px; transform: translateX(-50%); white-space: nowrap; pointer-events: none; }
+.m2s-name { font-size: calc(11.5px * var(--itg-k, 1)); font-weight: 600; color: #6a737d; }
+.m2s-val { display: inline-flex; align-items: baseline; gap: 3px; }
+.m2s-val b { font-size: calc(16px * var(--itg-k, 1)); font-weight: 700; color: #1f2830; font-variant-numeric: tabular-nums; }
+.m2s-val small { font-size: calc(10.5px * var(--itg-k, 1)); font-weight: 600; color: #7a8490; }
+.m2s-val.is-bad b { color: #b4361f; }
+.m2s-sub { font-size: calc(10.5px * var(--itg-k, 1)); font-weight: 500; color: #8a939c; font-variant-numeric: tabular-nums; }

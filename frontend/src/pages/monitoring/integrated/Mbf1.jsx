@@ -5,13 +5,19 @@ import { LAYOUT_MBF1, LAYOUT_MBF2, LAYOUT_MBF3, LAYOUT_MBF4, LAYOUT_MBF5, LAYOUT
 import { tempAt, useMbf1Data } from '../mbf1/mbf1Data';
 import { useChargeDemo } from './charge';
 
-// 3D 그림(three.js)은 무거워서 화면을 열 때만 불러온다 — 1~6호기 모두 1호기 그림(흰 점토 모형 + 아래 제품 온도 경로)
-const Mbf1HeatScene = lazy(() => import('../mbf1/Mbf1HeatScene'));
+// 3D 그림(three.js)은 무거워서 화면을 열 때만 불러온다 — 1~6호기 모두 같은 단정한 점토 모형(TIDY):
+// 유조 · 세정기 도장색 없음, 로 안 열 빛 옅게, 램프 먹색 · 회색(알람만 빨강), 아래는 공정 구간 띠(구간마다 지금 값)
+const Mbf1HeatScene = lazy(() => import('../mbf1/Mbf1HeatScene').then((m) => ({
+  default: function TidyHeatScene(p) { return <m.default look={m.TIDY} {...p} />; },
+})));
+
+// 이 PC에만 두는 그림 확장(*.local.jsx — 저장소에 올리지 않음). 있으면 그림 칸을 감싸고, 없으면 그대로
+const LocalWrap = Object.values(import.meta.glob('./*.local.jsx', { eager: true }))[0]?.default ?? null;
 
 const LAYOUTS = { 1: LAYOUT_MBF1, 2: LAYOUT_MBF2, 3: LAYOUT_MBF3, 4: LAYOUT_MBF4, 5: LAYOUT_MBF5, 6: LAYOUT_MBF6 };
 
 /**
- * 1~6호기 공통 화면 — 1호기 그림(Mbf1HeatScene)에 호기 구성(엑셀 기준 존 · FAN 수 · 램프)을 넣는다.
+ * 1~6호기 공통 화면 — 단정한 점토 모형 그림(Mbf1HeatScene TIDY)에 호기 구성(엑셀 기준 존 · FAN 수 · 램프)을 넣는다.
  * 램프 상태 · 온도는 PLC 연결 전까지 예시. 램프 툴팁의 PLC 주소는 엑셀 MASTER 주소.
  * Scene: 그림 컴포넌트(기본 Mbf1HeatScene)
  * allOn: 화면 위 전체 가동 버튼 — ON(기본) = 램프 전부 운전, OFF = 전부 정지(팬 멈춤 · 로 안 회색). 재료 투입은 예시 순서기(useChargeDemo)가 단계를 넘긴다.
@@ -39,23 +45,24 @@ export function Mbf3dView({ no, furnace, allOn, Scene = Mbf1HeatScene }) {
     quench: zoneTemps(data.groups?.quench), temper: zoneTemps(data.groups?.temper),
     quenchSp: zoneSps(data.groups?.quench), temperSp: zoneSps(data.groups?.temper),
   };
+  const drawing = (
+    <Suspense fallback={<div className="itg3-loading">3D 그림 불러오는 중…</div>}>
+      <Scene
+        layout={layout}
+        state={state}
+        feedOn={feedOn}
+        temps={temps}
+        charge={charge}
+        data={data}
+        title={furnace.code}
+        counts={false}
+      />
+    </Suspense>
+  );
   return (
     <FurnaceFrame
       furnace={furnace}
-      drawing={(
-        <Suspense fallback={<div className="itg3-loading">3D 그림 불러오는 중…</div>}>
-          <Scene
-            layout={layout}
-            state={state}
-            feedOn={feedOn}
-            temps={temps}
-            charge={charge}
-            data={data}
-            title={furnace.code}
-            counts={false}
-          />
-        </Suspense>
-      )}
+      drawing={LocalWrap ? <LocalWrap no={no} state={state} temps={temps} charge={charge} title={furnace.code}>{drawing}</LocalWrap> : drawing}
       temps={<Mbf1TempTrend data={data} />}
     />
   );

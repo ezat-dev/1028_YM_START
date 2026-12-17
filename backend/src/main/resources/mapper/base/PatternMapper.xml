@@ -10,6 +10,7 @@
                p.product_code, p.part_no, p.product_name, p.spec, p.material,
                p.surface_hard_min, p.surface_hard_max, p.surface_hard_unit,
                p.core_hard_min, p.core_hard_max, p.core_hard_unit,
+               p.case_depth_min, p.case_depth_max,
                v.vendor_id, v.vendor_code, v.vendor_name
         FROM base_pattern t
         JOIN base_product p ON p.product_id = t.product_id
@@ -27,6 +28,12 @@
             </if>
             <if test="useYn != null and useYn != ''">
                 AND t.use_yn = #{useYn}
+            </if>
+            <if test="commonOnly != null and commonOnly">
+                AND t.equip_code = ''
+            </if>
+            <if test="equipCode != null and equipCode != ''">
+                AND t.equip_code = #{equipCode}
             </if>
             <if test="keyword != null and keyword != ''">
                 AND (p.part_no LIKE CONCAT('%', #{keyword}, '%')

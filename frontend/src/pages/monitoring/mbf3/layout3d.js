@@ -90,18 +90,20 @@ export const LIP_Y = 0.2 + EQ.hoist.rise + 1.0;
  * 설비 그림(Chute)과 제품 흐름이 같은 선을 쓴다
  */
 export const makeChutes = (eq) => ({
-  hoist: [[eq.hoist.x + 0.85, LIP_Y - 0.4], [eq.hopper.x - 0.35, eq.hopper.top + 0.12]],
-  feeder: [[eq.feeder.x1 + 0.05, eq.feeder.y1 - 0.05], [eq.fwash.x0 + 0.6, 0.62]], // 끝은 세정기 덮개 투입구 위
+  // 철통 입구 높이 — 그 호기 승강기(rise) 기준(3호기 = LIP_Y)
+  hoist: [[eq.hoist.x + 0.85, 0.2 + eq.hoist.rise + 1.0 - 0.4], [eq.hopper.x - 0.35, eq.hopper.top + 0.12]],
+  // 끝은 세정기 덮개 투입구 위 — 세정기가 묻힌 깊이(sink, 없으면 PIT)만큼 낮게(2호기는 바닥 위 세정기)
+  feeder: [[eq.feeder.x1 + 0.05, eq.feeder.y1 - 0.05], [eq.fwash.x0 + 0.6, 1.62 - (eq.fwash.sink ?? PIT)]],
   quench: [[eq.quench.x1 + 0.05, BELT_Y + 0.05], [eq.oil.x0 + 0.8, 1.57 - PIT]],
-  sep: [[eq.sep.x1 + 0.05, eq.sep.y], [eq.mwash.x0 + 0.7, 1.62 - PIT]],
+  sep: [[eq.sep.x1 + 0.05, eq.sep.y], [eq.mwash.x0 + 0.7, 1.62 - (eq.mwash.sink ?? PIT)]],
 });
 export const CHUTES = makeChutes(EQ);
 
 // 바닥 구덩이 — [x0, x1, 반폭(Z)] — 전세정기 · 유조 · 중간세정기
 export const makePits = (eq) => [
-  { x0: eq.fwash.x0 - 0.35, x1: eq.fwash.x1 + 0.35, hz: 1.45 },
-  { x0: eq.oil.x0 - 0.35, x1: eq.oil.x1 + 0.35, hz: 1.65 },
-  { x0: eq.mwash.x0 - 0.35, x1: eq.mwash.x1 + 0.35, hz: 1.45 },
+  { key: 'fwash', x0: eq.fwash.x0 - 0.35, x1: eq.fwash.x1 + 0.35, hz: 1.45 },
+  { key: 'oil', x0: eq.oil.x0 - 0.35, x1: eq.oil.x1 + 0.35, hz: 1.65 },
+  { key: 'mwash', x0: eq.mwash.x0 - 0.35, x1: eq.mwash.x1 + 0.35, hz: 1.45 },
 ];
 export const PITS = makePits(EQ);
 export const VEST = 0.6; // 입구 · 출구 전실 폭

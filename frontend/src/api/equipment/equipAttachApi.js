@@ -1,4 +1,4 @@
-import axiosInstance from '../axiosInstance';
+import axiosInstance, { withAuthToken } from '../axiosInstance';
 
 // 설비이력·수리이력 공통 첨부파일 — refType: 'HISTORY' | 'REPAIR', refId: histId | repairId
 
@@ -20,5 +20,5 @@ export function deleteAttachments(attachIds) {
 }
 
 export function attachUrl(attachId, download = false) {
-  return `${axiosInstance.defaults.baseURL}/api/equipment/attach/${attachId}?mode=${download ? 'download' : 'preview'}`;
+  return withAuthToken(`${axiosInstance.defaults.baseURL}/api/equipment/attach/${attachId}?mode=${download ? 'download' : 'preview'}`);
 }

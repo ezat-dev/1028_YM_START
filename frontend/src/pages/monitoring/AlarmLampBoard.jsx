@@ -107,7 +107,7 @@ const hm = (s) => {
   return Number.isNaN(d.getTime()) ? '' : `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 };
 
-export default function AlarmLampBoard({ folders, active, pending, onAct }) {
+export default function AlarmLampBoard({ folders, active, pending, onAct, onHistory }) {
   const boxRef = useRef(null);
   const measureRef = useRef(null);
   const [size, setSize] = useState({ w: 0, h: 0 });
@@ -207,7 +207,7 @@ export default function AlarmLampBoard({ folders, active, pending, onAct }) {
                   a ? `발생 ${String(a.occurTime).replace('T', ' ').slice(0, 16)}` : '',
                   st === 'act' ? `확인 완료${who ? ` · ${who}` : ''}${when ? ` ${when}` : ''}` : '',
                   st === 'act' && (a?.ackMemo || pd?.ackMemo) ? `메모 ${a?.ackMemo || pd?.ackMemo}` : '',
-                  st === 'on' ? '누르면 확인(메모)' : '',
+                  st === 'on' ? '누르면 확인(메모)' : '누르면 최근 내역',
                 ].filter(Boolean).join('\n');
                 const body = (
                   <>
@@ -221,9 +221,17 @@ export default function AlarmLampBoard({ folders, active, pending, onAct }) {
                     {body}
                   </button>
                 ) : (
-                  <div key={t.tagId} className={`al-lp${st === 'act' ? ' is-act' : ''}`} title={tip}>
+                  // 정상 · 조치중 — 누르면 이 알람의 최근 내역(조치 메모 같이)
+                  <button
+                    key={t.tagId}
+                    type="button"
+                    className={`al-lp is-quiet${st === 'act' ? ' is-act' : ''}`}
+                    title={tip}
+                    onClick={() => onHistory?.({ tag: t, folderName: s.folderName })}
+                    aria-label={`${name} ${st === 'act' ? '조치중' : '정상'} — 누르면 최근 내역`}
+                  >
                     {body}
-                  </div>
+                  </button>
                 );
               })}
             </div>

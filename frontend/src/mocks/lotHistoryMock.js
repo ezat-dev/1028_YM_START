@@ -7,8 +7,8 @@
 //   stages: [{ key, kind, zone, name, at, none?, sp, avg, min, max, tol, judge: 'ok' | 'out' | null }],
 //   trend:  { times: [ms...], chans: [{ key, name, group: 'q' | 't' | 'aux', sp, vals: [℃...] }] },  // 투입 ~ 배출 온도 추이
 //   alarms: [{ at, clearedAt, text }],                    // 목업 알람(알람 중 통과한 LOT) — 실제 알람 이력은 화면이 따로 조회
-//   cond:   [{ key, name, unit, sp, act, dec }],
-//   hardness: { state: 'done' | 'need' | 'sample', spec: { lsl, usl, unit }, values?, avg?, ok? },
+//   cond:   [{ key, name, unit, sp, act, dec, sps?, acts? }],  // sps · acts — 존마다 값(온도 설정 · 실적, 입구 쪽 1존부터)
+//   (경도는 목업 없이 품질관리 > 경도측정 기록을 화면이 직접 읽는다 — LotHardness.jsx)
 //   stdMs,
 // }
 
@@ -22,8 +22,6 @@ const AUX_SP = { fwash: 60, oil: 80, wash: 60, out: 40 };
 const AUX_NAME = { fwash: '전세척', oil: '유조', wash: '중간세척', out: '방청' };
 // 관리 폭(설정 ± 이 값을 넘으면 이탈)
 const TOL = { q: 10, t: 8, fwash: 10, oil: 10, wash: 10, out: 10 };
-// 경도 규격(예시 — 기준정보 > 경도 규격과 연결 전)
-const HARD_SPEC = { lsl: 653, usl: 746, unit: 'HV' };
 const POINTS = 140; // 추이 점 개수
 const DEMO_MSGS = ['Fool Proof 시작', 'Fool Proof 종료', '유조 교반기 과부하', '소려로 FAN 인버터 이상', '중간세척 액면 저하', '장입 컨베이어 지연'];
 
@@ -86,22 +84,61 @@ export function buildLotHistory({ lot, code, pattern, pitchSec, alarm }) {
   }
 
   const cpAct = pattern?.cp != null ? Math.round((pattern.cp + (rnd() - 0.5) * 0.04) * 100) / 100 : null;
+  // 온도 설정(SP) · 실적 — 존마다(그 존에 있는 동안 평균). 한 줄에 1존부터 이어서
+  const zoneRow = (kind, key, name) => {
+    const zs = stages.filter((s) => s.kind === kind && !s.none && s.sp != null);
+    return zs.length ? { key, name, unit: '℃', dec: 0, sps: zs.map((s) => s.sp), acts: zs.map((s) => s.avg) } : null;
+  };
+  const oil = stages.find((s) => s.kind === 'oil' && s.sp != null);
   const cond = [
     { key: 'cp', name: 'CP(탄소 농도)', unit: '%', sp: pattern?.cp ?? null, act: cpAct, dec: 2 },
+    zoneRow('q', 'qt', '소입로 온도'),
+    zoneRow('t', 'tt', '소려로 온도'),
+    oil ? { key: 'oilt', name: '유조 온도', unit: '℃', sp: oil.sp, act: oil.avg, dec: 0 } : null,
     { key: 'qs', name: '소입로 속도', unit: pattern?.unit ?? 'Hz', sp: pattern?.qs ?? null, act: pattern?.qs != null ? r1(pattern.qs + (rnd() - 0.5) * 0.4) : null, dec: 1 },
     { key: 'ts', name: '소려로 속도', unit: pattern?.unit ?? 'Hz', sp: pattern?.ts ?? null, act: pattern?.ts != null ? r1(pattern.ts + (rnd() - 0.5) * 0.4) : null, dec: 1 },
     { key: 'charge', name: '장입 중량', unit: 'kg', sp: pattern?.charge ?? null, act: pattern?.charge != null ? Math.round(pattern.charge * (0.96 + rnd() * 0.06)) : null, dec: 0 },
-  ];
+  ].filter(Boolean);
 
-  // 경도 — 알람 중 통과한 LOT는 반드시 측정, 나머지는 묶음 대표만(LOT 번호 끝자리 기준 예시)
-  const seq = Number(lot.lotNo.slice(-3)) || 0;
-  let hardness;
-  if (lot.alarmPass) hardness = { state: 'need', spec: HARD_SPEC };
-  else if (seq % 4 === 0) {
-    const values = Array.from({ length: 5 }, () => Math.round(690 + (rnd() - 0.5) * 36));
-    const avg = r1(values.reduce((a, b) => a + b, 0) / values.length);
-    hardness = { state: 'done', spec: HARD_SPEC, values, avg, ok: values.every((x) => x >= HARD_SPEC.lsl && x <= HARD_SPEC.usl) };
-  } else hardness = { state: 'sample', spec: HARD_SPEC };
+  return { stages, trend: { times, chans }, alarms, cond, stdMs: pitchSec ? pitchSec * 1000 * SLOT_COUNT : null };
+}
 
-  return { stages, trend: { times, chans }, alarms, cond, hardness, stdMs: pitchSec ? pitchSec * 1000 * SLOT_COUNT : null };
+// ── 예시 경도 측정 — 트래킹 목업 LOT 중 '이미 측정한 것'으로 보일 LOT용(최근 배출 위 5건을 뺀 나머지).
+// 실제 DB 측정과 같은 모양(HardnessMeas 상세)으로 돌려준다. DB에 그 LOT 측정이 있으면 화면은 DB 것을 쓴다.
+// PLC · 실 LOT 연동 뒤에는 이 함수를 쓰지 않는다(LotTrackingPage의 DEMO_MEASURED_FROM).
+const DEMO_WORKERS = ['김현우', '이수진', '박정민'];
+export function buildDemoHardness(lot, spec) {
+  if (!spec) return null;
+  const rnd = seededRandom(`hd-${lot.lotNo}-${spec.specId}`);
+  const lsl = spec.lsl != null ? Number(spec.lsl) : null;
+  const usl = spec.usl != null ? Number(spec.usl) : null;
+  let mid;
+  let sd;
+  if (lsl != null && usl != null) { mid = (lsl + usl) / 2; sd = (usl - lsl) / 12; }
+  else if (lsl != null) { mid = lsl * 1.05; sd = lsl * 0.012; }
+  else { mid = usl * 0.95; sd = usl * 0.012; }
+  const dec = spec.decimals ?? 0;
+  const k = 10 ** dec;
+  const clamp = (v) => Math.min(usl ?? Infinity, Math.max(lsl ?? -Infinity, v));
+  const n = spec.sampleSize ?? 5;
+  const at = new Date((lot.outAt ?? Date.now()) + Math.round((3 + rnd() * 9) * 60000));
+  const iso = `${at.getFullYear()}-${String(at.getMonth() + 1).padStart(2, '0')}-${String(at.getDate()).padStart(2, '0')}T${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}:00`;
+  return {
+    demo: true,
+    measId: null,
+    status: '완료',
+    judgement: '합격',
+    workerName: DEMO_WORKERS[Math.floor(rnd() * DEMO_WORKERS.length)],
+    measDt: iso,
+    completedDt: iso,
+    sampleSize: n,
+    lsl: spec.lsl,
+    usl: spec.usl,
+    unit: spec.unit,
+    sets: ['초물', '중물', '종물'].map((t, si) => ({
+      setId: `demo-${si}`,
+      setType: t,
+      values: Array.from({ length: n }, (_, i) => ({ idx: i + 1, value: Math.round(clamp(mid + (rnd() + rnd() + rnd() - 1.5) * 2 * sd) * k) / k })),
+    })),
+  };
 }

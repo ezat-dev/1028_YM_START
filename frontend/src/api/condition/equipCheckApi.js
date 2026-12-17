@@ -1,4 +1,4 @@
-import axiosInstance from '../axiosInstance';
+import axiosInstance, { withAuthToken } from '../axiosInstance';
 
 // 조건관리 > 설비점검표 — 현장 종이 '설비점검표'(설비 1대 = 1장, 항목 × 1~31일)
 
@@ -26,7 +26,7 @@ export const uploadPhoto = (itemId, file) => {
 };
 export const deletePhoto = (itemId) => axiosInstance.post(`${BASE}/item/${itemId}/photo/delete`).then(data);
 /** 사진 주소 — updDt를 붙여 바꾼 사진이 캐시로 안 보이는 일을 막는다 */
-export const photoUrl = (item) => `${axiosInstance.defaults.baseURL}${BASE}/item/${item.itemId}/photo?v=${encodeURIComponent(item.updDt ?? '')}`;
+export const photoUrl = (item) => withAuthToken(`${axiosInstance.defaults.baseURL}${BASE}/item/${item.itemId}/photo?v=${encodeURIComponent(item.updDt ?? '')}`);
 
 // ── 기록 ──
 // mark가 ''면 칸을 지운다

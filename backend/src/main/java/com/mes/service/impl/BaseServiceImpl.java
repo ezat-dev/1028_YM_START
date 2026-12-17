@@ -528,6 +528,7 @@ public class BaseServiceImpl implements BaseService {
         requireNonNegative(p.getUnitPrice(), "단가");
         requireRange(p.getSurfaceHardMin(), p.getSurfaceHardMax(), "표면경도");
         requireRange(p.getCoreHardMin(), p.getCoreHardMax(), "심부경도");
+        requireRange(p.getCaseDepthMin(), p.getCaseDepthMax(), "침탄깊이");
     }
 
     private static void requireNonNegative(BigDecimal v, String label) {
@@ -603,8 +604,8 @@ public class BaseServiceImpl implements BaseService {
             Map.entry("비고", Pattern::getRemark));
 
     @Override
-    public List<Pattern> getPatternList(Long vendorId, Long productId, String useYn, String keyword) {
-        return baseDao.selectPatternList(vendorId, productId, useYn, keyword);
+    public List<Pattern> getPatternList(Long vendorId, Long productId, String useYn, String keyword, String equipCode) {
+        return baseDao.selectPatternList(vendorId, productId, useYn, keyword, equipCode);
     }
 
     @Override
@@ -723,7 +724,7 @@ public class BaseServiceImpl implements BaseService {
         }
         vendorIdByName.putAll(vendorIdsByName()); // 이름을 바꾼 거래처까지 최신으로
 
-        // 2) 제품 — 새 거래처의 제품은 거래처명으로 ID를 찾는다. 경도 · 단가 · 이미지는 그대로
+        // 2) 제품 — 새 거래처의 제품은 거래처명으로 ID를 찾는다. 경도 하한 · 상한은 엑셀 값으로, 경도 단위 · 단가 · 이미지는 그대로
         for (Product p : products) {
             rowGuard(p.getRowRef(), () -> {
                 if (p.getVendorId() == null) {
@@ -740,6 +741,12 @@ public class BaseServiceImpl implements BaseService {
                     cur.setMaterial(p.getMaterial());
                     cur.setSpec(p.getSpec());
                     cur.setChargeWeightKg(p.getChargeWeightKg());
+                    cur.setSurfaceHardMin(p.getSurfaceHardMin());
+                    cur.setSurfaceHardMax(p.getSurfaceHardMax());
+                    cur.setCoreHardMin(p.getCoreHardMin());
+                    cur.setCoreHardMax(p.getCoreHardMax());
+                    cur.setCaseDepthMin(p.getCaseDepthMin());
+                    cur.setCaseDepthMax(p.getCaseDepthMax());
                     cur.setRemark(p.getRemark());
                     updateProduct(cur.getProductId(), cur);
                     result.merge("productUpdated", 1, Integer::sum);

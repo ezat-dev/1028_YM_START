@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as XLSX from 'xlsx';
 import SimpleTable from '../../components/ui/SimpleTable';
+import LoadingOverlay from '../../components/ui/LoadingOverlay';
 import Modal from '../../components/ui/Modal';
 import Toast from '../../components/ui/Toast';
 import { useToast } from '../../hooks/useToast';
@@ -99,16 +100,27 @@ export default function VendorPage() {
   const { user } = useAuth();
   const permission = usePermission('/base/vendor');
 
+  // 빠르게 조건을 바꿀 때 먼저 보낸 요청의 답이 나중에 와서 덮어쓰지 않게 마지막 요청만 반영
+  const seqRef = useRef(0);
   const fetchRows = useCallback(() => {
+    const seq = ++seqRef.current;
     setLoading(true);
     getList(vendorType, useYn, keyword)
-      .then((res) => setRows(res.data ?? []))
-      .catch(() => showToast('목록을 불러오지 못했습니다.', 'error'))
-      .finally(() => setLoading(false));
+      .then((res) => { if (seq === seqRef.current) setRows(res.data ?? []); })
+      .catch(() => { if (seq === seqRef.current) showToast('목록을 불러오지 못했습니다.', 'error'); })
+      .finally(() => { if (seq === seqRef.current) setLoading(false); });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [vendorType, useYn, keyword]);
 
   useEffect(() => { fetchRows(); }, [fetchRows]);
+
+  // [조회]를 안 눌러도 — 고르면 바로, 글자는 치다가 잠깐(0.3초) 멈추면 조회
+  useEffect(() => { setVendorType(typeSel); }, [typeSel]);
+  useEffect(() => { setUseYn(useYnSel); }, [useYnSel]);
+  useEffect(() => {
+    const t = setTimeout(() => setKeyword(keywordSel.trim()), 300);
+    return () => clearTimeout(t);
+  }, [keywordSel]);
 
   const handleSearch = () => {
     setVendorType(typeSel);
@@ -266,10 +278,10 @@ export default function VendorPage() {
             selectable={permission.canDelete}
             selectedKeys={selectedKeys}
             onSelectionChange={setSelectedKeys}
-            loading={loading}
-            emptyText="등록된 거래처가 없습니다."
+            emptyText={loading ? '' : '등록된 거래처가 없습니다.'}
           />
         </div>
+        <LoadingOverlay show={loading} />
       </div>
 
       {formOpen && (

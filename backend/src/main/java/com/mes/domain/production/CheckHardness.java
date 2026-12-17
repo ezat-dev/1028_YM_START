@@ -2,10 +2,10 @@ package com.mes.domain.production;
 
 import java.util.List;
 
-/** CHECK SHEET 행의 경도(표면/심부) — 값은 경도측정 테이블에 저장 */
+/** CHECK SHEET 행의 경도(표면/심부)와 침탄깊이 — 값은 경도측정 테이블에 저장 */
 public class CheckHardness {
 
-    private String itemName; // 표면 경도 / 심부 경도
+    private String itemName; // 표면 경도 / 심부 경도 / 침탄깊이
     private Long specId;
     private Long measId;
     private String judgement;

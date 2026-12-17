@@ -23,6 +23,9 @@ public class User {
     private boolean clearGroup;
     private LocalDateTime regDt;
     private LocalDateTime updDt;
+    /** 로그인 응답에만 담긴다(DB 컬럼 아님) — 이후 모든 API 요청의 출입증. 평소 조회에서는 null이라 JSON에 안 나온다. */
+    @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+    private String token;
 
     public Long getUserId() {
         return userId;
@@ -118,6 +121,14 @@ public class User {
 
     public void setGroupName(String groupName) {
         this.groupName = groupName;
+    }
+
+    public String getToken() {
+        return token;
+    }
+
+    public void setToken(String token) {
+        this.token = token;
     }
 
     public boolean isClearGroup() {

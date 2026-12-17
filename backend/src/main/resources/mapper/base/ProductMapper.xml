@@ -68,12 +68,14 @@
             charge_weight_kg, unit_weight_g, unit_price, price_unit,
             surface_hard_min, surface_hard_max, surface_hard_unit,
             core_hard_min, core_hard_max, core_hard_unit,
+            case_depth_min, case_depth_max,
             remark, use_yn, reg_user_name
         ) VALUES (
             #{productCode}, #{vendorId}, #{partNo}, #{productName}, #{material}, #{spec},
             #{chargeWeightKg}, #{unitWeightG}, #{unitPrice}, #{priceUnit},
             #{surfaceHardMin}, #{surfaceHardMax}, #{surfaceHardUnit},
             #{coreHardMin}, #{coreHardMax}, #{coreHardUnit},
+            #{caseDepthMin}, #{caseDepthMax},
             #{remark}, #{useYn}, #{regUserName}
         )
     </insert>
@@ -96,6 +98,8 @@
             core_hard_min = #{coreHardMin},
             core_hard_max = #{coreHardMax},
             core_hard_unit = #{coreHardUnit},
+            case_depth_min = #{caseDepthMin},
+            case_depth_max = #{caseDepthMax},
             remark = #{remark},
             use_yn = #{useYn}
         WHERE product_id = #{productId}

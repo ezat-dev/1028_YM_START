@@ -9,12 +9,14 @@ export function getActive(limit = 50) {
   return axiosInstance.get('/api/monitoring/alarm/active', { params: { limit } }).then(res => res.data);
 }
 
-export function getHistory(limit = 500) {
-  return axiosInstance.get('/api/monitoring/alarm/history', { params: { limit } }).then(res => res.data);
+/** 최근 이력 — tagId를 주면 그 알람 하나의 이력만 */
+export function getHistory(limit = 500, tagId) {
+  return axiosInstance.get('/api/monitoring/alarm/history', { params: { limit, tagId } }).then(res => res.data);
 }
 
-export function getHistoryRange(from, to) {
-  return axiosInstance.get('/api/monitoring/alarm/historyRange', { params: { from, to } }).then(res => res.data);
+/** 기간 이력 — tagId를 주면 그 알람 하나의 이력만 */
+export function getHistoryRange(from, to, tagId) {
+  return axiosInstance.get('/api/monitoring/alarm/historyRange', { params: { from, to, tagId } }).then(res => res.data);
 }
 
 export function getFolders() {

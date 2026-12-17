@@ -68,6 +68,9 @@ const DETAIL = {
   '/monitoring/integrated': { modes: ['lap', 'each'], def: { equipMode: 'lap', equipSec: 20 } },
   '/monitoring/trend': { modes: ['all', 'lap', 'each'], def: { equipMode: 'all', equipSec: 20, period: '6h' } },
   '/monitoring/alarmRank': { def: { period: 'today', fromHour: 0 } },
+  // CPK · PPK — 전환 간격 · 조회 기간(둘이 같이 쓰는 값, 화면 상태 interval · days에 저장)
+  cpk: { shared: true, def: {} },
+  ppk: { shared: true, def: {} },
 };
 const readJson = (key) => { try { return JSON.parse(localStorage.getItem(key)); } catch { return null; } };
 const saveJson = (key, v) => { try { localStorage.setItem(key, JSON.stringify(v)); } catch { /* 저장 못 해도 동작 */ } };
@@ -494,7 +497,7 @@ function MonitorSettings({ open, onOpenChange, options, pages, onTogglePage, onM
       {open && (
         <div className="hm-pop" role="dialog" aria-label="모니터링 설정">
           {/* 상세 설정은 목록 왼쪽에 — 단추가 화면 오른쪽 끝이라 창이 왼쪽으로 넓어진다 */}
-          {detailPage && <DetailPanel page={detailPage} cfg={detail[detailPage.id]} onChange={(patch) => onDetail(detailPage.id, patch)} />}
+          {detailPage && <DetailPanel page={detailPage} cfg={detail[detailPage.id] ?? {}} onChange={(patch) => onDetail(detailPage.id, patch)} interval={interval} days={days} onInterval={onInterval} onDays={onDays} />}
           <div className="hm-pop-main">
           <div className="hm-pick">
             <div className="hm-pick-head">화면 구성</div>
@@ -529,26 +532,6 @@ function MonitorSettings({ open, onOpenChange, options, pages, onTogglePage, onM
               ))}
             </div>
           </div>
-          {/* CPK · PPK 화면에만 쓰는 값 — 다른 모니터링 화면은 각 화면이 원래 불러오는 기간 그대로 */}
-          <div className="hm-pop-group" role="group" aria-label="CPK · PPK 설정">
-            <div className="hm-pop-group-title">CPK · PPK</div>
-            <div className="hm-pop-row">
-              <span>전환 간격</span>
-              <div className="hm-seg" role="group" aria-label="CPK · PPK 전환 간격">
-                {INTERVALS.map((s) => (
-                  <button key={s} type="button" className={s === interval ? 'is-on' : ''} aria-pressed={s === interval} onClick={() => onInterval(s)}>{s}초</button>
-                ))}
-              </div>
-            </div>
-            <div className="hm-pop-row">
-              <span>조회 기간</span>
-              <div className="hm-seg" role="group" aria-label="조회 기간">
-                {PERIODS.map((p) => (
-                  <button key={p.days} type="button" className={p.days === days ? 'is-on' : ''} aria-pressed={p.days === days} onClick={() => onDays(p.days)}>{p.label}</button>
-                ))}
-              </div>
-            </div>
-          </div>
           </div>
         </div>
       )}
@@ -568,7 +551,7 @@ function Seg({ label, options, value, onPick }) {
 }
 
 /** 화면별 상세 설정 — 설정 창 왼쪽에 붙는 칸 */
-function DetailPanel({ page, cfg, onChange }) {
+function DetailPanel({ page, cfg, onChange, interval, days, onInterval, onDays }) {
   const d = DETAIL[page.id];
   return (
     <section className="hm-detail" aria-label={`${page.name} 상세 설정`}>
@@ -613,7 +596,20 @@ function DetailPanel({ page, cfg, onChange }) {
           )}
         </>
       )}
-      {cfg.equipMode !== 'each' && <p className="hm-detail-hint">화면에 머무는 시간은 왼쪽 '화면 유지'를 따릅니다</p>}
+      {d.shared && (
+        <>
+          <div className="hm-pop-row">
+            <span>전환 간격</span>
+            <Seg label="CPK · PPK 전환 간격" options={INTERVALS.map((s) => ({ key: s, label: `${s}초` }))} value={interval} onPick={onInterval} />
+          </div>
+          <div className="hm-pop-row">
+            <span>조회 기간</span>
+            <Seg label="CPK · PPK 조회 기간" options={PERIODS.map((p) => ({ key: p.days, label: p.label }))} value={days} onPick={onDays} />
+          </div>
+          <p className="hm-detail-hint">경도 항목 한 장마다 '전환 간격'만큼 머뭅니다 · CPK와 PPK가 같이 씁니다</p>
+        </>
+      )}
+      {!d.shared && cfg.equipMode !== 'each' && <p className="hm-detail-hint">화면에 머무는 시간은 오른쪽 '화면 유지'를 따릅니다</p>}
     </section>
   );
 }

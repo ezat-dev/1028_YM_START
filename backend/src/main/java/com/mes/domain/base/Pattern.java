@@ -48,6 +48,8 @@ public class Pattern {
     private BigDecimal coreHardMin; // 조인: 심부경도 하한
     private BigDecimal coreHardMax; // 조인: 심부경도 상한
     private String coreHardUnit; // 조인
+    private BigDecimal caseDepthMin; // 조인: 침탄깊이 하한 (mm)
+    private BigDecimal caseDepthMax; // 조인: 침탄깊이 상한 (mm)
     private Long vendorId; // 조인: 거래처 FK
     private String vendorCode; // 조인: 거래처코드
     private String vendorName; // 조인: 거래처명
@@ -354,6 +356,22 @@ public class Pattern {
 
     public void setCoreHardUnit(String coreHardUnit) {
         this.coreHardUnit = coreHardUnit;
+    }
+
+    public BigDecimal getCaseDepthMin() {
+        return caseDepthMin;
+    }
+
+    public void setCaseDepthMin(BigDecimal caseDepthMin) {
+        this.caseDepthMin = caseDepthMin;
+    }
+
+    public BigDecimal getCaseDepthMax() {
+        return caseDepthMax;
+    }
+
+    public void setCaseDepthMax(BigDecimal caseDepthMax) {
+        this.caseDepthMax = caseDepthMax;
     }
 
     public Long getVendorId() {

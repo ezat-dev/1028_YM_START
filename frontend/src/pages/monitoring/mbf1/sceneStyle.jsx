@@ -31,7 +31,7 @@ export function matteRecolor(hsl, m) {
  * floorShadow: 바닥판 위에 겹쳐 그림자만 받는 재질 — 바닥은 불투명(지하가 안 비침)하게 두고 그림자는 따로 받을 때
  * zones: { 이름: recolor } — 설비 쪽에서 group userData.tint = 이름으로 묶은 부분만 다른 색 규칙(예: 1호기 유조 · 세정기만 5호기 색)
  */
-export function makeRestyle({ recolor, ink, floor, floorShadow, shadows = false, edgeAngle = 28, roughness = 0.92, heat = 1, make, zones = {} }) {
+export function makeRestyle({ recolor, ink, floor, floorShadow, shadows = false, edgeAngle = 28, roughness = 0.92, heat = 1, hotTone, make, zones = {} }) {
   const caches = new Map(); // 구역 이름 → (원래 재질 → 새 재질)
   const done = new WeakSet();
   const edges = new WeakMap();
@@ -48,6 +48,7 @@ export function makeRestyle({ recolor, ink, floor, floorShadow, shadows = false,
     const hot = m.emissive && m.emissive.getHex() !== 0;
     // 빛나는 재질은 그 그림 전용(로 · 제품 흐름마다 따로 만듦)이라 색만 한 번 줄인다 — 세기(intensity)는 설비가 매 프레임 바꾼다
     if (hot && heat !== 1) m.emissive.multiplyScalar(heat);
+    if (hot && hotTone) hotTone(m); // 빛나는 재질 색도 바꿀 때(2호기 단정한 점토 — 주황을 옅은 회갈색으로)
     if (m.isMeshStandardMaterial && !hot && make && !key) {
       m.color.getHSL(hsl);
       out = make(m, hsl) ?? m;
@@ -139,16 +140,23 @@ export function Restyle({ styleTree, children }) {
  * 처음 시점에 담을 가로 범위 — 실제 설비 끝(왼쪽: 재료 투입 철통 도착 자리 ≈ 승강기 - 4.7, 오른쪽: 제품 상자 ≈ 상자 + 0.6)에
  * 양쪽 같은 여백. 이 범위가 화면 가운데에 오도록 시점을 맞춘다
  */
-export const lineSpanX = (EQ) => [EQ.hoist.x - 5.4, EQ.bin.x + 1.6];
+// binIn: 철통이 들어오는 롤러 길 길이(없으면 3.9). lIn(2호기 ㄱ자 롤러): 곡선 + 앞쪽 곧은 길 + 대기 통 자리까지
+export const inReach = (hoist) => {
+  const l = hoist.lIn;
+  if (!l) return hoist.binIn ?? 3.9;
+  const arc = (Math.PI / 2) * l.r;
+  return l.r + (l.len - (l.zf - l.r) - arc) + (l.queue ?? 0) * (l.gap ?? 1.0) + 0.3;
+};
+export const lineSpanX = (EQ) => [EQ.hoist.x - inReach(EQ.hoist) - 1.5, EQ.bin.spanR ?? EQ.bin.x + 1.6];
 
 /**
  * 라인 공정 구간 — [경계 X 목록, 구간(이름 · 가운데 X)]. 1 · 2호기 그림 아래 띠가 같이 쓴다.
  * 양 끝 = 처음 시점 범위(lineSpanX)에서 양쪽 같은 1.4 안쪽(왼쪽 승강기 - 4.0, 오른쪽 상자 + 0.2) — 화면 끝에 붙지 않게
  */
 export function lineStages(EQ) {
-  const b = [EQ.hoist.x - 4.0, EQ.fwash.x0 - 0.3, EQ.quench.x0 - VEST - 0.15, Math.max(EQ.oil.x0 - 0.15, EQ.quench.x1 + 0.15),
+  const b = [EQ.hoist.x - inReach(EQ.hoist) - 0.1, EQ.fwash.x0 - 0.3, EQ.quench.x0 - VEST - 0.15, Math.max(EQ.oil.x0 - 0.15, EQ.quench.x1 + 0.15),
     EQ.mwash.x0 - 0.2, EQ.temper.x0 - VEST - 0.15, EQ.temper.x1 + VEST + 0.2, EQ.bin.x + 0.2];
-  const names = ['재료 투입', '전세척', '소입로', '유조 · 유절', '중간세척', '소려로', '방청 · 배출'];
+  const names = ['투입', '전세척', '소입로', '유조 · 유절', '중간세척', '소려로', '방청 · 배출'];
   return { bounds: b, stages: names.map((name, i) => ({ name, x: (b[i] + b[i + 1]) / 2, x0: b[i], x1: b[i + 1] })) };
 }
 
@@ -187,6 +195,58 @@ export function FitView({ controls, box, dir, stepsOut = 1 }) {
     c.target.copy(target);
     c.update();
     c.saveState();
+  });
+  return null;
+}
+
+/**
+ * 더블클릭 다가가기 — 그림에서 두 번 누른 설비 자리를 가운데로, 보는 방향은 그대로 두고 거리만 줄여 부드럽게 다가간다(약 0.8초).
+ * 거듭 누르면 더 다가가고(조작기 최소 거리까지), 빈 곳(배경)을 두 번 누르면 처음 시점으로. 움직이는 중 마우스로 돌리면 그 자리에서 멈춤
+ */
+const FOCUS_MS = 800;
+const FOCUS_ZOOM = 0.45; // 한 번에 줄이는 거리 비율
+const ease = (u) => (u < 0.5 ? 4 * u * u * u : 1 - (-2 * u + 2) ** 3 / 2);
+function FocusOnDoubleClick({ controls }) {
+  const { camera, gl, scene } = useThree();
+  const anim = useRef(null);
+  useEffect(() => {
+    const el = gl.domElement;
+    const ray = new THREE.Raycaster();
+    const ndc = new THREE.Vector2();
+    const onDbl = (e) => {
+      const c = controls.current;
+      if (!c) return;
+      const r = el.getBoundingClientRect();
+      ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+      ray.setFromCamera(ndc, camera);
+      // 보이는 불투명 설비만 — 불빛 · 연기 같은 반투명 판, 윤곽선은 건너뛴다
+      const shown = (o) => { for (let p = o; p; p = p.parent) if (!p.visible) return false; return true; };
+      const hit = ray.intersectObjects(scene.children, true).find(({ object: o }) => o.isMesh && shown(o)
+        && !(o.material?.transparent && (o.material.opacity ?? 1) < 0.5));
+      if (!hit) { anim.current = null; c.reset(); return; }
+      const t0 = c.target.clone();
+      const p0 = camera.position.clone();
+      const off = p0.clone().sub(t0);
+      const dist = Math.max(c.minDistance || 1, off.length() * FOCUS_ZOOM);
+      // 조작기는 그림보다 늦게 붙어 — 처음 누를 때 「손으로 돌리기 시작하면 멈춤」을 건다
+      if (bound !== c) { bound?.removeEventListener('start', stop); c.addEventListener('start', stop); bound = c; }
+      anim.current = { start: performance.now(), t0, p0, t1: hit.point.clone(), p1: hit.point.clone().add(off.setLength(dist)) };
+    };
+    const stop = () => { anim.current = null; };
+    let bound = null;
+    el.addEventListener('dblclick', onDbl);
+    return () => { el.removeEventListener('dblclick', onDbl); bound?.removeEventListener('start', stop); };
+  }, [camera, gl, scene, controls]);
+  useFrame(() => {
+    const a = anim.current;
+    const c = controls.current;
+    if (!a || !c) return;
+    const u = Math.min(1, (performance.now() - a.start) / FOCUS_MS);
+    const k = ease(u);
+    c.target.lerpVectors(a.t0, a.t1, k);
+    camera.position.lerpVectors(a.p0, a.p1, k);
+    c.update();
+    if (u >= 1) anim.current = null;
   });
   return null;
 }
@@ -243,7 +303,7 @@ export function SceneShell({ className, layout, state, title, note, showCounts =
         ))}
         {legendExtra}
         {/* 안내 글이 없으면 시점 초기화 · 전체 보기를 줄 오른쪽으로 */}
-        <button type="button" className={`m3-reset${note ? '' : ' is-push'}`} onClick={() => { controls.current?.reset(); controls2.current?.reset(); }} title="처음 시점으로 (드래그 회전 · 휠 확대)">
+        <button type="button" className={`m3-reset${note ? '' : ' is-push'}`} onClick={() => { controls.current?.reset(); controls2.current?.reset(); }} title="처음 시점으로 (드래그 회전 · 휠 확대 · 설비 더블클릭 다가가기 · 빈 곳 더블클릭 처음 시점)">
           <IconRefresh size={13} />시점 초기화
         </button>
         {!full && slot}
@@ -286,6 +346,7 @@ export function SceneShell({ className, layout, state, title, note, showCounts =
               {render(controls, full || pseudo, { lamps: !lampOff })}
               <OrbitControls ref={controls} makeDefault enableDamping dampingFactor={0.08}
                 minPolarAngle={0.25} maxPolarAngle={1.5} enablePan screenSpacePanning {...orbit} />
+              <FocusOnDoubleClick controls={controls} />
             </Canvas>
           </GLBoundary>
         </div>

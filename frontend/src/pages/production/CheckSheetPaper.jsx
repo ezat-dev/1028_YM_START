@@ -12,7 +12,7 @@ import { stampName } from '../condition/equipCheckShared';
 
 /* 열처리 CHECK SHEET 한 장 — 머리 · 통(행) · 비가동/불량 코드표 · 특기사항 */
 
-export const ITEMS = [{ key: '표면 경도', label: '표면' }, { key: '심부 경도', label: '심부' }];
+export const ITEMS = [{ key: '표면 경도', label: '표면' }, { key: '심부 경도', label: '심부' }, { key: '침탄깊이', label: '침탄' }];
 export const GROUPS = ['설비문제(기계)', '설비문제(전기)', '생산', '생산관리', '영업부문', '공통문제'];
 const N = 5; // X1~X5
 const ROW_FIELDS = ['outTime', 'vendor', 'partNo', 'productName', 'specText', 'lotNo', 'qtyKg', 'defectQty', 'defectCode',
@@ -50,8 +50,14 @@ export default function CheckSheetPaper({
     const map = new Map(specs.map((s) => [`${s.partNo}|${s.itemName}`, s]));
     return (partNo, item) => map.get(`${norm(partNo)}|${item}`);
   }, [specs]);
-  const productOf = useMemo(() => new Map(products.map((p) => [p.partNo, p])), [products]);
-  const partOptions = useMemo(() => [...products].sort((a, b) => String(a.partNo).localeCompare(String(b.partNo))), [products]);
+  // 같은 품번이 거래처마다 있을 수 있다 — 칸에서 고르는 값은 품번 하나라 품번당 첫 제품만 쓴다(선택지 · key 중복 방지)
+  const uniqueProducts = useMemo(() => {
+    const seen = new Map();
+    products.forEach((p) => { if (!seen.has(p.partNo)) seen.set(p.partNo, p); });
+    return [...seen.values()];
+  }, [products]);
+  const productOf = useMemo(() => new Map(uniqueProducts.map((p) => [p.partNo, p])), [uniqueProducts]);
+  const partOptions = useMemo(() => [...uniqueProducts].sort((a, b) => String(a.partNo).localeCompare(String(b.partNo))), [uniqueProducts]);
   const reasonGroups = useMemo(() => {
     const g = new Map(GROUPS.map((k) => [k, []]));
     reasons.forEach((r) => {
@@ -276,7 +282,7 @@ export default function CheckSheetPaper({
   );
 }
 
-/** 통 한 줄 = 표 두 줄(표면/심부) */
+/** 통 한 줄 = 표 세 줄(표면 경도 / 심부 경도 / 침탄깊이) */
 function SheetRow({ row, alt, hl, editMode, partOptions, prodDate, today, specOf, productOf, reasonGroups, defects, editable, autoFocus, onFocused, onSave, onSaveHardness, onDelete }) {
   const [downOpen, setDownOpen] = useState(false);
   const [r, setR] = useState(row);
@@ -409,7 +415,7 @@ function SheetRow({ row, alt, hl, editMode, partOptions, prodDate, today, specOf
             {first && (
               <>
                 {/* 번호 아래 삭제 — 표가 넓어 가로로 밀려도 왼쪽에서 바로 보이게 */}
-                <td rowSpan={2} className="cs-no">
+                <td rowSpan={ITEMS.length} className="cs-no">
                   <span>{row.rowNo}</span>
                   {editable && editMode && (
                     <button type="button" className="cs-row-del" onClick={() => onDelete(row)} aria-label={`${row.rowNo}번 통 삭제`} title="이 통(행) 삭제">
@@ -417,10 +423,10 @@ function SheetRow({ row, alt, hl, editMode, partOptions, prodDate, today, specOf
                     </button>
                   )}
                 </td>
-                <td rowSpan={2}>{inp('outTime', { time: true, max: 5, ph: '00:00', label: '출로시간' })}</td>
-                <td rowSpan={2} className="cs-ro" title={r.vendor || undefined}>{r.vendor}</td>
+                <td rowSpan={ITEMS.length}>{inp('outTime', { time: true, max: 5, ph: '00:00', label: '출로시간' })}</td>
+                <td rowSpan={ITEMS.length} className="cs-ro" title={r.vendor || undefined}>{r.vendor}</td>
                 {/* 칸에는 Part No만, 펼친 목록에는 품명까지 — 투명한 select를 글자 위에 겹친다 */}
-                <td rowSpan={2} className={`cs-part-cell${partLocked || !editable ? ' is-locked' : ''}`}>
+                <td rowSpan={ITEMS.length} className={`cs-part-cell${partLocked || !editable ? ' is-locked' : ''}`}>
                   <span className={`cs-part-val${r.partNo ? '' : ' is-empty'}`}>{r.partNo || '선택'}</span>
                   <select
                     className="cs-part-sel"
@@ -437,13 +443,13 @@ function SheetRow({ row, alt, hl, editMode, partOptions, prodDate, today, specOf
                     ))}
                   </select>
                 </td>
-                <td rowSpan={2} className="cs-stack cs-ro">
+                <td rowSpan={ITEMS.length} className="cs-stack cs-ro">
                   <span className="cs-ro-line is-name" title={r.productName || undefined}>{r.productName}</span>
                   <span className="cs-ro-line" title={r.specText || undefined}>{r.specText}</span>
                 </td>
-                <td rowSpan={2}>{inp('lotNo', { max: 30, label: '작지 No', ref: lotRef, className: 'is-strong' })}</td>
-                <td rowSpan={2}>{inp('qtyKg', { num: true, max: 10, label: '생산량' })}</td>
-                <td rowSpan={2} className="cs-stack">
+                <td rowSpan={ITEMS.length}>{inp('lotNo', { max: 30, label: '작지 No', ref: lotRef, className: 'is-strong' })}</td>
+                <td rowSpan={ITEMS.length}>{inp('qtyKg', { num: true, max: 10, label: '생산량' })}</td>
+                <td rowSpan={ITEMS.length} className="cs-stack">
                   {inp('defectQty', { num: true, max: 10, label: '불량 수량', ph: '수량' })}
                   <select className="cs-in cs-sel" value={r.defectCode ?? ''} disabled={!editable} onChange={setAndCommit('defectCode')} aria-label="불량 구분">
                     <option value="">구분</option>
@@ -455,10 +461,10 @@ function SheetRow({ row, alt, hl, editMode, partOptions, prodDate, today, specOf
                     </Link>
                   )}
                 </td>
-                <td rowSpan={2} colSpan={2} className="cs-down-cell">
+                <td rowSpan={ITEMS.length} colSpan={2} className="cs-down-cell">
                   <DownCell row={r} linked={Boolean(row.downtimeId)} reasonName={reasonNameOf(reasonGroups, r.downCode)} editable={editable} onOpen={() => setDownOpen(true)} />
                 </td>
-                <td rowSpan={2}>{inp('material', { label: '재질' })}</td>
+                <td rowSpan={ITEMS.length}>{inp('material', { label: '재질' })}</td>
               </>
             )}
             <td className="cs-item">{it.label}</td>
@@ -490,7 +496,7 @@ function SheetRow({ row, alt, hl, editMode, partOptions, prodDate, today, specOf
             {first && (
               <>
                 {/* 열처리 LOT NO — 칸이 좁아 길면 줄을 바꿔 보여 준다(Enter는 다른 칸처럼 다음 행으로) */}
-                <td rowSpan={2} className="cs-wrap-cell">
+                <td rowSpan={ITEMS.length} className="cs-wrap-cell">
                   <textarea
                     className="cs-in cs-wrap"
                     rows={1}
@@ -511,9 +517,9 @@ function SheetRow({ row, alt, hl, editMode, partOptions, prodDate, today, specOf
                     title={r.heatLotNo || undefined}
                   />
                 </td>
-                <td rowSpan={2}>{inp('worker', { label: '작업자' })}</td>
-                <td rowSpan={2}>{inp('leader', { label: '조장' })}</td>
-                <td rowSpan={2}>{inp('qc', { label: '공정QC' })}</td>
+                <td rowSpan={ITEMS.length}>{inp('worker', { label: '작업자' })}</td>
+                <td rowSpan={ITEMS.length}>{inp('leader', { label: '조장' })}</td>
+                <td rowSpan={ITEMS.length}>{inp('qc', { label: '공정QC' })}</td>
               </>
             )}
           </tr>

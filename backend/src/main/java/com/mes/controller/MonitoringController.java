@@ -76,15 +76,18 @@ public class MonitoringController {
     }
 
     @GetMapping("/alarm/history")
-    public ApiResponse<List<Alarm>> getAlarmHistory(@RequestParam(defaultValue = "500") int limit) {
-        return ApiResponse.success(monitoringService.getAlarmHistory(limit));
+    public ApiResponse<List<Alarm>> getAlarmHistory(
+            @RequestParam(defaultValue = "500") int limit,
+            @RequestParam(required = false) Long tagId) {
+        return ApiResponse.success(monitoringService.getAlarmHistory(limit, tagId));
     }
 
     @GetMapping("/alarm/historyRange")
     public ApiResponse<List<Alarm>> getAlarmHistoryRange(
             @RequestParam(required = false) String from,
-            @RequestParam(required = false) String to) {
-        return ApiResponse.success(monitoringService.getAlarmHistoryRange(from, to));
+            @RequestParam(required = false) String to,
+            @RequestParam(required = false) Long tagId) {
+        return ApiResponse.success(monitoringService.getAlarmHistoryRange(from, to, tagId));
     }
 
     /** LAMP — 작업자가 깜빡이는 램프를 누르면 조치중. body: { userState: "ACT", userName, memo } · 결과: 바뀐 줄 수 */

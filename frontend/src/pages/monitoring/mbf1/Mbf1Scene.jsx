@@ -13,6 +13,7 @@ import { ChargeArea, HopperFeeder, Washer, Furnace, SepConveyor, ProductBin, Pit
 import { Belt, Box, MAT } from '../mbf3/parts';
 import ProductFlow from '../mbf3/flow';
 import { ChuteVibrator, ExitCooler, OilTank1 } from './Mbf1Parts3d';
+import { Mbf2BackDetails, Mbf2Exit, Mbf2Feed, Mbf2LiftPanel, Mbf2OilLid, Mbf2QuenchBack, Mbf2SepConveyor, Mbf2TemperBack, QuenchFlames } from './Mbf2Parts3d';
 import './mbf1.css';
 import '../mbf3/mbf3.css';
 import { useSceneToolSlot } from '../integrated/compactView';
@@ -196,6 +197,8 @@ function DropDuct({ x, bottom }) {
 /** 라인 설비 한 벌(바닥 · 투입 · 세척기 · 로 · 유조 · 출구 · 제품 흐름) — 조명 · 램프는 그리는 쪽에서. 2호기 도면 스타일(Mbf2Scene)도 같이 쓴다 */
 export function LineEquipment({ layout, state, feedOn, temps, charge }) {
   const { EQ, CHUTES, PITS, FLOW, midShift, blowerX, QUENCH, TEMPER, QUENCH_FANS, TEMPER_FANS, EXIT, OIL_UNDER } = layout;
+  const V2 = layout.SHAPE === 'mbf2'; // 2호기 현장 모양(투입부 · 세척기 · 유절 컨베이어 · 로 겉모양) — Mbf2Parts3d, 1~6호기 모두
+  const X2 = V2 && !!layout.DROP; // ㄱ자 출구(덮개 · 원통 → 꺾인 벨트 → 상자) — 1~6호기 모두
   const on = (id) => state[id] === 'run';
   const line = on('L13');
   // 굴뚝 연기 — 로가 운전 중이고 존 온도가 들어올 때(어느 존이든 100℃ 넘음). 소입은 입구 굴뚝, 소려는 앞쪽(입구) 굴뚝만
@@ -207,21 +210,34 @@ export function LineEquipment({ layout, state, feedOn, temps, charge }) {
       <PitFloor pits={PITS} />
 
       {/* ── 재료 투입 · 진동 피더 ── */}
-      <ChargeArea on={feedOn} phase={charge?.phase} weight={charge?.weight} />
-      <HopperFeeder on={on('L03')} />
+      {V2 ? (
+        <>
+          <ChargeArea on={feedOn} phase={charge?.phase} weight={charge?.weight} hoist={EQ.hoist} chute={CHUTES.hoist} hopTop={EQ.hopper.top} mast lIn={EQ.hoist.lIn} cabinet />
+          <Mbf2Feed eq={EQ} chute={EQ.fwash.path ? null : CHUTES.feeder} on={on('L03')} />
+          {/* 승강기 앞 왼쪽 기둥에 붙은 조작 판넬(현장) */}
+          <Mbf2LiftPanel X={EQ.hoist.x} />
+        </>
+      ) : (
+        <>
+          <ChargeArea on={feedOn} phase={charge?.phase} weight={charge?.weight} />
+          <HopperFeeder on={on('L03')} />
+        </>
+      )}
 
       {/* ── 전세척 ── */}
       {/* 세정기 · 유조는 색 구역 accent(그림 스타일에 따라 다른 색 — 1호기: 5호기 도장색) */}
       <group userData={{ tint: 'accent' }}>
-        <Washer x0={EQ.fwash.x0} x1={EQ.fwash.x1} outX={EQ.fwash.outX} outY={EQ.fwash.outY} sink={PIT} inletX={CHUTES.feeder[1][0]}
+        <Washer x0={EQ.fwash.x0} x1={EQ.fwash.x1} outX={EQ.fwash.outX} outY={EQ.fwash.outY} sink={EQ.fwash.sink ?? PIT} pumpPipe={!V2} liquid={V2 ? MAT.degrease : undefined} level={V2 ? 0.07 : undefined} path={EQ.fwash.path} cleats={V2} spray={!V2} curtain={V2} sideH={V2 ? 0.24 : undefined} lidHole={EQ.fwash.lidHole} inletX={CHUTES.feeder[1][0]}
           on={{ spray: on('L07'), pump: on('L07'), conv: on('L06'), skim: on('L05') }} />
       </group>
 
       {/* ── 소입로(존 · FAN 수는 layout) ── */}
-      <Furnace kind="quench" charge={QUENCH.charge} x0={QUENCH.x0} x1={QUENCH.x1} zones={QUENCH.zones}
+      <Furnace kind="quench" charge={EQ.fwash.charge ?? QUENCH.charge} x0={QUENCH.x0} x1={QUENCH.x1} zones={QUENCH.zones}
         hot={on('L13') || on('L12')} burnerOn={on('L12')} beltOn={line} temps={temps?.quench} sps={temps?.quenchSp}
-        fans={QUENCH_FANS.map((f) => ({ x: f.x, on: on(f.id) }))} stacks={[{ x: QUENCH.x0 - VEST / 2, h: 1.7, base: 2.95, smoke: qSmoke }]}
-        blowerX={blowerX.quench} />
+        fans={QUENCH_FANS.map((f) => ({ x: f.x, on: on(f.id), home: V2 }))} stacks={V2 ? [] : [{ x: QUENCH.x0 - VEST / 2, h: 1.7, base: 2.95, smoke: qSmoke }]}
+        blowerX={blowerX.quench} entryGap={V2 ? 0.42 : 0} roofRail={!V2} hoodMotor={V2} exitClosed={V2} frontGrille={!V2} />
+      {/* 2호기 — 소입로 입구 화염막 · 끝쪽 지붕 기둥 불(토치) */}
+      {V2 && <QuenchFlames x0={QUENCH.x0} x1={QUENCH.x1} on={qSmoke} oilPipe />}
 
       {/* ── 유조 · 유절 컨베이어 ── */}
       {/* 유조 · 유절은 3호기 자리 기준 부품이라 이 호기 자리로 통째로 옮긴다(midShift) */}
@@ -231,41 +247,61 @@ export function LineEquipment({ layout, state, feedOn, temps, charge }) {
             <OilTank1 on={{ agit: on('L14'), conv: on('L19'), hx: on('L18'), flow: line }} dropsAt={FLOW.oilDrops} shark={layout.code === 'MBF3'} />
           </group>
         )}
-        <SepConveyor on={{ conv: on('L20'), blower: on('L21') }} y={EQ.sep.y} chute={CHUTES.sep.map(([cx, cy]) => [cx - midShift, cy])} />
+        {!V2 && <SepConveyor on={{ conv: on('L20'), blower: on('L21') }} y={EQ.sep.y} chute={CHUTES.sep.map(([cx, cy]) => [cx - midShift, cy])} />}
       </group>
+      {/* 2호기 — 유조 속에서 가파르게 올라가는 상자형 유절 컨베이어(머리에서 바로 중간세척) */}
+      {V2 && <Mbf2SepConveyor a={EQ.oil.conv} b={EQ.oil.top} headX={EQ.sep.x1} speed={EQ.oil.v ?? 1} chute={EQ.sep.noChute ? null : CHUTES.sep} on={on('L20')} />}
       {/* 로 아래 유조(1호기) — 소입로 출구 아래. 구덩이 위에 걸친 로 다리는 강철 보로 받친다 */}
       {OIL_UNDER && (
         <>
           <group userData={{ tint: 'accent' }}>
             <OilTank1 on={{ agit: on('L14'), conv: on('L19'), hx: on('L18'), flow: line }} dropsAt={FLOW.oilDrops} at={OIL_UNDER} />
           </group>
-          <Box p={[OIL_UNDER.legX, -0.12, 0]} s={[0.3, 0.24, PITS[1].hz * 2 + 0.4]} m={MAT.steelDark} />
+          <Box p={[OIL_UNDER.legX, -0.12, 0]} s={[0.3, 0.24, (PITS.find((p) => p.key === 'oil') ?? PITS[1]).hz * 2 + 0.4]} m={MAT.steelDark} />
           <DropDuct x={OIL_UNDER.dropX} bottom={OIL_UNDER.oilY + 0.1} />
+          {/* 2호기 — 유조 윗면 로 쪽 일부만 덮은 철판(현장 사진) · 앞 테두리 · 그 위 작은 망 덮개 */}
+          {V2 && (
+            <Mbf2OilLid x={QUENCH.x1} />
+          )}
         </>
       )}
 
       {/* ── 후세척(중간세정기) ── */}
       <group userData={{ tint: 'accent' }}>
-        <Washer x0={EQ.mwash.x0} x1={EQ.mwash.x1} outX={EQ.mwash.outX} outY={EQ.mwash.outY} sink={PIT} inletX={CHUTES.sep[1][0]}
+        <Washer x0={EQ.mwash.x0} x1={EQ.mwash.x1} outX={EQ.mwash.outX} outY={EQ.mwash.outY} sink={EQ.mwash.sink ?? PIT} pumpPipe={!V2} liquid={V2 ? MAT.degrease : undefined} level={V2 ? 0.07 : undefined} path={EQ.mwash.path} cleats={V2} spray={!V2} curtain={V2} h={EQ.mwash.h} lidHole={EQ.mwash.lidHole} inletX={CHUTES.sep[1][0]}
           on={{ spray: on('L26'), pump: on('L26'), conv: on('L24'), skim: on('L23') }} />
       </group>
 
+      {/* 2호기 — 소입로 뒤 아래쪽 노란 문짝 줄(YM · 망 환기구 · 손잡이, 안에 밸브) */}
+      {V2 && <Mbf2QuenchBack x0={QUENCH.x0} x1={QUENCH.x1} />}
+      {/* 2호기 — 설비 뒤쪽 디테일(전선 받침 · 계기 상자 · 체인 구동부 · 노란 철망 · 계단) — 정면에서는 가려짐 */}
+      {V2 && <Mbf2BackDetails quench={QUENCH} temper={TEMPER} fwash={EQ.fwash} mwash={EQ.mwash} />}
+      {/* 2호기 — 소려로 뒤 벽 점검창 · 뒤 바닥에 줄지어 놓인 빈 제품 상자(현장 사진) */}
+      {V2 && <Mbf2TemperBack x0={TEMPER.x0} x1={TEMPER.x1} />}
       {/* ── 소려로(존 · FAN 수는 layout) ── */}
-      <Furnace kind="temper" charge={TEMPER.charge} x0={TEMPER.x0} x1={TEMPER.x1} zones={TEMPER.zones}
+      <Furnace kind="temper" charge={EQ.mwash.charge ?? TEMPER.charge} x0={TEMPER.x0} x1={TEMPER.x1} zones={TEMPER.zones}
         hot={on('L32') || on('L31')} burnerOn={on('L31')} beltOn={line} temps={temps?.temper} sps={temps?.temperSp} exitVestibule
-        fans={TEMPER_FANS.map((f) => ({ x: f.x, on: on(f.id) }))}
-        stacks={[{ x: TEMPER.x0 - VEST / 2, h: 1.4, base: 2.95, smoke: tSmoke }, { x: TEMPER.x1 + VEST / 2, h: 1.4, base: 2.95 }]}
-        blowerX={blowerX.temper} />
+        fans={TEMPER_FANS.map((f) => ({ x: f.x, on: on(f.id), home: V2 }))}
+        stacks={V2 ? [] : [{ x: TEMPER.x0 - VEST / 2, h: 1.4, base: 2.95, smoke: tSmoke }, { x: TEMPER.x1 + VEST / 2, h: 1.4, base: 2.95 }]}
+        blowerX={blowerX.temper} entryGap={V2 ? 0.34 : 0} roofRail={!V2} hoodMotor={V2} frontGrille={!V2} />
 
       {/* ── 출구: 냉각 FAN · 방청조 · 슈트 진동기 · 제품 상자 ── */}
-      <Belt a={[TEMPER.x1 + VEST, 1.6, 0]} b={[EQ.rust.x0 + 0.3, 1.6]} w={1.4} on={line} />
-      {EXIT?.fans.map((fx) => <ExitCooler key={fx} x={fx} w={EXIT.fanW} on={on('L37')} />)}
-      <group userData={{ tint: 'accent' }}>
-        <Washer x0={EQ.rust.x0} x1={EQ.rust.x1} outX={EQ.rust.outX} outY={EQ.rust.outY} convY={EQ.rust.convY} liquid={MAT.rust} h={EQ.rust.h}
-          on={{ spray: on('L35'), pump: on('L35'), conv: on('L34') }} />
-      </group>
-      {EXIT?.vibX != null && <ChuteVibrator x={EXIT.vibX} y={EQ.rust.outY - 0.45} on={on('L38')} />}
-      <ProductBin x={EQ.bin.x} />
+      {!X2 && <Belt a={[TEMPER.x1 + VEST, 1.6, 0]} b={[EQ.rust.x0 + 0.3, 1.6]} w={1.4} on={line} />}
+      {/* 출구 냉각 FAN — 방청조 출구에서만 그림(ㄱ자 출구는 덮개 원통 자리에 램프만) */}
+      {!X2 && EXIT?.fans.map((fx) => <ExitCooler key={fx} x={fx} w={EXIT.fanW} on={on('L37')} />)}
+      {X2 ? (
+        // 2호기 — 덮개 밑 출구 벨트 → 머리 호퍼 → ㄱ자 롤러 컨베이어(상자)
+        <Mbf2Exit drop={layout.DROP} on={line} />
+      ) : (
+        <>
+          <group userData={{ tint: 'accent' }}>
+            <Washer x0={EQ.rust.x0} x1={EQ.rust.x1} outX={EQ.rust.outX} outY={EQ.rust.outY} convY={EQ.rust.convY} liquid={MAT.rust} h={EQ.rust.h}
+              on={{ spray: on('L35'), pump: on('L35'), conv: on('L34') }} />
+          </group>
+          {EXIT?.vibX != null && <ChuteVibrator x={EXIT.vibX} y={EQ.rust.outY - 0.45} on={on('L38')} />}
+          <ProductBin x={EQ.bin.x} />
+        </>
+      )}
 
       <ProductFlow running={line} flow={FLOW} />
     </group>

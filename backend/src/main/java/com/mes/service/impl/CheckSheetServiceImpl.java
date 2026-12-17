@@ -54,7 +54,8 @@ import com.mes.service.NonconformService;
 public class CheckSheetServiceImpl implements CheckSheetService {
 
     /** 행마다 두 줄 — 종이 양식 그대로 */
-    static final List<String> ITEMS = List.of("표면 경도", "심부 경도");
+    static final List<String> ITEMS = List.of("표면 경도", "심부 경도", "침탄깊이");
+    static final String DEPTH_ITEM = "침탄깊이"; // mm 단위 — 값 범위가 경도와 다르다
     static final Set<String> SLOTS = Set.of("담당", "검토", "승인", "확인", "설비관리", "품질관리", "품질보증", "생산관리");
     static final String LOCK_SLOT = "승인"; // 승인 서명이 있으면 행을 고칠 수 없다
     static final int MAX_VALUES = 5;
@@ -301,7 +302,7 @@ public class CheckSheetServiceImpl implements CheckSheetService {
         }
     }
 
-    // ===================== 경도 (표면/심부 X1~X5) =====================
+    // ===================== 경도 · 침탄깊이 (표면/심부/침탄 X1~X5) =====================
 
     @Override
     @Transactional
@@ -311,14 +312,16 @@ public class CheckSheetServiceImpl implements CheckSheetService {
         requireUnlocked(sheet);
         String item = trim(itemName);
         if (!ITEMS.contains(item)) {
-            throw new BusinessException(ErrorCode.INVALID_PARAMETER, "경도 구분은 표면 경도 / 심부 경도입니다.");
+            throw new BusinessException(ErrorCode.INVALID_PARAMETER, "검사 구분은 표면 경도 / 심부 경도 / 침탄깊이입니다.");
         }
         BigDecimal[] vals = new BigDecimal[MAX_VALUES];
         if (values != null) {
             for (int i = 0; i < Math.min(values.size(), MAX_VALUES); i++) {
                 BigDecimal v = values.get(i);
-                if (v != null && (v.compareTo(BigDecimal.ZERO) <= 0 || v.compareTo(new BigDecimal("2000")) > 0)) {
-                    throw new BusinessException(ErrorCode.INVALID_PARAMETER, "경도 값이 올바르지 않습니다: " + v.stripTrailingZeros().toPlainString());
+                BigDecimal maxValue = DEPTH_ITEM.equals(item) ? new BigDecimal("20") : new BigDecimal("2000"); // 침탄깊이는 mm
+                if (v != null && (v.compareTo(BigDecimal.ZERO) <= 0 || v.compareTo(maxValue) > 0)) {
+                    throw new BusinessException(ErrorCode.INVALID_PARAMETER,
+                            (DEPTH_ITEM.equals(item) ? "침탄깊이(mm) 값이 올바르지 않습니다: " : "경도 값이 올바르지 않습니다: ") + v.stripTrailingZeros().toPlainString());
                 }
                 vals[i] = v;
             }
@@ -328,7 +331,7 @@ public class CheckSheetServiceImpl implements CheckSheetService {
         String[] who = resolveUser(userId, userName);
         String before = valuesText(rowWithHardness(rowId).getHardness().stream()
                 .filter(h -> item.equals(h.getItemName())).findFirst().map(h -> h.getValues()).orElse(null));
-        String label = item.replace(" 경도", "") + " X1~X5";
+        String label = item.replace(" 경도", "") + " X1~X5"; // 표면 · 심부 · 침탄깊이
         if (!any) {
             if (meas != null) {
                 hardnessDao.deleteMeas(meas.getMeasId());

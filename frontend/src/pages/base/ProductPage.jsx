@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import * as XLSX from 'xlsx';
 import SimpleTable from '../../components/ui/SimpleTable';
 import Modal from '../../components/ui/Modal';
 import Toast from '../../components/ui/Toast';
 import ImageViewer from '../../components/ui/ImageViewer';
+import ComboSelect from '../../components/ui/ComboSelect';
+import LoadingOverlay from '../../components/ui/LoadingOverlay';
 import { useToast } from '../../hooks/useToast';
 import { usePermission } from '../../hooks/usePermission';
 import { useAuth } from '../../context/AuthContext';
@@ -15,6 +18,7 @@ import { makeThumbnail, isAllowedImage, IMAGE_ACCEPT, MAX_IMAGE_BYTES } from '..
 import '../../styles/baseList.css';
 import '../../styles/formSheet.css';
 import './ProductPage.css';
+import { createGhostCursor, wait } from '../../utils/ghostCursor';
 
 const MAX_IMAGES = 5;
 const HARDNESS_UNITS = ['HRC', 'HV', 'HB', 'HRB'];
@@ -24,11 +28,13 @@ const EMPTY_FORM = {
   chargeWeightKg: '', unitWeightG: '', unitPrice: '', priceUnit: 'KG',
   surfaceHardMin: '', surfaceHardMax: '', surfaceHardUnit: 'HRC',
   coreHardMin: '', coreHardMax: '', coreHardUnit: 'HRC',
+  caseDepthMin: '', caseDepthMax: '',
   remark: '',
 };
 
 const NUMBER_FIELDS = [
   'chargeWeightKg', 'unitWeightG', 'unitPrice', 'surfaceHardMin', 'surfaceHardMax', 'coreHardMin', 'coreHardMax',
+  'caseDepthMin', 'caseDepthMax',
 ];
 
 function pad(n) {
@@ -81,11 +87,13 @@ function savedToView(img) {
 function HardnessCell({ product: r }) {
   const surface = fmtHardness(r.surfaceHardMin, r.surfaceHardMax, r.surfaceHardUnit);
   const core = fmtHardness(r.coreHardMin, r.coreHardMax, r.coreHardUnit);
-  if (!surface && !core) return <span className="prd-empty">-</span>;
+  const depth = fmtHardness(r.caseDepthMin, r.caseDepthMax, 'mm');
+  if (!surface && !core && !depth) return <span className="prd-empty">-</span>;
   return (
     <span className="prd-hard-cell">
       <span><em>표면</em>{surface || <i className="prd-empty">-</i>}</span>
       <span><em>심부</em>{core || <i className="prd-empty">-</i>}</span>
+      <span><em>침탄</em>{depth || <i className="prd-empty">-</i>}</span>
     </span>
   );
 }
@@ -109,19 +117,23 @@ function ThumbCell({ product, onOpen }) {
   );
 }
 
-// 팝업 경도 한 칸 — 항목 | 하한 ~ 상한 단위 (서식 표의 th + td 한 쌍)
-function HardnessInputs({ label, lo, hi, unit, form, setField }) {
+// 팝업 경도 한 칸 — 항목 | 하한 ~ 상한 단위 (서식 표의 th + td 한 쌍). fixedUnit이면 단위 선택 없이 글자로(침탄깊이 mm)
+function HardnessInputs({ label, lo, hi, unit, fixedUnit, form, setField }) {
   return (
     <>
       <th>{label}</th>
       <td>
         <div className="prd-hard">
-          <input type="number" min="0" step="any" inputMode="decimal" value={form[lo]} onChange={(e) => setField(lo, e.target.value)} placeholder="하한" aria-label={`${label} 하한`} />
+          <input data-hard={lo} type="number" min="0" step="any" inputMode="decimal" value={form[lo]} onChange={(e) => setField(lo, e.target.value)} placeholder="하한" aria-label={`${label} 하한`} />
           <span aria-hidden="true">~</span>
           <input type="number" min="0" step="any" inputMode="decimal" value={form[hi]} onChange={(e) => setField(hi, e.target.value)} placeholder="상한" aria-label={`${label} 상한`} />
-          <select value={form[unit]} onChange={(e) => setField(unit, e.target.value)} aria-label={`${label} 단위`}>
-            {HARDNESS_UNITS.map((u) => <option key={u} value={u}>{u}</option>)}
-          </select>
+          {fixedUnit
+            ? <span className="prd-hard-unit">{fixedUnit}</span>
+            : (
+              <select value={form[unit]} onChange={(e) => setField(unit, e.target.value)} aria-label={`${label} 단위`}>
+                {HARDNESS_UNITS.map((u) => <option key={u} value={u}>{u}</option>)}
+              </select>
+            )}
         </div>
       </td>
     </>
@@ -158,16 +170,27 @@ export default function ProductPage() {
   const { user } = useAuth();
   const permission = usePermission('/base/product');
 
+  // 빠르게 조건을 바꿀 때 먼저 보낸 요청의 답이 나중에 와서 덮어쓰지 않게 마지막 요청만 반영
+  const seqRef = useRef(0);
   const fetchRows = useCallback(() => {
+    const seq = ++seqRef.current;
     setLoading(true);
     getList(vendorId, useYn, keyword)
-      .then((res) => setRows(res.data ?? []))
-      .catch(() => showToast('목록을 불러오지 못했습니다.', 'error'))
-      .finally(() => setLoading(false));
+      .then((res) => { if (seq === seqRef.current) setRows(res.data ?? []); })
+      .catch(() => { if (seq === seqRef.current) showToast('목록을 불러오지 못했습니다.', 'error'); })
+      .finally(() => { if (seq === seqRef.current) setLoading(false); });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [vendorId, useYn, keyword]);
 
   useEffect(() => { fetchRows(); }, [fetchRows]);
+
+  // [조회]를 안 눌러도 — 고르면 바로, 글자는 치다가 잠깐(0.3초) 멈추면 조회
+  useEffect(() => { setVendorId(vendorSel); }, [vendorSel]);
+  useEffect(() => { setUseYn(useYnSel); }, [useYnSel]);
+  useEffect(() => {
+    const t = setTimeout(() => setKeyword(keywordSel.trim()), 300);
+    return () => clearTimeout(t);
+  }, [keywordSel]);
 
   useEffect(() => {
     getVendorList().then((res) => setVendors(res.data ?? [])).catch(() => {});
@@ -189,6 +212,20 @@ export default function ProductPage() {
   const filterVendors = useMemo(
     () => [...vendors].sort((a, b) => a.vendorName.localeCompare(b.vendorName, 'ko')),
     [vendors],
+  );
+
+  // 검색되는 드롭다운용 — 이름 · 코드로 찾는다
+  const filterVendorOpts = useMemo(
+    () => filterVendors.map((v) => ({ value: String(v.vendorId), label: v.vendorName, search: [v.vendorName, v.vendorCode] })),
+    [filterVendors],
+  );
+  const formVendorOpts = useMemo(
+    () => vendorOptions.map((v) => ({
+      value: String(v.vendorId),
+      label: `${v.vendorName} (${v.vendorCode})${v.useYn !== 'Y' ? ' · 미사용' : ''}`,
+      search: [v.vendorName, v.vendorCode],
+    })),
+    [vendorOptions],
   );
 
   const handleSearch = () => {
@@ -228,6 +265,48 @@ export default function ProductPage() {
     setFormError('');
     setFormOpen(true);
   }, [permission.canUpdate]);
+
+  // 다른 화면에서 ?focus=품번(&item=surface|core|case)로 넘어오면 — 그 제품까지 스크롤 → 더블클릭 → 수정 팝업 → 경도 하한 칸.
+  // 사람이 하듯 가짜 커서로 보여 준다(LOT 이력 > 경도 검사 '제품 기준정보' 링크). 한 번만 하고 주소의 focus는 지운다.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const focusRef = useRef(searchParams.get('focus') ? { partNo: searchParams.get('focus'), item: searchParams.get('item') } : null);
+  const aliveRef = useRef(true);
+  useEffect(() => { aliveRef.current = true; return () => { aliveRef.current = false; }; }, []); // 개발 모드(StrictMode)의 두 번 실행에도 맞게
+  useEffect(() => {
+    const f = focusRef.current;
+    if (!f || loading) return;
+    focusRef.current = null;
+    setSearchParams({}, { replace: true });
+    const row = rows.find((r) => r.partNo === f.partNo && r.useYn !== 'N') ?? rows.find((r) => r.partNo === f.partNo);
+    if (!row) { showToast(`품번 ${f.partNo} 제품이 기준정보에 없습니다.`, 'error'); return; }
+    (async () => {
+      await wait(350);
+      const rowEl = document.querySelector(`.prd-table-wrap .stbl-row[data-key="${row.productId}"]`);
+      if (!rowEl || !aliveRef.current) { openEdit(row); return; }
+      rowEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      await wait(600);
+      const g = createGhostCursor();
+      const cells = rowEl.querySelectorAll('.stbl-cell:not(.stbl-check-cell)');
+      const hardCell = cells[columns.findIndex((c) => c.key === 'hardness')] ?? rowEl;
+      rowEl.classList.add('ghost-target');
+      await g.clickOn(hardCell, { clicks: 2, ax: 0.35 });
+      if (!aliveRef.current) { g.done(); return; }
+      openEdit(row);
+      await wait(380);
+      const focusKey = f.item === 'core' ? 'coreHardMin' : f.item === 'case' ? 'caseDepthMin' : 'surfaceHardMin';
+      const input = document.querySelector(`.prd-modal [data-hard="${focusKey}"]`);
+      if (input && aliveRef.current) {
+        input.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        await wait(300);
+        await g.clickOn(input, { ax: 0.5 });
+        input.focus();
+        input.select?.();
+      }
+      g.done();
+      setTimeout(() => rowEl.classList.remove('ghost-target'), 1200);
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loading, rows]);
 
   const closeForm = () => {
     revokeSlots(slots);
@@ -324,7 +403,7 @@ export default function ProductPage() {
     if (!form.vendorId) { setFormError('거래처를 선택하세요.'); return; }
     if (!form.partNo.trim()) { setFormError('품번을 입력하세요.'); return; }
     if (!form.productName.trim()) { setFormError('품명을 입력하세요.'); return; }
-    for (const [lo, hi, label] of [['surfaceHardMin', 'surfaceHardMax', '표면경도'], ['coreHardMin', 'coreHardMax', '심부경도']]) {
+    for (const [lo, hi, label] of [['surfaceHardMin', 'surfaceHardMax', '표면경도'], ['coreHardMin', 'coreHardMax', '심부경도'], ['caseDepthMin', 'caseDepthMax', '침탄깊이']]) {
       if (form[lo] !== '' && form[hi] !== '' && Number(form[lo]) > Number(form[hi])) {
         setFormError(`${label} 하한이 상한보다 큽니다.`);
         return;
@@ -407,6 +486,7 @@ export default function ProductPage() {
       단가: r.unitPrice ?? '', 단가기준: r.priceUnit === 'EA' ? '개당' : 'kg당',
       표면경도: fmtHardness(r.surfaceHardMin, r.surfaceHardMax, r.surfaceHardUnit),
       심부경도: fmtHardness(r.coreHardMin, r.coreHardMax, r.coreHardUnit),
+      침탄깊이: fmtHardness(r.caseDepthMin, r.caseDepthMax, 'mm'),
       이미지수: r.images?.length ?? 0, 사용여부: r.useYn === 'Y' ? '사용' : '미사용',
       등록일: (r.regDt || '').slice(0, 10), 비고: r.remark,
     }));
@@ -425,8 +505,8 @@ export default function ProductPage() {
     { key: 'productName', title: '품명', width: 136, sortValue: (r) => r.productName, render: (r) => <span className="prd-name" title={r.productName}>{r.productName}</span> },
     { key: 'material', title: '재질', width: 90, sortValue: (r) => r.material, render: (r) => <MetaText value={r.material} /> },
     { key: 'spec', title: '규격', width: 132, render: (r) => <MetaText value={r.spec} /> },
-    // 표면/심부 경도를 한 칸에 두 줄로 — 칸 2개로 나누면 표가 화면보다 넓어져 재질·규격이 잘린다
-    { key: 'hardness', title: '경도 기준', width: 150, render: (r) => <HardnessCell product={r} /> },
+    // 표면/심부 경도 · 침탄깊이를 한 칸에 세 줄로 — 칸 3개로 나누면 표가 화면보다 넓어져 재질·규격이 잘린다
+    { key: 'hardness', title: '검사 기준', width: 160, render: (r) => <HardnessCell product={r} /> },
     { key: 'unitPrice', title: '단가', width: 92, align: 'right', sortValue: (r) => r.unitPrice, render: (r) => (r.unitPrice == null ? <span className="prd-empty">-</span> : (
       // 숫자끼리 오른쪽 끝이 맞도록 단위는 작은 옅은 글씨로 뒤에
       <span className="prd-price">{fmtNum(r.unitPrice)}<small>원/{r.priceUnit === 'EA' ? '개' : 'kg'}</small></span>
@@ -454,10 +534,16 @@ export default function ProductPage() {
       </header>
 
       <div className="bl-bar">
-        <select className="mes-field-inline prd-vendor-filter" value={vendorSel} onChange={(e) => setVendorSel(e.target.value)} aria-label="거래처">
-          <option value="">전체 거래처</option>
-          {filterVendors.map((v) => <option key={v.vendorId} value={v.vendorId}>{v.vendorName}</option>)}
-        </select>
+        <ComboSelect
+          className="prd-vendor-filter"
+          inputClassName="mes-field-inline"
+          ariaLabel="거래처"
+          allLabel="전체 거래처"
+          placeholder="거래처 검색"
+          value={vendorSel}
+          onChange={setVendorSel}
+          options={filterVendorOpts}
+        />
         <select className="mes-field-inline" value={useYnSel} onChange={(e) => setUseYnSel(e.target.value)} aria-label="사용여부">
           <option value="">전체 (사용/미사용)</option>
           <option value="Y">사용</option>
@@ -499,10 +585,11 @@ export default function ProductPage() {
             selectable={permission.canDelete}
             selectedKeys={selectedKeys}
             onSelectionChange={setSelectedKeys}
-            loading={loading}
-            emptyText="등록된 제품이 없습니다."
+            chunk={300}
+            emptyText={loading ? '' : '등록된 제품이 없습니다.'}
           />
         </div>
+        <LoadingOverlay show={loading} />
       </div>
 
       {formOpen && (
@@ -514,14 +601,13 @@ export default function ProductPage() {
                 <tr>
                   <th><label htmlFor="prd-vendor">거래처<em>*</em></label></th>
                   <td>
-                    <select id="prd-vendor" value={form.vendorId} onChange={(e) => setField('vendorId', e.target.value)}>
-                      <option value="">선택</option>
-                      {vendorOptions.map((v) => (
-                        <option key={v.vendorId} value={v.vendorId}>
-                          {v.vendorName} ({v.vendorCode}){v.useYn !== 'Y' ? ' · 미사용' : ''}
-                        </option>
-                      ))}
-                    </select>
+                    <ComboSelect
+                      id="prd-vendor"
+                      value={form.vendorId}
+                      onChange={(v) => setField('vendorId', v)}
+                      options={formVendorOpts}
+                      placeholder="거래처 검색 · 선택"
+                    />
                   </td>
                   <th><label htmlFor="prd-code">제품코드</label></th>
                   <td>
@@ -591,6 +677,7 @@ export default function ProductPage() {
                   ))}
                 </tr>
                 <tr>
+                  <HardnessInputs label="침탄깊이" lo="caseDepthMin" hi="caseDepthMax" fixedUnit="mm" form={form} setField={setField} />
                   <th><label htmlFor="prd-use">사용여부</label></th>
                   <td>
                     <select id="prd-use" value={form.useYn} onChange={(e) => setField('useYn', e.target.value)}>
@@ -598,8 +685,10 @@ export default function ProductPage() {
                       <option value="N">미사용</option>
                     </select>
                   </td>
+                </tr>
+                <tr>
                   <th><label htmlFor="prd-remark">비고</label></th>
-                  <td><input id="prd-remark" value={form.remark} onChange={(e) => setField('remark', e.target.value)} maxLength={300} /></td>
+                  <td colSpan={3}><input id="prd-remark" value={form.remark} onChange={(e) => setField('remark', e.target.value)} maxLength={300} /></td>
                 </tr>
                 <tr>
                   <th>제품 사진</th>
@@ -660,7 +749,7 @@ export default function ProductPage() {
 
             {formError && <div className="mes-error">{formError}</div>}
             <div className="mes-modal-footer">
-              <span className="fs-foot-note">경도 기준은 경도관리에서 규격을 등록할 때 불러올 수 있습니다.</span>
+              <span className="fs-foot-note">표면경도 · 심부경도 · 침탄깊이 기준은 경도관리에서 규격을 등록할 때 불러올 수 있습니다.</span>
               <button type="button" className="mes-btn mes-btn-secondary" onClick={closeForm}>취소</button>
               <button type="submit" className="mes-btn mes-btn-primary" disabled={saving}>{saving ? '저장 중...' : '저장'}</button>
             </div>
